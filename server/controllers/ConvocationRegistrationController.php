@@ -604,11 +604,36 @@ class ConvocationRegistrationController
         );
 
         if ($success) {
+            try {
+                if (isset($data['course_medals']) && is_array($data['course_medals'])) {
+                    $this->model->saveCourseMedals(
+                        $registration_id,
+                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id'])
+                    );
+                } elseif (array_key_exists('course_id', $data)) {
+                    $this->model->pruneCourseMedals($registration_id, $updated_data['course_id']);
+                }
+            } catch (Exception $e) {
+                http_response_code(500);
+                echo json_encode(['error' => 'Registration updated but saving medals failed: ' . $e->getMessage()]);
+                return;
+            }
             echo json_encode(['message' => 'Registration updated successfully']);
         } else {
             http_response_code(500);
             echo json_encode(['error' => 'Registration update failed']);
         }
+    }
+
+    /**
+     * Keep only medal entries whose course_id belongs to the booking.
+     */
+    private function filterCourseMedals(array $courseMedals, $courseIdsCsv)
+    {
+        $allowed = array_values(array_filter(array_map('trim', explode(',', (string)$courseIdsCsv)), 'strlen'));
+        return array_values(array_filter($courseMedals, function ($cm) use ($allowed) {
+            return is_array($cm) && in_array(trim((string)($cm['course_id'] ?? '')), $allowed, true);
+        }));
     }
 
     // DELETE a registration
@@ -718,6 +743,28 @@ class ConvocationRegistrationController
     public function updateMedalType($reference_number)
     {
         $input = json_decode(file_get_contents('php://input'), true);
+
+        // Per-batch medals: { course_medals: [{course_id, course_code, medal_type_id}] }
+        if (isset($input['course_medals']) && is_array($input['course_medals'])) {
+            $existing = $this->model->getRegistrationByReference($reference_number);
+            if (!$existing) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Registration not found']);
+                return;
+            }
+            try {
+                $this->model->saveCourseMedals(
+                    $existing['registration_id'],
+                    $this->filterCourseMedals($input['course_medals'], $existing['course_id'])
+                );
+                echo json_encode(['status' => 'Success', 'message' => 'Medals updated', 'reference_number' => $reference_number]);
+            } catch (Exception $e) {
+                http_response_code(500);
+                echo json_encode(['error' => 'Failed to update medals: ' . $e->getMessage()]);
+            }
+            return;
+        }
+
         $rawMedal = $_POST['medal_type_id'] ?? $input['medal_type_id'] ?? null;
         if (is_array($rawMedal)) {
             $rawMedal = implode(',', array_filter($rawMedal));
@@ -1241,6 +1288,7 @@ class ConvocationRegistrationController
 
         $updated = $this->model->updateCourses($registration_id, $courseIdsString);
         if ($updated) {
+            $this->model->pruneCourseMedals($registration_id, $courseIdsString);
             http_response_code(201);
             echo json_encode([
                 'status' => 'Success',
@@ -1425,7 +1473,22 @@ class ConvocationRegistrationController
 
             $medalsRaw = !empty($registration['medal_name']) ? trim($registration['medal_name']) : '';
             $medalsHtml = '';
-            if (!empty($medalsRaw)) {
+            $badgeStyle = 'display: inline-block; background-color: #fef3c7; color: #92400e; border: 1.5px solid #f59e0b; padding: 3px 10px; border-radius: 4px; font-weight: 700; font-size: 10.5px; margin-right: 6px;';
+            if (!empty($registration['course_medals'])) {
+                $byBatch = [];
+                foreach ($registration['course_medals'] as $cm) {
+                    if (!empty($cm['name'])) $byBatch[$cm['course_code']][] = $cm['name'];
+                }
+                $lines = [];
+                foreach ($byBatch as $code => $names) {
+                    $badges = array_map(fn($n) => '<span style="' . $badgeStyle . '">&#9733; ' . htmlspecialchars($n) . '</span>', $names);
+                    $lines[] = '<div style="margin-bottom: 4px;"><span style="font-size: 10px; font-weight: 700; color: #334155; margin-right: 6px;">' . htmlspecialchars($code) . ':</span>' . implode(' ', $badges) . '</div>';
+                }
+                $medalsHtml = implode('', $lines);
+            }
+            if ($medalsHtml !== '') {
+                // already built from per-batch medals
+            } elseif (!empty($medalsRaw)) {
                 $medalParts = array_map('trim', explode(',', $medalsRaw));
                 $badges = [];
                 foreach ($medalParts as $m) {

@@ -428,7 +428,12 @@ export default function ConvocationListPage() {
                     reg.session,
                     reg.additional_seats,
                     reg.refreshment_tokens || '0',
-                    reg.medal_name || 'None',
+                    (reg.course_medals && reg.course_medals.length > 0)
+                        ? Object.entries(reg.course_medals.reduce<Record<string, string[]>>((acc, cm) => {
+                            (acc[cm.course_code] ||= []).push(cm.name || `Medal ${cm.medal_type_id}`);
+                            return acc;
+                        }, {})).map(([code, names]) => `${code}: ${names.join(', ')}`).join('; ')
+                        : (reg.medal_name || 'None'),
                     reg.payment_status,
                     reg.registration_status,
                     reg.dueAmount?.toFixed(2),
@@ -711,14 +716,28 @@ export default function ConvocationListPage() {
                                                             const trimmedId = id.trim();
                                                             if (!trimmedId) return null;
                                                             const studentEnrollmentsList = studentFullData?.studentEnrollments ? Object.values(studentFullData.studentEnrollments) : [];
-                                                            const matched = studentEnrollmentsList.find(e => String(e.parent_course_id) === trimmedId || String(e.id) === trimmedId || String(e.course_code) === trimmedId);
+                                                            // A booked course may map to more than one batch for the same student
+                                                            const matchedList = studentEnrollmentsList.filter(e => String(e.parent_course_id) === trimmedId || String(e.id) === trimmedId || String(e.course_code) === trimmedId);
                                                             const parentCourse = courses?.find(c => String(c.id) === trimmedId);
-                                                            const courseName = matched?.parent_course_name || parentCourse?.course_name || `Course ${trimmedId}`;
-                                                            const batchCode = matched?.course_code;
-                                                            const batchName = matched?.batch_name;
+                                                            const savedMedals = (reg.course_medals || []).filter(cm => String(cm.course_id) === trimmedId);
+                                                            // Batches known from enrollments, plus any batch that only appears in saved medals
+                                                            const batches: { code?: string; name?: string; courseName?: string }[] = matchedList.length > 0
+                                                                ? matchedList.map(m => ({ code: m.course_code, name: m.batch_name, courseName: m.parent_course_name }))
+                                                                : [{}];
+                                                            savedMedals.forEach(cm => {
+                                                                if (matchedList.length > 0 && !batches.some(b => b.code === cm.course_code)) batches.push({ code: cm.course_code });
+                                                            });
+
+                                                            return batches.map((batch, bIdx) => {
+                                                            const courseName = batch.courseName || parentCourse?.course_name || `Course ${trimmedId}`;
+                                                            const batchCode = batch.code;
+                                                            const batchName = batch.name;
+                                                            const batchMedals = batchCode
+                                                                ? savedMedals.filter(cm => cm.course_code === batchCode)
+                                                                : savedMedals;
 
                                                             return (
-                                                                <div key={`${trimmedId}-${reg.registration_id}-${idIdx}`} className="text-[11px] leading-tight font-medium text-foreground flex flex-col gap-0.5">
+                                                                <div key={`${trimmedId}-${reg.registration_id}-${idIdx}-${bIdx}`} className="text-[11px] leading-tight font-medium text-foreground flex flex-col gap-0.5">
                                                                     <div className="flex items-center gap-1.5 flex-wrap">
                                                                         <span className="font-semibold">• {courseName}</span>
                                                                         {batchCode && (
@@ -732,8 +751,18 @@ export default function ConvocationListPage() {
                                                                             {batchName}
                                                                         </span>
                                                                     )}
+                                                                    {batchMedals.length > 0 && (
+                                                                        <div className="flex flex-wrap gap-1 pl-2.5 pt-0.5">
+                                                                            {batchMedals.map((cm, mIdx) => (
+                                                                                <Badge key={`${cm.medal_type_id}-${mIdx}`} variant="outline" className="h-5 text-[9px] px-1.5 font-bold uppercase bg-amber-50 text-amber-900 border-amber-300 gap-1 inline-flex items-center">
+                                                                                    <Award className="h-3 w-3 shrink-0" /> {cm.name || `Medal ${cm.medal_type_id}`}
+                                                                                </Badge>
+                                                                            ))}
+                                                                        </div>
+                                                                    )}
                                                                 </div>
                                                             )
+                                                            });
                                                         })}
                                                     </div>
                                                     <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -748,7 +777,8 @@ export default function ConvocationListPage() {
                                                         {parseInt(reg.refreshment_tokens || '0', 10) > 0 && (
                                                             <Badge variant="outline" className="h-5 text-[9px] px-2 font-bold uppercase bg-orange-50 text-orange-700 border-orange-200">Refreshments: {reg.refreshment_tokens}</Badge>
                                                         )}
-                                                        {reg.medal_name && reg.medal_name.split(',').map((mName, i) => (
+                                                        {/* Legacy booking-wide medals (only when no per-batch medals exist) */}
+                                                        {!(reg.course_medals && reg.course_medals.length > 0) && reg.medal_name && reg.medal_name.split(',').map((mName, i) => (
                                                             <Badge key={i} variant="outline" className="h-5 text-[9px] px-2 font-bold uppercase bg-amber-50 text-amber-900 border-amber-300 gap-1 inline-flex items-center">
                                                                 🏅 {mName.trim()}
                                                             </Badge>
