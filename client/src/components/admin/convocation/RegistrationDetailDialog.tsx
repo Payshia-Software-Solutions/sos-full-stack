@@ -277,16 +277,24 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
     const [editSession, setEditSession] = useState<'1' | '2'>('1');
     const [editSeats, setEditSeats] = useState('0');
     const [editTokens, setEditTokens] = useState('0');
-    const [editMedalTypeIds, setEditMedalTypeIds] = useState<string[]>([]);
+    // Medals per batch: { [course_code]: medalTypeId[] }
+    const [editBatchMedals, setEditBatchMedals] = useState<Record<string, string[]>>({});
     const [editName, setEditName] = useState('');
     const [editPhone, setEditPhone] = useState('');
     const [editCourseIds, setEditCourseIds] = useState<string[]>([]);
 
-    const toggleMedal = (idStr: string) => {
-        setEditMedalTypeIds(prev => 
-            prev.includes(idStr) ? prev.filter(m => m !== idStr) : [...prev, idStr]
-        );
+    const toggleBatchMedal = (courseCode: string, idStr: string) => {
+        setEditBatchMedals(prev => {
+            const current = prev[courseCode] || [];
+            const next = current.includes(idStr) ? current.filter(m => m !== idStr) : [...current, idStr];
+            return { ...prev, [courseCode]: next };
+        });
     };
+
+    const editMedalsTotal = useMemo(
+        () => Object.values(editBatchMedals).reduce((sum, ids) => sum + ids.length, 0),
+        [editBatchMedals]
+    );
 
     // Payment & attendance form states
     const [paymentAmount, setPaymentAmount] = useState('');
@@ -538,6 +546,24 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
         return { included, others };
     }, [studentInfo, registration]);
 
+    /** The id (as stored in registration.course_id) that an included enrollment matched. */
+    const bookingCourseIdFor = (enrollment: StudentEnrollment, bookingIds: string[]) =>
+        bookingIds.find(id => id === String(enrollment.parent_course_id) || id === String(enrollment.id) || id === String(enrollment.course_code));
+
+    /** Saved medals grouped by batch code, resolved to medal type info for display. */
+    const medalsByBatch = useMemo(() => {
+        const map: Record<string, { id: string | number; name: string; color?: string | null }[]> = {};
+        (registration?.course_medals || []).forEach(cm => {
+            const type = medalTypes?.find(m => String(m.id) === String(cm.medal_type_id));
+            (map[cm.course_code] ||= []).push({
+                id: cm.medal_type_id,
+                name: cm.name || type?.name || `Medal ${cm.medal_type_id}`,
+                color: cm.color ?? type?.color,
+            });
+        });
+        return map;
+    }, [registration, medalTypes]);
+
     const initEditState = () => {
         if (!registration) return;
         setEditPackageId(String(registration.package_id || ''));
@@ -545,7 +571,11 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
         setEditSession(hasMultiple ? (String(registration.session || '1') as '1' | '2') : '1');
         setEditSeats(String(registration.additional_seats ?? '0'));
         setEditTokens(String(registration.refreshment_tokens ?? '0'));
-        setEditMedalTypeIds(parseMedalIds(registration.medal_type_id));
+        const batchMedals: Record<string, string[]> = {};
+        (registration.course_medals || []).forEach(cm => {
+            (batchMedals[cm.course_code] ||= []).push(String(cm.medal_type_id));
+        });
+        setEditBatchMedals(batchMedals);
         setEditName(registration.name_on_certificate || studentInfo?.studentInfo.name_on_certificate || studentInfo?.studentInfo.full_name || '');
         setEditPhone(registration.telephone_1 || studentInfo?.studentInfo.telephone_1 || '');
         setEditCourseIds(registration.course_id ? registration.course_id.split(',').map(s => s.trim()).filter(Boolean) : []);
@@ -585,14 +615,31 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
 
     const handleUpdate = async () => {
         if (!registration) return;
-        
+
+        // Per-batch medals -> [{course_id, course_code, medal_type_id}]
+        const bookingIds = (registration.course_id || '').split(',').map(s => s.trim()).filter(Boolean);
+        const courseMedals = courseGrouping.included.flatMap(enrollment => {
+            const courseId = bookingCourseIdFor(enrollment, bookingIds);
+            if (!courseId) return [];
+            return (editBatchMedals[enrollment.course_code] || []).map(medalId => ({
+                course_id: courseId,
+                course_code: enrollment.course_code,
+                medal_type_id: medalId,
+            }));
+        });
+        const medalUnion = Array.from(new Set(courseMedals.map(m => m.medal_type_id)));
+
         const fullPayload = {
             ...registration,
             package_id: editPackageId,
             session: editSession,
             additional_seats: editSeats,
             refreshment_tokens: editTokens,
-            medal_type_id: editMedalTypeIds.length > 0 ? editMedalTypeIds.join(',') : null,
+            // Only send medals once enrollments are loaded, otherwise we'd wipe them
+            ...(studentInfo ? {
+                medal_type_id: medalUnion.length > 0 ? medalUnion.join(',') : null,
+                course_medals: courseMedals,
+            } : { course_medals: undefined }),
             name_on_certificate: editName,
             telephone_1: editPhone,
             course_id: editCourseIds.join(','),
@@ -738,7 +785,21 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
                                     </div>
                                     <div className="space-y-1 sm:col-span-2 md:col-span-1">
                                         <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">Awards & Medals</p>
-                                        {selectedMedalsInView.length > 0 ? (
+                                        {Object.keys(medalsByBatch).length > 0 ? (
+                                            <div className="space-y-1 mt-0.5">
+                                                {Object.entries(medalsByBatch).map(([code, medals]) => (
+                                                    <div key={code} className="flex flex-wrap items-center gap-1.5">
+                                                        <span className="text-[10px] font-mono font-semibold text-muted-foreground">{code}:</span>
+                                                        {medals.map(m => (
+                                                            <Badge key={String(m.id)} variant="outline" className={cn("text-xs font-bold gap-1.5 inline-flex items-center", getMedalBadgeClass(m.color))}>
+                                                                <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                                                <span>{m.name}</span>
+                                                            </Badge>
+                                                        ))}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : selectedMedalsInView.length > 0 ? (
                                             <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
                                                 {selectedMedalsInView.map((m, idx) => (
                                                     <Badge 
@@ -786,6 +847,15 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
                                                                 <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0 bg-muted/60">{enrollment.course_code}</Badge>
                                                                 {enrollment.batch_name && <span className="truncate max-w-[200px]">({enrollment.batch_name})</span>}
                                                             </div>
+                                                            {(medalsByBatch[enrollment.course_code] || []).length > 0 && (
+                                                                <div className="flex flex-wrap gap-1 pt-1">
+                                                                    {medalsByBatch[enrollment.course_code].map(m => (
+                                                                        <Badge key={String(m.id)} variant="outline" className={cn("text-[10px] h-5 px-1.5 font-bold gap-1 inline-flex items-center", getMedalBadgeClass(m.color))}>
+                                                                            <Award className="w-3 h-3 shrink-0" />{m.name}
+                                                                        </Badge>
+                                                                    ))}
+                                                                </div>
+                                                            )}
                                                             <div className="flex flex-wrap gap-1.5 pt-1">
                                                                 <Badge variant="default" className="text-[9px] h-4 px-1.5 bg-green-100 text-green-700 border-green-200">Included</Badge>
                                                                 {!enrollment.certificate_eligibility && <Badge variant="destructive" className="text-[9px] h-4 px-1">Academic Pending</Badge>}
@@ -1348,42 +1418,65 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
                 </DialogHeader>
 
                 <div className="p-4 sm:p-6 space-y-4 overflow-y-auto">
-                    <div className="p-4 rounded-lg border bg-card space-y-3">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                            <div className="flex items-center gap-2">
-                                <Award className="w-4 h-4 text-amber-500" />
-                                <div>
-                                    <span className="text-xs font-bold">Select Medals to Award</span>
-                                    <p className="text-[11px] text-muted-foreground">Click medals to toggle assignment for this booking pass.</p>
-                                </div>
-                            </div>
-                            <div className="flex items-center gap-2">
-                                <Badge variant={editMedalTypeIds.length > 0 ? "default" : "outline"} className="text-[10px]">
-                                    {editMedalTypeIds.length} Selected
-                                </Badge>
-                                {editMedalTypeIds.length > 0 && (
-                                    <Button 
-                                        type="button" 
-                                        variant="ghost" 
-                                        size="sm" 
-                                        className="h-6 px-2 text-[10px] text-muted-foreground hover:text-destructive"
-                                        onClick={() => setEditMedalTypeIds([])}
-                                    >
-                                        Clear All
-                                    </Button>
-                                )}
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2">
+                            <Award className="w-4 h-4 text-amber-500" />
+                            <div>
+                                <span className="text-xs font-bold">Select Medals per Batch</span>
+                                <p className="text-[11px] text-muted-foreground">Click medals to toggle them for each course batch in this booking.</p>
                             </div>
                         </div>
+                        <div className="flex items-center gap-2">
+                            <Badge variant={editMedalsTotal > 0 ? "default" : "outline"} className="text-[10px]">
+                                {editMedalsTotal} Selected{courseGrouping.included.length > 1 ? ` · ${courseGrouping.included.length} batches` : ''}
+                            </Badge>
+                            {editMedalsTotal > 0 && (
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 px-2 text-[10px] text-muted-foreground hover:text-destructive"
+                                    onClick={() => setEditBatchMedals({})}
+                                >
+                                    Clear All
+                                </Button>
+                            )}
+                        </div>
+                    </div>
 
-                        <div className="flex flex-wrap gap-2 pt-2">
+                    {isLoadingStudentData ? (
+                        <Skeleton className="h-24 w-full" />
+                    ) : courseGrouping.included.length === 0 ? (
+                        <p className="text-xs text-muted-foreground italic p-4 border border-dashed rounded-md text-center">
+                            No courses are assigned to this booking yet. Assign courses first, then award medals per batch.
+                        </p>
+                    ) : courseGrouping.included.map(enrollment => {
+                        const batchKey = enrollment.course_code;
+                        const batchSelected = editBatchMedals[batchKey] || [];
+                        return (
+                    <div key={enrollment.id} className="p-4 rounded-lg border bg-card space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                            <div className="space-y-1 min-w-0">
+                                <p className="text-xs font-bold leading-tight">{enrollment.parent_course_name}</p>
+                                <div className="text-[11px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
+                                    <Badge variant="outline" className="text-[10px] font-mono px-1.5 py-0 bg-primary/5 text-primary border-primary/20">{enrollment.course_code}</Badge>
+                                    {enrollment.batch_name && <span className="truncate max-w-[220px]" title={enrollment.batch_name}>{enrollment.batch_name}</span>}
+                                </div>
+                            </div>
+                            <Badge variant={batchSelected.length > 0 ? "default" : "outline"} className="text-[10px] shrink-0">
+                                {batchSelected.length} Selected
+                            </Badge>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 pt-1">
                             {medalTypes && medalTypes.length > 0 ? (
                                 medalTypes.map((medal) => {
-                                    const isSelected = editMedalTypeIds.includes(String(medal.id));
+                                    const isSelected = batchSelected.includes(String(medal.id));
                                     return (
                                         <button
                                             key={medal.id}
                                             type="button"
-                                            onClick={() => toggleMedal(String(medal.id))}
+                                            onClick={() => toggleBatchMedal(batchKey, String(medal.id))}
                                             className={cn(
                                                 "flex items-center gap-2 px-3 py-2 rounded-md border text-xs font-semibold transition-all cursor-pointer",
                                                 isSelected
@@ -1406,6 +1499,8 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
                             )}
                         </div>
                     </div>
+                        );
+                    })}
                 </div>
 
                 <DialogFooter className="p-4 bg-muted/20 border-t shrink-0 flex items-center justify-between">

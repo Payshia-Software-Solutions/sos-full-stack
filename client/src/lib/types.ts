@@ -255,6 +255,16 @@ export interface ConvocationRegistration {
     medal_type_id?: string | number | null;
     medal_name?: string | null;
     medal_color?: string | null;
+    course_medals?: ConvocationCourseMedal[];
+}
+
+/** A medal awarded for one specific batch/enrollment inside a convocation booking. */
+export interface ConvocationCourseMedal {
+    course_id: string;      // id as stored in ConvocationRegistration.course_id
+    course_code: string;    // batch / enrollment course code
+    medal_type_id: string | number;
+    name?: string | null;
+    color?: string | null;
 }
 
 export interface CertificateOrder {

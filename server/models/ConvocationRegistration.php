@@ -45,7 +45,112 @@ GROUP BY cr.registration_id;
 ";
 
         $stmt = $this->pdo->query($sql);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->attachCourseMedals($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    // ---------------------------------------------------------------------
+    // Per-batch medals (convocation_registration_medals)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Attach `course_medals` (array of {course_id, course_code, medal_type_id, name, color})
+     * to one registration row or a list of rows.
+     */
+    public function attachCourseMedals($rows)
+    {
+        if (empty($rows)) return $rows;
+        $single = isset($rows['registration_id']);
+        $list = $single ? [$rows] : $rows;
+
+        $ids = array_values(array_unique(array_filter(array_column($list, 'registration_id'))));
+        $byReg = [];
+        if (!empty($ids)) {
+            try {
+                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+                $stmt = $this->pdo->prepare("
+                    SELECT crm.registration_id, crm.course_id, crm.course_code, crm.medal_type_id, cmt.name, cmt.color
+                    FROM convocation_registration_medals crm
+                    LEFT JOIN convocation_medal_types cmt ON cmt.id = crm.medal_type_id
+                    WHERE crm.registration_id IN ($placeholders)
+                    ORDER BY crm.registration_id, crm.course_code, crm.medal_type_id
+                ");
+                $stmt->execute($ids);
+                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $m) {
+                    $rid = $m['registration_id'];
+                    unset($m['registration_id']);
+                    $byReg[$rid][] = $m;
+                }
+            } catch (PDOException $e) {
+                // Table not migrated yet: behave as if no per-batch medals exist
+                error_log('convocation_registration_medals lookup failed: ' . $e->getMessage());
+            }
+        }
+
+        foreach ($list as &$row) {
+            $row['course_medals'] = $byReg[$row['registration_id']] ?? [];
+        }
+        unset($row);
+
+        return $single ? $list[0] : $list;
+    }
+
+    /**
+     * Replace all per-batch medals of a registration.
+     * $courseMedals: list of ['course_id' => .., 'course_code' => .., 'medal_type_id' => ..]
+     * Also keeps convocation_registrations.medal_type_id in sync (union of all medals)
+     * so older views/exports continue to work.
+     */
+    public function saveCourseMedals($registration_id, array $courseMedals)
+    {
+        $ownTx = !$this->pdo->inTransaction();
+        if ($ownTx) $this->pdo->beginTransaction();
+        try {
+            $del = $this->pdo->prepare("DELETE FROM convocation_registration_medals WHERE registration_id = ?");
+            $del->execute([$registration_id]);
+
+            $ins = $this->pdo->prepare("
+                INSERT IGNORE INTO convocation_registration_medals (registration_id, course_id, course_code, medal_type_id)
+                VALUES (?, ?, ?, ?)
+            ");
+            $union = [];
+            foreach ($courseMedals as $cm) {
+                $courseId = trim((string)($cm['course_id'] ?? ''));
+                $courseCode = trim((string)($cm['course_code'] ?? ''));
+                $medalId = (int)($cm['medal_type_id'] ?? 0);
+                if ($courseId === '' || $courseCode === '' || $medalId <= 0) continue;
+                $ins->execute([$registration_id, $courseId, $courseCode, $medalId]);
+                $union[$medalId] = true;
+            }
+
+            $ids = array_keys($union);
+            sort($ids);
+            $upd = $this->pdo->prepare("UPDATE convocation_registrations SET medal_type_id = ? WHERE registration_id = ?");
+            $upd->execute([!empty($ids) ? implode(',', $ids) : null, $registration_id]);
+
+            if ($ownTx) $this->pdo->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($ownTx && $this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Remove medals belonging to courses no longer in the booking, then resync the union column.
+     */
+    public function pruneCourseMedals($registration_id, $courseIdsCsv)
+    {
+        try {
+            $keep = array_values(array_filter(array_map('trim', explode(',', (string)$courseIdsCsv)), 'strlen'));
+            $current = $this->attachCourseMedals(['registration_id' => $registration_id])['course_medals'];
+            if (empty($current)) return true;
+            $remaining = array_values(array_filter($current, fn($m) => in_array((string)$m['course_id'], $keep, true)));
+            if (count($remaining) === count($current)) return true;
+            return $this->saveCourseMedals($registration_id, $remaining);
+        } catch (PDOException $e) {
+            error_log('pruneCourseMedals failed: ' . $e->getMessage());
+            return false;
+        }
     }
 
     public function getCountsBySessions($ceremonyId)
@@ -75,7 +180,7 @@ GROUP BY cr.registration_id;
             GROUP BY cr.registration_id
         ");
         $stmt->execute([$student_number]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->attachCourseMedals($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     // Get all registrations for a specific course and session
@@ -139,7 +244,7 @@ GROUP BY cr.registration_id;
             GROUP BY cr.registration_id
         ");
         $stmt->execute([$registration_id]);
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        return $this->attachCourseMedals($stmt->fetch(PDO::FETCH_ASSOC));
     }
 
     // Read a single registration by reference number (same as ID now)
@@ -155,7 +260,7 @@ GROUP BY cr.registration_id;
             GROUP BY cr.registration_id
         ");
         $stmt->execute([$reference_number]);
-        return $stmt->fetch(PDO::FETCH_ASSOC);
+        return $this->attachCourseMedals($stmt->fetch(PDO::FETCH_ASSOC));
     }
 
     public function getPayableAmount($reference_number)
@@ -388,7 +493,7 @@ GROUP BY cr.registration_id;
             GROUP BY cr.registration_id
         ");
         $stmt->execute([$convocationId]);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        return $this->attachCourseMedals($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     public function updateDeletedPayment($registration_id, $paymentStatus, $newPaymentAmount){
