@@ -21,7 +21,7 @@ export default function BottomCTA() {
 
   const content = {
     si: {
-      graduates: "සුදුසුකම්ලත් සිසුන් 2,500+",
+      graduates: "සුදුසුකම්ලත් සිසුන් 5,000+",
       accredited: "ACTD UK ප්‍රතීතනය ලත්",
       certified: "ISO 9001:2015 සහතික ලත්",
       title: "ඔබේ වෘත්තීය ඖෂධවේද ගමන අදම ආරම්භ කිරීමට සූදානම්ද?",
@@ -32,7 +32,7 @@ export default function BottomCTA() {
       admissions: "බඳවා ගැනීමේ ක්ෂණික ඇමතුම්:",
     },
     ta: {
-      graduates: "2,500+ தகுதிவாய்ந்த பட்டதாரிகள்",
+      graduates: "5,000+ தகுதிவாய்ந்த பட்டதாரிகள்",
       accredited: "ACTD UK அங்கீகாரம் பெற்றது",
       certified: "ISO 9001:2015 சான்றிதழ் பெற்றது",
       title: "உங்கள் தொழில்முறை மருந்தியல் பயணத்தை இன்றே தொடங்க தயாரா?",
@@ -43,7 +43,7 @@ export default function BottomCTA() {
       admissions: "சேர்க்கைக்கான அவசர அழைப்பு:",
     },
     en: {
-      graduates: "2,500+ Qualified Graduates",
+      graduates: "5,000+ Qualified Graduates",
       accredited: "ACTD UK Accredited",
       certified: "ISO 9001:2015 Certified",
       title: "Ready to Start Your Professional Pharmacy Journey?",
@@ -54,7 +54,7 @@ export default function BottomCTA() {
       admissions: "Admissions Hotline:",
     },
   }[language] || {
-    graduates: "2,500+ Qualified Graduates",
+    graduates: "5,000+ Qualified Graduates",
     accredited: "ACTD UK Accredited",
     certified: "ISO 9001:2015 Certified",
     title: "Ready to Start Your Professional Pharmacy Journey?",
