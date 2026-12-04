@@ -97,7 +97,7 @@ Note: The programme is designed to provide structured learning over six months w
 - Class day: Saturday · Class time: 8.00 PM · Mode: Live Online via Zoom · Recordings: Available for Revision
 
 ## Lecturer Panel
-- Mr. Dilip Fonseka — Registered Pharmacist (SLMC) / Higher Diploma in Pharmacy / MBA, PG Dip in Strategic Management & Entrepreneurship (Level 7), Dip in Operational Management & Leadership, Professional Qualification in Industrial & Organisational Psychology
+- Mr. Dilip Fonseka — Registered Pharmacist (SLMC) / Higher Diploma in Pharmacy / MBA, PG Dip in Strategic Management & Entrepreneurship (Level 7), Dip in Operational Management & Leadership, Professional Qualification in Industrial & Organizational Psychology
 - Ms. Pramil — Registered Pharmacist, B.Pharm (University of Peradeniya)
 
 ## FAQ
