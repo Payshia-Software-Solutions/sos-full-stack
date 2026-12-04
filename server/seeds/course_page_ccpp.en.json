@@ -105,7 +105,7 @@
   "lecturers": {
     "title": "Academic / Lecturer Panel",
     "items": [
-      { "name": "Mr. Dilip Fonseka", "qualifications": "Registered Pharmacist (SLMC) / Higher Diploma in Pharmacy / MBA, PG Dip in Strategic Management & Entrepreneurship (Level 7), Dip in Operational Management & Leadership, Professional Qualification in Industrial & Organisational Psychology" },
+      { "name": "Mr. Dilip Fonseka", "qualifications": "Registered Pharmacist (SLMC) / Higher Diploma in Pharmacy / MBA, PG Dip in Strategic Management & Entrepreneurship (Level 7), Dip in Operational Management & Leadership, Professional Qualification in Industrial & Organizational Psychology" },
       { "name": "Ms. Pramil", "qualifications": "Registered Pharmacist, B.Pharm (University of Peradeniya)" }
     ]
   },
