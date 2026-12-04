@@ -17,7 +17,7 @@ export default function HowYouLearn() {
       titleHighlight: "Play • Learn • Grow",
       subtitle: "ප්‍රායෝගික ඖෂධවේදී පුහුණුව, අධ්‍යාපනික පරිගණක ක්‍රීඩා සහ ක්ෂේත්‍රයේ ප්‍රවීණයන්ගේ මඟපෙන්වීම මුසු කළ නවීන ඉගෙනුම් අත්දැකීමක්.",
       bannerTitle: "සැබවින්ම ප්‍රායෝගික ඖෂධවේදී අධ්‍යාපනයක් අත්විඳින්න",
-      bannerDesc: "අපගේ නවීන පුහුණු ක්‍රමවේදය හරහා සෞඛ්‍ය ක්ෂේත්‍රයේ සාර්ථක රැකියාවන්හි නියුතු 2,500+ කට අධික ආදි ශිෂ්‍ය පිරිස හා අදම එක්වන්න.",
+      bannerDesc: "අපගේ නවීන පුහුණු ක්‍රමවේදය හරහා සෞඛ්‍ය ක්ෂේත්‍රයේ සාර්ථක රැකියාවන්හි නියුතු 5,000+ කට අධික ආදි ශිෂ්‍ය පිරිස හා අදම එක්වන්න.",
       bannerBtn: "පාඨමාලා බලන්න",
       pillars: [
         {
@@ -56,7 +56,7 @@ export default function HowYouLearn() {
       titleHighlight: "Play • Learn • Grow",
       subtitle: "மருந்தக நடைமுறை பயிற்சிகள், கேமிங் தொழில்நுட்பம் மற்றும் தொழில்முறை வழிகாட்டுதலுடன் கூடிய நவீன கல்வி அனுபவம்.",
       bannerTitle: "உண்மையான நடைமுறை மருந்தியல் கல்வியை அனுபவியுங்கள்",
-      bannerDesc: "எங்கள் நவீன பயிற்சி முறை மூலம் சுகாதாரத் துறையில் வெற்றிகரமான தொழிலைத் தொடங்கிய 2,500+ பட்டதாரிகளுடன் இணையுங்கள்.",
+      bannerDesc: "எங்கள் நவீன பயிற்சி முறை மூலம் சுகாதாரத் துறையில் வெற்றிகரமான தொழிலைத் தொடங்கிய 5,000+ பட்டதாரிகளுடன் இணையுங்கள்.",
       bannerBtn: "பாடநெறிகளைப் பார்க்கவும்",
       pillars: [
         {
@@ -95,7 +95,7 @@ export default function HowYouLearn() {
       titleHighlight: "Play • Learn • Grow",
       subtitle: "We revolutionized healthcare education in Sri Lanka by blending clinical pharmacy drills, gaming tech, and personal mentorship.",
       bannerTitle: "Experience Pharmacy Education That Actually Works",
-      bannerDesc: "Join over 2,500+ successful graduates who kickstarted their healthcare careers through our modern pharmacy training system.",
+      bannerDesc: "Join over 5,000+ successful graduates who kickstarted their healthcare careers through our modern pharmacy training system.",
       bannerBtn: "Explore Courses",
       pillars: [
         {
@@ -134,7 +134,7 @@ export default function HowYouLearn() {
     titleHighlight: "Play • Learn • Grow",
     subtitle: "We revolutionized healthcare education in Sri Lanka by blending clinical pharmacy drills, gaming tech, and personal mentorship.",
     bannerTitle: "Experience Pharmacy Education That Actually Works",
-    bannerDesc: "Join over 2,500+ successful graduates who kickstarted their healthcare careers through our modern pharmacy training system.",
+    bannerDesc: "Join over 5,000+ successful graduates who kickstarted their healthcare careers through our modern pharmacy training system.",
     bannerBtn: "Explore Courses",
     pillars: [
       {
