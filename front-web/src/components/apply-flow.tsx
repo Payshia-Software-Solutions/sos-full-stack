@@ -589,6 +589,36 @@ export default function ApplyFlow({ initialCourses }: ApplyFlowProps) {
             </p>
           </div>
 
+          {/* Already registered? Shortcut to payment slip upload page */}
+          <Link
+            href="/payment"
+            className="max-w-2xl mx-auto mb-8 flex flex-col sm:flex-row items-center gap-3 sm:gap-4 p-4 rounded-xl border-2 border-dashed border-amber-500/50 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-950/50 transition-colors text-center sm:text-left"
+          >
+            <div className="w-11 h-11 rounded-full bg-amber-500/20 flex items-center justify-center text-amber-700 dark:text-amber-400 shrink-0">
+              <Upload className="w-5 h-5" />
+            </div>
+            <div className="flex-1">
+              <p className="font-bold text-sm sm:text-base text-foreground">
+                {language === 'si'
+                  ? 'දැනටමත් ලියාපදිංචි වී ඇත්ද? ගෙවීම් රිසිට්පත මෙතැනින් upload කරන්න'
+                  : language === 'ta'
+                  ? 'ஏற்கனவே பதிவு செய்துள்ளீர்களா? கட்டண ரசீதை இங்கே பதிவேற்றவும்'
+                  : 'Already registered? Upload your payment slip here'}
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {language === 'si'
+                  ? 'ඔබගේ Reference ID එක සමඟ බැංකු රිසිට්පත හෝ Transfer screenshot එක යොමු කරන්න.'
+                  : language === 'ta'
+                  ? 'உங்கள் Reference ID உடன் வங்கி ரசீது அல்லது பரிமாற்ற screenshot ஐ சமர்ப்பிக்கவும்.'
+                  : 'Submit your bank deposit slip or transfer screenshot with your Reference ID.'}
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-600 text-white font-bold text-sm shrink-0">
+              {language === 'si' ? 'රිසිට්පත Upload කරන්න' : language === 'ta' ? 'ரசீதை பதிவேற்று' : 'Upload Slip'}
+              <ArrowRight className="w-4 h-4" />
+            </span>
+          </Link>
+
           {/* Stepper indicator - Mathematically aligned line through circle centers */}
           <div className="max-w-md mx-auto mb-8 px-2 sm:px-4">
             <div className="grid grid-cols-3 relative">
