@@ -118,9 +118,9 @@ describe('summary sheet title', () => {
 });
 
 describe('item labels', () => {
-    it('names photo_package Graduation hats, as the booking page does', () => {
+    it('names photo_package Graduation Hats, as the package form does', () => {
         const rows = summaryRows(reportFixture);
-        expect(rows.some(r => r[0] === 'Graduation hats')).toBe(true);
+        expect(rows.some(r => r[0] === 'Graduation Hats')).toBe(true);
         expect(rows.some(r => r[0] === 'Photo packages')).toBe(false);
     });
 });

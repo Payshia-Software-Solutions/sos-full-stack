@@ -20,10 +20,10 @@ const money = (v: number) => Number(v || 0).toFixed(2);
 const label = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ') : '(blank)');
 
 export const ITEM_LABELS: [keyof ReportItemCounts, string][] = [
-    ['garland', 'Garlands'], ['scroll', 'Scrolls'], ['graduation_cloth', 'Graduation cloaks'],
-    ['certificate_file', 'Certificate files'], ['photo_package', 'Graduation hats'], ['video_360', '360 videos'],
-    ['refreshments', 'Refreshments (package)'], ['student_seats', 'Student seats'], ['parent_seats', 'Parent seats (package)'],
-    ['vip_seats', 'VIP seats'], ['additional_seats', 'Additional parent seats'], ['refreshment_tokens', 'Refreshment tokens'],
+    ['garland', 'Garlands'], ['scroll', 'Scrolls'], ['graduation_cloth', 'Graduation Cloaks'],
+    ['certificate_file', 'Certificate Files'], ['photo_package', 'Graduation Hats'], ['video_360', '360 Videos'],
+    ['refreshments', 'Refreshments (Package)'], ['student_seats', 'Student Seats'], ['parent_seats', 'Parent Seats (Package)'],
+    ['vip_seats', 'VIP Seats'], ['additional_seats', 'Additional Parent Seats'], ['refreshment_tokens', 'Refreshment Tokens'],
 ];
 
 /** Medal list grouped by medal (first-seen order), then course, then batch; highest result first in each batch. */
@@ -110,12 +110,12 @@ export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
             title: 'Finance',
             head: ['Item', 'Amount'],
             body: [
-                ['Total payable (LKR)', money(r.finance.payable)],
+                ['Total Payable (LKR)', money(r.finance.payable)],
                 ['Paid (LKR)', money(r.finance.paid)],
                 ['Due (LKR)', money(r.finance.due)],
                 ['Packages (LKR)', money(r.finance.packages)],
-                ['Additional parent seats (LKR)', money(r.finance.additional_seats)],
-                ['Refreshment tokens (LKR)', money(r.finance.refreshment_tokens)],
+                ['Additional Parent Seats (LKR)', money(r.finance.additional_seats)],
+                ['Refreshment Tokens (LKR)', money(r.finance.refreshment_tokens)],
             ],
         },
         {
