@@ -21,7 +21,7 @@ const label = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace
 
 export const ITEM_LABELS: [keyof ReportItemCounts, string][] = [
     ['garland', 'Garlands'], ['scroll', 'Scrolls'], ['graduation_cloth', 'Graduation cloaks'],
-    ['certificate_file', 'Certificate files'], ['photo_package', 'Photo packages'], ['video_360', '360 videos'],
+    ['certificate_file', 'Certificate files'], ['photo_package', 'Graduation hats'], ['video_360', '360 videos'],
     ['refreshments', 'Refreshments (package)'], ['student_seats', 'Student seats'], ['parent_seats', 'Parent seats (package)'],
     ['vip_seats', 'VIP seats'], ['additional_seats', 'Additional parent seats'], ['refreshment_tokens', 'Refreshment tokens'],
 ];

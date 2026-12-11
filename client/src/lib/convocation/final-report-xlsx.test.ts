@@ -116,3 +116,11 @@ describe('summary sheet title', () => {
         expect(ws.A4.v).toBe('Overview');
     });
 });
+
+describe('item labels', () => {
+    it('names photo_package Graduation hats, as the booking page does', () => {
+        const rows = summaryRows(reportFixture);
+        expect(rows.some(r => r[0] === 'Graduation hats')).toBe(true);
+        expect(rows.some(r => r[0] === 'Photo packages')).toBe(false);
+    });
+});
