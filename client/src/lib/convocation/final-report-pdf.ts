@@ -29,7 +29,7 @@ const heading = (doc: jsPDF, text: string, y: number, size = 12): number => {
     return y + 3;
 };
 
-/** A4 landscape management report: overview, summary sections, then the medal list grouped by medal. */
+/** A4 landscape management report: overview, then the summary sections. */
 export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
