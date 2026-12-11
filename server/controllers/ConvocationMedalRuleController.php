@@ -119,8 +119,23 @@ class ConvocationMedalRuleController
         }
     }
 
-    // POST /convocations/{id}/finalize-list  body {numbers: [{reference_number, ceremony_number}]}
+    // POST /convocations/{id}/finalize-list  (convocation flag only; bookings are not changed)
     public function finalizeList($convocationId)
+    {
+        $finalizer = new ConvocationListFinalize($this->pdo);
+        try {
+            if (!$finalizer->convocation((int)$convocationId)) {
+                $this->json(404, ['error' => 'Convocation not found']);
+                return;
+            }
+            $this->json(200, ['finalized_at' => $finalizer->finalize((int)$convocationId)]);
+        } catch (Throwable $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // POST /convocations/{id}/assign-ceremony-numbers  body {numbers: [{reference_number, ceremony_number}]}
+    public function assignCeremonyNumbers($convocationId)
     {
         $finalizer = new ConvocationListFinalize($this->pdo);
         try {
@@ -133,7 +148,7 @@ class ConvocationMedalRuleController
                 $this->json(422, ['error' => 'numbers must be a list']);
                 return;
             }
-            $this->json(200, $finalizer->finalize((int)$convocationId, $numbers));
+            $this->json(200, $finalizer->assignNumbers((int)$convocationId, $numbers));
         } catch (InvalidArgumentException $e) {
             $this->json(422, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {

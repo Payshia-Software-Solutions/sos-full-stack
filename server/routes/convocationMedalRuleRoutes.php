@@ -42,12 +42,17 @@ return [
         return $convocationMedalRuleController->report($id);
     },
 
-    // Save the ceremony numbers of the final student list and mark the convocation finalized
+    // Mark the convocation list finalized: students see ceremony numbers (bookings are not changed)
     'POST /convocations/(\d+)/finalize-list/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->finalizeList($id);
     },
 
-    // Hide ceremony numbers from students again (numbers stay stored)
+    // Save ceremony numbers in the final student list order and confirm those bookings (separate action)
+    'POST /convocations/(\d+)/assign-ceremony-numbers/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->assignCeremonyNumbers($id);
+    },
+
+    // Undo finalize: students see "Not Finalized" again
     'POST /convocations/(\d+)/unfinalize-list/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->unfinalizeList($id);
     },

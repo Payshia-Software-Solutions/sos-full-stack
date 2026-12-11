@@ -104,10 +104,10 @@ class ConvocationListFinalize
     }
 
     /**
-     * Validate and save in one transaction: ceremony numbers, registration_status = confirmed,
-     * convocations.list_finalized_at = NOW(). Throws InvalidArgumentException on a bad set.
+     * Validate and save in one transaction: ceremony numbers and registration_status = confirmed.
+     * Does not finalize the convocation. Throws InvalidArgumentException on a bad set.
      */
-    public function finalize(int $convocationId, array $numbers): array
+    public function assignNumbers(int $convocationId, array $numbers): array
     {
         $this->pdo->beginTransaction();
         try {
@@ -125,17 +125,22 @@ class ConvocationListFinalize
             foreach ($numbers as $n) {
                 $update->execute([strtoupper(trim((string)$n['ceremony_number'])), (string)$n['reference_number'], $convocationId]);
             }
-            $this->pdo->prepare("UPDATE `convocations` SET `list_finalized_at` = NOW() WHERE `id` = ?")->execute([$convocationId]);
             $this->pdo->commit();
         } catch (Throwable $e) {
             $this->pdo->rollBack();
             throw $e;
         }
-        $row = $this->convocation($convocationId);
-        return ['finalized_at' => $row['list_finalized_at'] ?? null, 'count' => count($numbers)];
+        return ['count' => count($numbers)];
     }
 
-    /** Students see "Not Finalized" again; stored numbers stay. */
+    /** Convocation-level flag only: students see ceremony numbers and confirmed status. Bookings are not changed. */
+    public function finalize(int $convocationId): ?string
+    {
+        $this->pdo->prepare("UPDATE `convocations` SET `list_finalized_at` = NOW() WHERE `id` = ?")->execute([$convocationId]);
+        return $this->convocation($convocationId)['list_finalized_at'] ?? null;
+    }
+
+    /** Undo finalize: students see "Not Finalized" again. Bookings are not changed. */
     public function unfinalize(int $convocationId): void
     {
         $this->pdo->prepare("UPDATE `convocations` SET `list_finalized_at` = NULL WHERE `id` = ?")->execute([$convocationId]);

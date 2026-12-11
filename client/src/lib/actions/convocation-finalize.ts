@@ -12,12 +12,16 @@ const post = async (url: string, body?: unknown) => {
     return data;
 };
 
-/** Save the ceremony numbers, confirm the bookings and mark the convocation list finalized. */
-export const finalizeConvocationList = (convocationId: string, numbers: CeremonyNumber[]): Promise<{ finalized_at: string; count: number }> =>
-    post(`${LMS_API_URL}/convocations/${convocationId}/finalize-list/`, {
+/** Mark the convocation list finalized (flag only): students see ceremony numbers. Bookings are not changed. */
+export const finalizeConvocationList = (convocationId: string): Promise<{ finalized_at: string }> =>
+    post(`${LMS_API_URL}/convocations/${convocationId}/finalize-list/`);
+
+/** Save ceremony numbers in the final student list order and confirm those bookings (separate action). */
+export const assignConvocationCeremonyNumbers = (convocationId: string, numbers: CeremonyNumber[]): Promise<{ count: number }> =>
+    post(`${LMS_API_URL}/convocations/${convocationId}/assign-ceremony-numbers/`, {
         numbers: numbers.map(({ reference_number, ceremony_number }) => ({ reference_number, ceremony_number })),
     });
 
-/** Students see "Not Finalized" again; stored numbers stay. */
+/** Undo finalize: students see "Not Finalized" again. Bookings are not changed. */
 export const unfinalizeConvocationList = (convocationId: string): Promise<{ finalized_at: null }> =>
     post(`${LMS_API_URL}/convocations/${convocationId}/unfinalize-list/`);
