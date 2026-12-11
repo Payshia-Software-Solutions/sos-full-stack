@@ -10,8 +10,8 @@ class MedalRules
     // Default rules, found by medal type name (case-insensitive)
     const DEFAULTS = [
         'gold' => [90.0, 100.0],
-        'silver' => [75.0, 89.99],
-        'bronze' => [50.0, 74.99],
+        'silver' => [75.0, 90.0],
+        'bronze' => [50.0, 75.0],
     ];
 
     /** Returns null when the rules are valid, else an error message. */
@@ -33,19 +33,26 @@ class MedalRules
             return (float)$a['min_percent'] <=> (float)$b['min_percent'];
         });
         for ($i = 1; $i < count($sorted); $i++) {
-            if ((float)$sorted[$i]['min_percent'] <= (float)$sorted[$i - 1]['max_percent']) {
+            // max is exclusive, so a range may start where the previous one ends
+            if ((float)$sorted[$i]['min_percent'] < (float)$sorted[$i - 1]['max_percent']) {
                 return 'Ranges overlap';
             }
         }
         return null;
     }
 
-    /** medal_type_id of the rule whose range contains the result (rounded to 2 decimals), else null. */
+    /**
+     * medal_type_id of the rule whose range contains the result (rounded to 2 decimals), else null.
+     * min is inclusive, max is exclusive (75-90 holds 75.00 to 89.99), except a max of 100,
+     * which includes 100.
+     */
     public static function match(float $result, array $rules): ?int
     {
         $result = round($result, 2);
         foreach ($rules as $r) {
-            if ($result >= round((float)$r['min_percent'], 2) && $result <= round((float)$r['max_percent'], 2)) {
+            $min = round((float)$r['min_percent'], 2);
+            $max = round((float)$r['max_percent'], 2);
+            if ($result >= $min && ($result < $max || ($max >= 100 && $result <= $max))) {
                 return (int)$r['medal_type_id'];
             }
         }

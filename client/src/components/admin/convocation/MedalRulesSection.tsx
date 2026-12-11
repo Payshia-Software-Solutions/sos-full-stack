@@ -84,7 +84,7 @@ function CourseRulesCard({ convocationId, course, rules, medalTypes }: {
                         <Input className="h-9" type="number" min={0} max={100} step="0.01" value={r.min_percent} onChange={e => update(i, { min_percent: e.target.value })} />
                     </div>
                     <div>
-                        {i === 0 && <Label className="text-xs">Max %</Label>}
+                        {i === 0 && <Label className="text-xs" title="Results up to (not including) this value; 100 includes 100">Max % (below)</Label>}
                         <Input className="h-9" type="number" min={0} max={100} step="0.01" value={r.max_percent} onChange={e => update(i, { max_percent: e.target.value })} />
                     </div>
                     <Button size="icon" variant="ghost" className="h-9 w-9" onClick={() => setDraft(d => d.filter((_, idx) => idx !== i))}>
@@ -141,7 +141,8 @@ export function MedalRulesSection({ convocationId }: { convocationId: string }) 
             <CardHeader>
                 <CardTitle className="flex items-center gap-2"><Award className="h-5 w-5" />Medals</CardTitle>
                 <CardDescription>
-                    Auto medals from each booked batch&apos;s result. Medals without a rule (Merit) are added by hand.
+                    Auto medals from each booked batch&apos;s result. A range includes its min and stops below its max
+                    (75–90 means 75 up to 89.99; a max of 100 includes 100). Medals without a rule (Merit) are added by hand.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
