@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gradeFor, studentListByBatch, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
+import { gradeFor, gradeCell, studentListByBatch, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 import type { StudentListRow } from '../actions/convocation-report';
 
@@ -57,5 +57,23 @@ describe('student list files', () => {
     it('builds for a convocation with no bookings', () => {
         expect(() => buildStudentListPdf(emptyReportFixture)).not.toThrow();
         expect(buildStudentListWorkbook(emptyReportFixture).SheetNames).toEqual(['No students']);
+    });
+});
+
+describe('workshop batches', () => {
+    it('have no grade and list by booking id', () => {
+        const [batch] = studentListByBatch([
+            row('300', 0, ['Participation Medal'], 'CPCC30', 'Workshop in Pharmacy Practice'),
+            row('120', 0, ['Participation Medal'], 'CPCC30', 'Workshop in Pharmacy Practice'),
+        ]);
+        expect(batch.rows.map(r => r.reference_number)).toEqual(['120', '300']);
+        expect(batch.graded).toBe(false);
+        expect(gradeCell(batch, batch.rows[0])).toBe('-');
+    });
+
+    it('non workshop batches are graded', () => {
+        const [batch] = studentListByBatch([row('1', 92)]);
+        expect(batch.graded).toBe(true);
+        expect(gradeCell(batch, batch.rows[0])).toBe('A+');
     });
 });
