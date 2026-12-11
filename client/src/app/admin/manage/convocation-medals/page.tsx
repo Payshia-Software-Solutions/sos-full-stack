@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MedalRulesSection } from '@/components/admin/convocation/MedalRulesSection';
 import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
+import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
 import { getConvocationCeremonies } from '@/lib/actions/certificates';
 import type { ConvocationCeremony } from '@/lib/types';
 
@@ -63,6 +64,13 @@ export default function ConvocationMedalsPage() {
                         <FinalReportButton
                             convocationId={ceremonyId}
                             sessionCount={Number(ceremonies?.find(c => String(c.id) === ceremonyId)?.session_count) || 1}
+                            size="default"
+                        />
+                    )}
+                    {ceremonyId && (
+                        <FinalizeListButton
+                            convocationId={ceremonyId}
+                            finalizedAt={ceremonies?.find(c => String(c.id) === ceremonyId)?.list_finalized_at}
                             size="default"
                         />
                     )}

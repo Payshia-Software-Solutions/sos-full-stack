@@ -997,6 +997,8 @@ export interface ConvocationCeremony {
     created_by: string;
     created_at: string;
     accept_booking: string;
+    /** Set when the final student list is finalized (ceremony numbers shown to students). */
+    list_finalized_at?: string | null;
 }
 
 export interface ConvocationPackage {
