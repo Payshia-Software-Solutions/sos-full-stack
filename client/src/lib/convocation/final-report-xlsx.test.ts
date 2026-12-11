@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summaryRows, buildFinalReportWorkbook } from './final-report-xlsx';
+import { summaryRows, buildFinalReportWorkbook, sortMedalList } from './final-report-xlsx';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 
 const SECTIONS = ['Overview', 'Bookings', 'Finance', 'Packages', 'Items to arrange', 'Medals', 'Courses'];
@@ -26,5 +26,13 @@ describe('buildFinalReportWorkbook', () => {
     it('has Summary, Bookings and Medals sheets', () => {
         expect(buildFinalReportWorkbook(reportFixture).SheetNames).toEqual(['Summary', 'Bookings', 'Medals']);
         expect(buildFinalReportWorkbook(emptyReportFixture).SheetNames).toEqual(['Summary', 'Bookings', 'Medals']);
+    });
+});
+
+describe('sortMedalList', () => {
+    it('keeps medal groups and puts the highest result first in each', () => {
+        const m = (medal_name: string, result: string) => ({ ...reportFixture.medal_list[0], medal_name, result });
+        const sorted = sortMedalList([m('Gold', '91'), m('Silver', '80'), m('Gold', '98.5'), m('Silver', '88'), m('Gold', '95')]);
+        expect(sorted.map(x => `${x.medal_name}:${x.result}`)).toEqual(['Gold:98.5', 'Gold:95', 'Gold:91', 'Silver:88', 'Silver:80']);
     });
 });

@@ -20,6 +20,14 @@ export const ITEM_LABELS: [keyof ReportItemCounts, string][] = [
     ['vip_seats', 'VIP seats'], ['additional_seats', 'Additional parent seats'], ['refreshment_tokens', 'Refreshment tokens'],
 ];
 
+/** Medal list grouped by medal (first-seen order), highest result first within each medal. */
+export const sortMedalList = (list: ConvocationFinalReport['medal_list']): ConvocationFinalReport['medal_list'] => {
+    const order = new Map<string, number>();
+    list.forEach(m => { if (!order.has(m.medal_name)) order.set(m.medal_name, order.size); });
+    return [...list].sort((a, b) =>
+        order.get(a.medal_name)! - order.get(b.medal_name)! || (Number(b.result) || 0) - (Number(a.result) || 0));
+};
+
 /** The seven summary sections, in report order. */
 export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
     const sessions = Object.keys(r.items.by_session).sort((a, b) => Number(a) - Number(b));
@@ -109,7 +117,7 @@ export const buildFinalReportWorkbook = (r: ConvocationFinalReport): XLSX.WorkBo
 
     const medals = XLSX.utils.aoa_to_sheet([
         ['Medal', 'Course', 'Batch Code', 'Batch Name', 'Ref #', 'Student ID', 'Name on Certificate', 'Session', 'Result (%)', 'Source'],
-        ...r.medal_list.map(m => [
+        ...sortMedalList(r.medal_list).map(m => [
             m.medal_name, m.parent_course_name ?? '', m.course_code, m.batch_name ?? '', m.reference_number, m.student_number,
             m.name_on_certificate ?? '', m.session, Number(m.result), m.source,
         ]),

@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ConvocationFinalReport } from '../actions/convocation-report';
-import { summarySections } from './final-report-xlsx';
+import { summarySections, sortMedalList } from './final-report-xlsx';
 
 const MARGIN = 14;
 
@@ -68,7 +68,7 @@ export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
         doc.text('No medals.', MARGIN, y + 4);
     }
     const byMedal = new Map<string, ConvocationFinalReport['medal_list']>();
-    r.medal_list.forEach(m => byMedal.set(m.medal_name, [...(byMedal.get(m.medal_name) ?? []), m]));
+    sortMedalList(r.medal_list).forEach(m => byMedal.set(m.medal_name, [...(byMedal.get(m.medal_name) ?? []), m]));
     for (const [medal, rows] of byMedal) {
         y = heading(doc, `${medal} (${rows.length})`, y, 11);
         autoTable(doc, {
