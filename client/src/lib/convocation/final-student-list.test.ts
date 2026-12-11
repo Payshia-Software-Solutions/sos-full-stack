@@ -77,3 +77,16 @@ describe('workshop batches', () => {
         expect(gradeCell(batch, batch.rows[0])).toBe('A+');
     });
 });
+
+describe('course order', () => {
+    it('lists Advanced Course first, then Certificate Course, then the rest by name', () => {
+        const batches = studentListByBatch([
+            row('1', 90, [], 'W1', 'Workshop in Pharmacy Practice'),
+            row('2', 90, [], 'E1', 'Basic to Brilliance English Course'),
+            row('3', 90, [], 'C1', 'Certificate Course in Pharmacy Practice'),
+            row('4', 90, [], 'P1', 'Certificate Course in Pharmaceuticals'),
+            row('5', 90, [], 'A1', 'Advanced Course in Pharmacy Practice'),
+        ]);
+        expect(batches.map(b => b.course_code)).toEqual(['A1', 'C1', 'E1', 'P1', 'W1']);
+    });
+});
