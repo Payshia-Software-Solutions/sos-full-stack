@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFinalReportPdf } from './final-report-pdf';
+import { buildFinalReportPdf, pdfCell } from './final-report-pdf';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 
 describe('buildFinalReportPdf', () => {
@@ -9,5 +9,14 @@ describe('buildFinalReportPdf', () => {
 
     it('builds for a convocation with no bookings', () => {
         expect(() => buildFinalReportPdf(emptyReportFixture)).not.toThrow();
+    });
+});
+
+describe('pdfCell', () => {
+    it('adds thousand separators to amounts and counts', () => {
+        expect(pdfCell('7404200.00')).toBe('7,404,200.00');
+        expect(pdfCell(1250)).toBe('1,250');
+        expect(pdfCell('Session 1')).toBe('Session 1');
+        expect(pdfCell('')).toBe('');
     });
 });

@@ -4,6 +4,13 @@ import type { ConvocationFinalReport } from '../actions/convocation-report';
 import { summarySections } from './final-report-xlsx';
 
 const MARGIN = 14;
+
+/** PDF display only: thousand separators on numbers and on "1234.00"-style amounts. */
+export const pdfCell = (v: string | number): string | number => {
+    if (typeof v === 'number') return v.toLocaleString('en-US');
+    if (/^-?\d+\.\d{2}$/.test(v)) return Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return v;
+};
 const HEAD_COLOR: [number, number, number] = [15, 118, 110];
 
 /** Y position after the last table drawn (jspdf-autotable stores it on the doc). */
@@ -36,7 +43,7 @@ export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
 
     const sections = summarySections(r).filter(s => s.title !== 'Overview');
     const overview = summarySections(r).find(s => s.title === 'Overview')!;
-    autoTable(doc, { startY: y, body: overview.body, theme: 'plain', styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 45 } } });
+    autoTable(doc, { startY: y, body: overview.body.map(row => row.map(pdfCell)), theme: 'plain', styles: { fontSize: 9 }, columnStyles: { 0: { fontStyle: 'bold', cellWidth: 45 } } });
     y = lastY(doc, y) + 8;
 
     for (const s of sections) {
@@ -44,7 +51,7 @@ export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
         autoTable(doc, {
             startY: y,
             head: [s.head],
-            body: s.body.length ? s.body : [[{ content: 'None', colSpan: s.head.length }]],
+            body: s.body.length ? s.body.map(row => row.map(pdfCell)) : [[{ content: 'None', colSpan: s.head.length }]],
             styles: { fontSize: 8.5 },
             headStyles: { fillColor: HEAD_COLOR },
             margin: { left: MARGIN, right: MARGIN },
