@@ -107,3 +107,12 @@ describe('summary course order', () => {
         expect(after('Courses')).toEqual(expected);
     });
 });
+
+describe('summary sheet title', () => {
+    it('starts with the PDF title and convocation name', () => {
+        const ws = buildFinalReportWorkbook(reportFixture).Sheets.Summary;
+        expect(ws.A1.v).toBe('Convocation Final Report');
+        expect(ws.A2.v).toBe(reportFixture.overview.convocation_name);
+        expect(ws.A4.v).toBe('Overview');
+    });
+});

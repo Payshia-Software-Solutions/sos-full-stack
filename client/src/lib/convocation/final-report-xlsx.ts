@@ -194,9 +194,14 @@ const styleRow = (ws: XLSX.WorkSheet, row: number, cols: number, style: object) 
 export const buildFinalReportWorkbook = (r: ConvocationFinalReport): XLSX.WorkBook => {
     const wb = XLSX.utils.book_new();
 
-    const summary = formatSheet(XLSX.utils.aoa_to_sheet(summaryRows(r)));
+    // Title rows as in the PDF, then the sections
+    const TITLE_ROWS = 3;
+    const summary = formatSheet(XLSX.utils.aoa_to_sheet([
+        ['Convocation Final Report'], [r.overview.convocation_name], [], ...summaryRows(r),
+    ]));
+    summary.A1.s = { font: { bold: true, sz: 16 } };
     // Section titles, table heads and "Total" rows, row positions as summaryRows lays them out
-    let row = 0;
+    let row = TITLE_ROWS;
     for (const s of summarySections(r)) {
         styleRow(summary, row, 1, TITLE_STYLE);
         styleRow(summary, row + 1, s.head.length, HEAD_STYLE);

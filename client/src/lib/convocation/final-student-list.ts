@@ -112,7 +112,7 @@ const HEAD_MERITS = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Co
 
 const headFor = (b: StudentListCourse) => (b.merits ? HEAD_MERITS : b.combined ? HEAD_COMBINED : HEAD);
 /** Column indexes holding a result %, for the Excel number format. */
-const resultCols = (b: StudentListCourse) => (b.merits ? [] : b.combined ? [5, 8] : b.graded ? [5] : []);
+const resultCols = (b: StudentListCourse) => (b.merits ? [6] : b.combined ? [5, 8] : b.graded ? [5] : []);
 
 const medalText = (r: StudentListEntry) => (r.certificate
     ? [...r.medals.map(m => `Adv: ${m}`), ...r.certificate.medals.map(m => `Cert: ${m}`)].join(', ')
@@ -188,25 +188,34 @@ export const buildStudentListWorkbook = (r: ConvocationFinalReport, session?: nu
         return wb;
     }
     const used = new Set<string>();
+    const title = `Final Student List${session !== undefined ? ` | Session ${session}` : ''}`;
+    const HEAD_ROW = 3; // title, convocation, list name, then the table head (as in the PDF)
     for (const b of batches) {
         const ws = XLSX.utils.aoa_to_sheet([
-            [batchTitle(b)],
+            [title],
+            [r.overview.convocation_name],
+            [`${batchTitle(b)} (${b.rows.length})`],
             headFor(b),
             ...b.rows.map((row, i) => {
                 const c = cells(b, row, i);
-                resultCols(b).forEach(col => { c[col] = Number(c[col]); });
+                // Result % as a number ("-" stays text for workshop rows)
+                resultCols(b).forEach(col => { if (c[col] !== '-') c[col] = Number(c[col]); });
                 return c;
             }),
         ]);
-        ws.A1.s = { font: { bold: true, sz: 13, color: { rgb: '0F766E' } } };
+        ws.A1.s = { font: { bold: true, sz: 14 } };
+        ws.A3.s = { font: { bold: true, sz: 12, color: { rgb: '0F766E' } } };
         const head = headFor(b);
-        head.forEach((_, c) => { ws[XLSX.utils.encode_cell({ r: 1, c })].s = HEAD_STYLE; });
+        head.forEach((_, c) => { ws[XLSX.utils.encode_cell({ r: HEAD_ROW, c })].s = HEAD_STYLE; });
         for (let i = 0; i < b.rows.length; i++) {
-            resultCols(b).forEach(c => { ws[XLSX.utils.encode_cell({ r: i + 2, c })].z = '0.00'; });
+            resultCols(b).forEach(c => {
+                const cell = ws[XLSX.utils.encode_cell({ r: HEAD_ROW + 1 + i, c })];
+                if (cell.t === 'n') cell.z = '0.00';
+            });
         }
         ws['!cols'] = (b.merits ? [5, 11, 12, 34, 36, 16, 9, 7, 34, 8]
             : b.combined ? [5, 11, 12, 34, 10, 8, 9, 10, 8, 9, 34, 8] : [5, 11, 12, 34, 10, 9, 7, 26, 8]).map(wch => ({ wch }));
-        ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 1, c: 0 }, e: { r: b.rows.length + 1, c: head.length - 1 } }) };
+        ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: HEAD_ROW, c: 0 }, e: { r: HEAD_ROW + b.rows.length, c: head.length - 1 } }) };
         // Sheet names: max 31 chars, no []:*?/\ and unique
         const base = String(b.parent_course_name || 'Course').replace(/[[\]:*?/\\]/g, '-').slice(0, 31).trim();
         let name = base;

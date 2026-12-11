@@ -186,3 +186,27 @@ describe('Merits list', () => {
         expect(lists[1].rows.map(r => r.reference_number)).toEqual(['3']);
     });
 });
+
+describe('student list Excel matches the PDF', () => {
+    const r = { ...reportFixture, student_list: [row('1', 92.5, ['Special Merit Medal']), row('2', 80)] };
+    const wb = buildStudentListWorkbook(r, 1);
+
+    it('has one sheet per list, Merits first', () => {
+        expect(wb.SheetNames).toEqual(['Merits', 'Course A']);
+    });
+
+    it('has the PDF title rows and a bold header', () => {
+        const ws = wb.Sheets['Course A'];
+        expect(ws.A1.v).toBe('Final Student List | Session 1');
+        expect(ws.A2.v).toBe(reportFixture.overview.convocation_name);
+        expect(ws.A3.v).toBe('Course A (1)');
+        expect(ws.A4.v).toBe('#');
+        expect((ws.A4 as { s?: { font?: { bold?: boolean } } }).s?.font?.bold).toBe(true);
+    });
+
+    it('stores merit results as numbers', () => {
+        const ws = wb.Sheets.Merits;
+        expect(ws.G5.v).toBe(92.5);
+        expect(ws.G5.z).toBe('0.00');
+    });
+});
