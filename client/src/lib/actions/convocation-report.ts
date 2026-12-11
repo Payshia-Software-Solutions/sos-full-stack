@@ -7,6 +7,11 @@ export type ReportItemCounts = Record<
     number
 >;
 
+export interface StudentListRow {
+    reference_number: string; student_number: string; name_on_certificate: string | null; session: number | string;
+    parent_course_name: string | null; course_code: string; batch_name: string | null; result: number; medals: string[];
+}
+
 /** Management summary of one convocation, as returned by GET /convocations/{id}/final-report. */
 export interface ConvocationFinalReport {
     overview: { convocation_name: string; held_on: string; session_count: number; generated_at: string };
@@ -25,6 +30,8 @@ export interface ConvocationFinalReport {
     };
     courses: { parent_course_id: number; course_name: string; bookings: number }[];
     medal_list: MedalReportRow[];
+    /** One row per active booking and batch, all its medals merged. */
+    student_list: StudentListRow[];
     bookings_detail: {
         reference_number: string; ceremony_number: string | null; student_number: string; name_on_certificate: string | null;
         session: number; package_name: string; courses: string; additional_seats: number; refreshment_tokens: number;

@@ -36,6 +36,41 @@ class ConvocationReportMath
         return round($v, 2);
     }
 
+    /**
+     * Final student list: one row per active booking and batch, its medals merged into `medals`.
+     * $medalRows come from ConvocationAutoMedals::report (one row per batch and medal).
+     */
+    public static function studentList(array $medalRows, array $regs): array
+    {
+        $activeRefs = [];
+        foreach ($regs as $r) {
+            if (self::isActive($r)) $activeRefs[(string)$r['reference_number']] = true;
+        }
+        $rows = [];
+        foreach ($medalRows as $m) {
+            $ref = (string)$m['reference_number'];
+            if (!isset($activeRefs[$ref])) continue;
+            $key = $ref . '|' . $m['course_code'];
+            if (!isset($rows[$key])) {
+                $rows[$key] = [
+                    'reference_number' => $m['reference_number'],
+                    'student_number' => $m['student_number'],
+                    'name_on_certificate' => $m['name_on_certificate'],
+                    'session' => $m['session'],
+                    'parent_course_name' => $m['parent_course_name'],
+                    'course_code' => $m['course_code'],
+                    'batch_name' => $m['batch_name'],
+                    'result' => (float)$m['result'],
+                    'medals' => [],
+                ];
+            }
+            if ((string)$m['medal_name'] !== '' && !in_array($m['medal_name'], $rows[$key]['medals'], true)) {
+                $rows[$key]['medals'][] = $m['medal_name'];
+            }
+        }
+        return array_values($rows);
+    }
+
     public static function isActive(array $reg): bool
     {
         return !in_array(self::status($reg['registration_status'] ?? ''), self::INACTIVE_STATUSES, true);

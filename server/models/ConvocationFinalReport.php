@@ -71,6 +71,7 @@ class ConvocationFinalReport
             'medals' => ConvocationReportMath::medals($medalRows, $medalTypes),
             'courses' => ConvocationReportMath::courses($regs, $courseNames),
             'medal_list' => $withMedal,
+            'student_list' => ConvocationReportMath::studentList($medalRows, $regs),
             'bookings_detail' => $this->bookingsDetail($regs, $packagesById, $convocation, $courseNames, $withMedal),
         ];
     }

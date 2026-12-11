@@ -1,0 +1,61 @@
+import { describe, it, expect } from 'vitest';
+import { gradeFor, studentListByBatch, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
+import { reportFixture, emptyReportFixture } from './final-report.fixture';
+import type { StudentListRow } from '../actions/convocation-report';
+
+const row = (reference_number: string, result: number, medals: string[] = [], course_code = 'CPCC31', parent_course_name = 'Course A'): StudentListRow => ({
+    reference_number, student_number: `PA${reference_number}`, name_on_certificate: 'N', session: 1,
+    parent_course_name, course_code, batch_name: 'Batch', result, medals,
+});
+
+describe('gradeFor', () => {
+    it('uses the certificate grading scale', () => {
+        expect(gradeFor(100)).toBe('A+');
+        expect(gradeFor(90)).toBe('A+');
+        expect(gradeFor(89.99)).toBe('A');
+        expect(gradeFor(75)).toBe('A-');
+        expect(gradeFor(70)).toBe('B+');
+        expect(gradeFor(65)).toBe('B');
+        expect(gradeFor(60)).toBe('B-');
+        expect(gradeFor(55)).toBe('C+');
+        expect(gradeFor(45)).toBe('C');
+        expect(gradeFor(40)).toBe('C-');
+        expect(gradeFor(35)).toBe('D+');
+        expect(gradeFor(30)).toBe('D');
+        expect(gradeFor(29.9)).toBe('E');
+    });
+});
+
+describe('studentListByBatch', () => {
+    it('puts merit first by result, then each grade by booking id', () => {
+        const [batch] = studentListByBatch([
+            row('120', 99), row('105', 90.5), row('300', 82), row('110', 85),
+            row('500', 70, ['Merit Medal']), row('400', 95, ['Gold Medal', 'Merit Medal']),
+        ]);
+        expect(batch.rows.map(r => r.reference_number)).toEqual(['400', '500', '105', '120', '110', '300']);
+    });
+
+    it('sorts booking ids as numbers', () => {
+        const [batch] = studentListByBatch([row('1000', 95), row('999', 92)]);
+        expect(batch.rows.map(r => r.reference_number)).toEqual(['999', '1000']);
+    });
+
+    it('makes one list per course batch, course then batch order', () => {
+        const batches = studentListByBatch([
+            row('1', 90, [], 'B10', 'Course B'), row('2', 90, [], 'A10', 'Course A'), row('3', 90, [], 'A2', 'Course A'),
+        ]);
+        expect(batches.map(b => b.course_code)).toEqual(['A2', 'A10', 'B10']);
+    });
+});
+
+describe('student list files', () => {
+    it('builds the PDF and the workbook', () => {
+        expect(buildStudentListPdf(reportFixture).getNumberOfPages()).toBeGreaterThanOrEqual(1);
+        expect(buildStudentListWorkbook(reportFixture).SheetNames).toEqual(['CPCC31']);
+    });
+
+    it('builds for a convocation with no bookings', () => {
+        expect(() => buildStudentListPdf(emptyReportFixture)).not.toThrow();
+        expect(buildStudentListWorkbook(emptyReportFixture).SheetNames).toEqual(['No students']);
+    });
+});

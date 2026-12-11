@@ -128,3 +128,25 @@ function test_report_medals_override_counts_as_manual()
         ['parent_course_name' => 'Cert', 'medal_name' => 'Gold Medal', 'count' => 2],
     ], $m['by_course']);
 }
+
+function test_report_student_list_merges_medals_and_drops_inactive()
+{
+    $regs = [
+        ['reference_number' => '100', 'registration_status' => 'pending'],
+        ['reference_number' => '101', 'registration_status' => 'canceled'],
+    ];
+    $row = fn($ref, $code, $medal, $result) => [
+        'reference_number' => $ref, 'ceremony_number' => null, 'student_number' => 'PA' . $ref, 'name_on_certificate' => 'N',
+        'session' => 1, 'parent_course_name' => 'C', 'course_code' => $code, 'batch_name' => 'B', 'result' => $result,
+        'medal_name' => $medal, 'source' => $medal === '' ? '' : 'auto',
+    ];
+    $list = ConvocationReportMath::studentList([
+        $row('100', 'X1', 'Gold Medal', 92.5), $row('100', 'X1', 'Merit Medal', 92.5),
+        $row('100', 'X2', '', 40), $row('101', 'X1', 'Gold Medal', 99),
+    ], $regs);
+    assert_same(2, count($list));
+    assert_same(['Gold Medal', 'Merit Medal'], $list[0]['medals']);
+    assert_same('X1', $list[0]['course_code']);
+    assert_same([], $list[1]['medals']);
+    assert_same(40.0, $list[1]['result']);
+}

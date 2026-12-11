@@ -21,6 +21,11 @@ export const reportFixture: ConvocationFinalReport = {
         session: 2, parent_course_name: 'Certificate Course in Pharmacy Practice', course_code: 'CPCC31', batch_name: 'Batch 21',
         result: 92.5, medal_name: 'Gold Medal', source: 'auto',
     }],
+    student_list: [{
+        reference_number: '2302', student_number: 'PA32429', name_on_certificate: 'S.M. Michelle Ravihari', session: 2,
+        parent_course_name: 'Certificate Course in Pharmacy Practice', course_code: 'CPCC31', batch_name: 'Batch 21',
+        result: 92.5, medals: ['Gold Medal'],
+    }],
     bookings_detail: [{
         reference_number: '2302', ceremony_number: null, student_number: 'PA32429', name_on_certificate: 'S.M. Michelle Ravihari',
         session: 2, package_name: 'With Garland', courses: 'Certificate Course in Pharmacy Practice', additional_seats: 0,
@@ -40,5 +45,6 @@ export const emptyReportFixture: ConvocationFinalReport = {
     medals: { by_type: [], by_course: [] },
     courses: [],
     medal_list: [],
+    student_list: [],
     bookings_detail: [],
 };
