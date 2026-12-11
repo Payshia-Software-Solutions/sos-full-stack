@@ -68,10 +68,16 @@ export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
         doc.setFontSize(10);
         doc.text('No medals.', MARGIN, y + 4);
     }
-    const byMedal = new Map<string, ConvocationFinalReport['medal_list']>();
-    sortMedalList(r.medal_list).forEach(m => byMedal.set(m.medal_name, [...(byMedal.get(m.medal_name) ?? []), m]));
-    for (const [medal, rows] of byMedal) {
-        y = heading(doc, `${medal} (${rows.length})`, y, 11);
+    // One table per medal + course + batch, highest result first (sortMedalList order)
+    const groups = new Map<string, ConvocationFinalReport['medal_list']>();
+    sortMedalList(r.medal_list).forEach(m => {
+        const key = `${m.medal_name} | ${m.parent_course_name ?? ''} | ${m.course_code}`;
+        groups.set(key, [...(groups.get(key) ?? []), m]);
+    });
+    for (const rows of groups.values()) {
+        const f = rows[0];
+        const batch = f.batch_name ? `${f.course_code} (${f.batch_name})` : f.course_code;
+        y = heading(doc, `${f.medal_name} | ${f.parent_course_name ?? ''} | ${batch} (${rows.length})`, y, 10);
         autoTable(doc, {
             startY: y,
             head: [['#', 'Ref', 'Student ID', 'Name on Certificate', 'Course', 'Batch', 'Result %', 'Sess']],

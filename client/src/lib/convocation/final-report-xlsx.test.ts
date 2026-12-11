@@ -65,3 +65,16 @@ describe('medal sections', () => {
         expect(rows).toContainEqual(['Certificate Course in Pharmacy Practice', 2, 2]);
     });
 });
+
+describe('sortMedalList by course and batch', () => {
+    it('groups by medal, then course, then batch, highest result first', () => {
+        const m = (medal_name: string, parent_course_name: string, course_code: string, result: number) =>
+            ({ ...reportFixture.medal_list[0], medal_name, parent_course_name, course_code, result });
+        const sorted = sortMedalList([
+            m('Gold', 'B Course', 'B1', 99), m('Gold', 'A Course', 'A2', 97), m('Gold', 'A Course', 'A1', 91),
+            m('Gold', 'A Course', 'A1', 96), m('Silver', 'A Course', 'A1', 80),
+        ]);
+        expect(sorted.map(x => `${x.medal_name}:${x.course_code}:${x.result}`))
+            .toEqual(['Gold:A1:96', 'Gold:A1:91', 'Gold:A2:97', 'Gold:B1:99', 'Silver:A1:80']);
+    });
+});

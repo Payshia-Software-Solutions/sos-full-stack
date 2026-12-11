@@ -20,12 +20,15 @@ export const ITEM_LABELS: [keyof ReportItemCounts, string][] = [
     ['vip_seats', 'VIP seats'], ['additional_seats', 'Additional parent seats'], ['refreshment_tokens', 'Refreshment tokens'],
 ];
 
-/** Medal list grouped by medal (first-seen order), highest result first within each medal. */
+/** Medal list grouped by medal (first-seen order), then course, then batch; highest result first in each batch. */
 export const sortMedalList = (list: ConvocationFinalReport['medal_list']): ConvocationFinalReport['medal_list'] => {
     const order = new Map<string, number>();
     list.forEach(m => { if (!order.has(m.medal_name)) order.set(m.medal_name, order.size); });
     return [...list].sort((a, b) =>
-        order.get(a.medal_name)! - order.get(b.medal_name)! || (Number(b.result) || 0) - (Number(a.result) || 0));
+        order.get(a.medal_name)! - order.get(b.medal_name)!
+        || (a.parent_course_name ?? '').localeCompare(b.parent_course_name ?? '')
+        || String(a.course_code ?? '').localeCompare(String(b.course_code ?? ''), undefined, { numeric: true })
+        || (Number(b.result) || 0) - (Number(a.result) || 0));
 };
 
 /** Course × medal grid: one row per course, one column per medal type, then a row total. */
