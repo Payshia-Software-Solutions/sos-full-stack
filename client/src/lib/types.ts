@@ -265,6 +265,36 @@ export interface ConvocationCourseMedal {
     medal_type_id: string | number;
     name?: string | null;
     color?: string | null;
+    /** auto: from the batch result; manual: hand-added (merit); override: hand change of a ruled medal */
+    source?: 'auto' | 'manual' | 'override';
+}
+
+/** Auto medal rule of a convocation for one parent course; bounds inclusive. */
+export interface MedalRule {
+    medal_type_id: number;
+    min_percent: number;
+    max_percent: number;
+}
+
+export interface ConvocationMedalSettings {
+    mode: 'generate' | 'auto';
+    medals_generated_at: string | null;
+    /** keyed by parent course id */
+    rules: Record<string, MedalRule[]>;
+}
+
+export interface MedalReportRow {
+    reference_number: string;
+    ceremony_number: string | null;
+    student_number: string;
+    name_on_certificate: string | null;
+    session: string | number;
+    parent_course_name: string | null;
+    course_code: string;
+    batch_name: string | null;
+    result: number;
+    medal_name: string;
+    source: '' | 'auto' | 'manual' | 'override';
 }
 
 export interface CertificateOrder {
