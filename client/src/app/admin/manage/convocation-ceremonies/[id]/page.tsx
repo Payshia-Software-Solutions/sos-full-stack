@@ -29,9 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 // API and Type imports
 import { getCeremonyById, getPackagesByCeremony, createPackage, updatePackage, deletePackage } from '@/lib/actions/certificates';
-import { getParentCourseList } from '@/lib/actions/courses';
-import { MedalRulesSection } from '@/components/admin/convocation/MedalRulesSection';
-import type { ConvocationCeremony, ConvocationPackage, ParentCourse } from '@/lib/types';
+import { getParentCourseList } from '@/lib/actions/courses';import type { ConvocationCeremony, ConvocationPackage, ParentCourse } from '@/lib/types';
 
 const CONTENT_PROVIDER_URL = 'https://content-provider.pharmacollege.lk/content-provider/uploads/package-images/';
 
@@ -453,7 +451,6 @@ export default function ManagePackagesPage() {
                     )}
                 </CardContent>
             </Card>
-            <MedalRulesSection convocationId={ceremonyId} />
         </div>
     );
 }

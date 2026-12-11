@@ -208,6 +208,13 @@ const managementTasks: ManagementTask[] = [
     category: "Certificates & Convocation"
   },
   {
+    title: "Convocation Medals",
+    description: "Auto medal rules, generate medals and medal report per convocation.",
+    icon: <Award className="w-8 h-8 text-white" />,
+    href: "/admin/manage/convocation-medals",
+    category: "Certificates & Convocation"
+  },
+  {
     title: "Convocation Certificate Generation",
     description: "Issue certificates for convocation bookings.",
     icon: <Award className="w-8 h-8 text-white" />,

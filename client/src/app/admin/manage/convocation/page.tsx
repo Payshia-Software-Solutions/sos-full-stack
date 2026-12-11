@@ -602,6 +602,12 @@ export default function ConvocationListPage() {
                             Medal Types Master
                         </Link>
                     </Button>
+                    <Button asChild variant="outline" className="shadow-xs">
+                        <Link href={ceremonyIdFilter ? `/admin/manage/convocation-medals?ceremonyId=${ceremonyIdFilter}` : '/admin/manage/convocation-medals'}>
+                            <Award className="mr-2 h-4 w-4 text-amber-500" />
+                            Medals
+                        </Link>
+                    </Button>
                     <Button onClick={handleExport} disabled={isExporting || filteredRegistrations.length === 0}>
                         {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
                         {isExporting ? 'Preparing...' : 'Export to CSV'}
