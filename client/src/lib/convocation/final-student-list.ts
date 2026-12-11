@@ -109,9 +109,9 @@ const cells = (b: StudentListCourse, r: StudentListEntry, i: number): (string | 
 };
 const batchTitle = (b: StudentListCourse) => b.parent_course_name;
 
-/** A4 PDF: each course starts on a new page. */
+/** A4 landscape PDF: each course starts on a new page. */
 export const buildStudentListPdf = (r: ConvocationFinalReport, session?: number): jsPDF => {
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const batches = studentListByCourse(forSession(r.student_list ?? [], session));
     if (batches.length === 0) {
         doc.setFontSize(14);
@@ -134,7 +134,7 @@ export const buildStudentListPdf = (r: ConvocationFinalReport, session?: number)
             startY: 34,
             head: [headFor(b)],
             body: b.rows.map((row, i) => cells(b, row, i)),
-            styles: { fontSize: b.combined ? 7 : 8 },
+            styles: { fontSize: 8.5 },
             headStyles: { fillColor: [15, 118, 110] },
             margin: { left: 14, right: 14 },
         });

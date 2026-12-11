@@ -139,3 +139,22 @@ describe('Advanced + Certificate list', () => {
         expect(combined.rows.map(r => r.reference_number)).toEqual(['31', '30']);
     });
 });
+
+describe('PDF page orientation', () => {
+    it('prints every list landscape, including long lists that run onto more pages', () => {
+        const r = {
+            ...reportFixture,
+            student_list: [
+                row('1', 90, [], 'ACPP1', 'Advanced Course in Pharmacy Practice'),
+                row('1', 80, [], 'CPCC1', 'Certificate Course in Pharmacy Practice'),
+                ...Array.from({ length: 80 }, (_, i) => row(String(100 + i), 85, [], 'E1', 'Basic to Brilliance English Course')),
+            ],
+        };
+        const doc = buildStudentListPdf(r);
+        expect(doc.getNumberOfPages()).toBeGreaterThan(2);
+        for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+            doc.setPage(i);
+            expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight());
+        }
+    });
+});
