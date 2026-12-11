@@ -68,6 +68,75 @@ function test_medal_plan_skips_override_and_keeps_merit()
     ], $plan);
 }
 
+// handEdit fixtures: rules for course "1" (Gold 1, Silver 2, Bronze 3); 9 = Merit (no rule)
+function medal_hand_rules() { return ['1' => medal_test_rules()]; }
+function medal_rows_sorted(array $rows)
+{
+    usort($rows, fn($a, $b) => [$a['course_code'], $a['medal_type_id']] <=> [$b['course_code'], $b['medal_type_id']]);
+    return $rows;
+}
+
+function test_hand_edit_unchanged_auto_stays_auto_and_merit_is_manual()
+{
+    $current = [['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 3, 'source' => 'auto']];
+    $autoNow = ['CPCC31' => ['course_id' => '1', 'types' => [3]]];
+    $selected = ['CPCC31' => ['course_id' => '1', 'types' => [3, 9]]];
+    assert_same(medal_rows_sorted([
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 3, 'source' => 'auto'],
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 9, 'source' => 'manual'],
+    ]), medal_rows_sorted(MedalRules::handEdit($selected, $current, $autoNow, medal_hand_rules(), [])));
+}
+
+function test_hand_edit_changed_ruled_medal_becomes_override()
+{
+    $current = [['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 3, 'source' => 'auto']];
+    $autoNow = ['CPCC31' => ['course_id' => '1', 'types' => [3]]];
+    $selected = ['CPCC31' => ['course_id' => '1', 'types' => [2]]];
+    assert_same([
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 2, 'source' => 'override'],
+    ], MedalRules::handEdit($selected, $current, $autoNow, medal_hand_rules(), []));
+}
+
+function test_hand_edit_removed_auto_medal_leaves_override_marker()
+{
+    // batch missing from the request = all its medals removed
+    $current = [['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 3, 'source' => 'auto']];
+    $autoNow = ['CPCC31' => ['course_id' => '1', 'types' => [3]]];
+    assert_same([
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 0, 'source' => 'override'],
+    ], MedalRules::handEdit([], $current, $autoNow, medal_hand_rules(), []));
+}
+
+function test_hand_edit_batch_without_rules_or_auto_gets_no_marker()
+{
+    $selected = ['CPCC30' => ['course_id' => '3', 'types' => [9]]];
+    assert_same([
+        ['course_id' => '3', 'course_code' => 'CPCC30', 'medal_type_id' => 9, 'source' => 'manual'],
+    ], MedalRules::handEdit($selected, [], [], medal_hand_rules(), []));
+}
+
+function test_hand_edit_keeps_existing_override()
+{
+    $current = [['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 2, 'source' => 'override']];
+    $autoNow = ['CPCC31' => ['course_id' => '1', 'types' => [2]]];   // live auto happens to equal
+    $selected = ['CPCC31' => ['course_id' => '1', 'types' => [2]]];
+    assert_same([
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 2, 'source' => 'override'],
+    ], MedalRules::handEdit($selected, $current, $autoNow, medal_hand_rules(), []));
+}
+
+function test_hand_edit_reset_to_auto_drops_override_keeps_merit()
+{
+    $current = [
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 2, 'source' => 'override'],
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 9, 'source' => 'manual'],
+    ];
+    $selected = ['CPCC31' => ['course_id' => '1', 'types' => [2, 9]]];
+    assert_same([
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 9, 'source' => 'manual'],
+    ], MedalRules::handEdit($selected, $current, [], medal_hand_rules(), ['CPCC31']));
+}
+
 function test_medal_plan_skips_same_type_already_manual()
 {
     $batches = [['registration_id' => 1, 'course_id' => '1', 'course_code' => 'CPCC31', 'parent_course_id' => 1, 'result' => 92.0]];

@@ -26,4 +26,14 @@ return [
     'PUT /convocations/(\d+)/medal-mode/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->setMode($id);
     },
+
+    // Save auto medals for every booking of the convocation (generate mode)
+    'POST /convocations/(\d+)/generate-medals/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->generate($id);
+    },
+
+    // Medal report rows (CSV is built by the admin client)
+    'GET /convocations/(\d+)/medal-report/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->report($id);
+    },
 ];

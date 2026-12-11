@@ -70,6 +70,59 @@ class MedalRules
     }
 
     /**
+     * Rows to store for a registration after an admin saves its medals by hand.
+     * The request is the full desired state: a batch missing from $selected has no medals.
+     *
+     * $selected: [course_code => ['course_id' => string, 'types' => int[]]]
+     * $current:  stored rows ['course_id','course_code','medal_type_id','source']
+     * $autoNow:  auto medals currently shown, [course_code => ['course_id' => string, 'types' => int[]]]
+     *            (stored auto rows in generate mode, calculated ones in auto mode)
+     * $rulesByCourse: [course_id (parent course id) => rules[]]
+     * $reset: course codes to put back on auto (their override rows and ruled selections are dropped)
+     *
+     * Per batch: unruled types are stored as manual. Ruled types equal to the auto medals (and no
+     * existing override) keep the stored auto rows; otherwise they are stored as override, with a
+     * medal_type_id 0 marker when none is left, so generate does not add the auto medal back.
+     *
+     * @return array rows ['course_id','course_code','medal_type_id','source']
+     */
+    public static function handEdit(array $selected, array $current, array $autoNow, array $rulesByCourse, array $reset): array
+    {
+        $courseIdOf = [];
+        foreach ($selected as $code => $s) $courseIdOf[$code] = (string)$s['course_id'];
+        foreach ($current as $c) $courseIdOf[$c['course_code']] = $courseIdOf[$c['course_code']] ?? (string)$c['course_id'];
+        foreach ($autoNow as $code => $a) $courseIdOf[$code] = $courseIdOf[$code] ?? (string)$a['course_id'];
+
+        $rows = [];
+        foreach ($courseIdOf as $code => $courseId) {
+            $ruled = array_map(fn($r) => (int)$r['medal_type_id'], $rulesByCourse[$courseId] ?? []);
+            $sel = array_values(array_unique(array_map('intval', $selected[$code]['types'] ?? [])));
+            $selRuled = array_values(array_intersect($sel, $ruled));
+            $selManual = array_values(array_diff($sel, $ruled));
+            $batchRows = array_values(array_filter($current, fn($c) => $c['course_code'] === $code));
+            $hasOverride = (bool)array_filter($batchRows, fn($c) => $c['source'] === 'override');
+            $auto = array_map('intval', $autoNow[$code]['types'] ?? []);
+            sort($selRuled);
+            sort($auto);
+
+            $make = fn($type, $source) => ['course_id' => $courseId, 'course_code' => $code, 'medal_type_id' => $type, 'source' => $source];
+
+            if (in_array($code, $reset, true) || (!$hasOverride && $selRuled === $auto)) {
+                foreach ($batchRows as $c) {
+                    if ($c['source'] === 'auto') $rows[] = $make((int)$c['medal_type_id'], 'auto');
+                }
+            } else {
+                foreach ($selRuled as $t) $rows[] = $make($t, 'override');
+                if (empty($selRuled)) $rows[] = $make(0, 'override');
+            }
+            foreach ($selManual as $t) {
+                if ($t > 0) $rows[] = $make($t, 'manual');
+            }
+        }
+        return $rows;
+    }
+
+    /**
      * Auto medal rows to insert.
      * $batches: ['registration_id','course_id','course_code','parent_course_id','result']
      * $rulesByCourse: [parent_course_id => rules[]]

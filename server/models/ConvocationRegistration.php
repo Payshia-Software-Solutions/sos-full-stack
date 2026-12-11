@@ -1,6 +1,8 @@
 <?php
 // models/ConvocationRegistration.php
 
+require_once __DIR__ . '/ConvocationAutoMedals.php';
+
 class ConvocationRegistration
 {
     private $pdo;
@@ -17,7 +19,8 @@ class ConvocationRegistration
 SELECT 
     cr.*,
     u.full_name,
-    u.address,
+    -- user_full_details has no `address` column: build it from the address parts
+    CONCAT_WS(', ', NULLIF(u.address_line_1, ''), NULLIF(u.address_line_2, ''), NULLIF(u.city, '')) AS address,
     u.telephone_1,
     u.telephone_2,
     u.name_on_certificate,
@@ -53,8 +56,10 @@ GROUP BY cr.registration_id;
     // ---------------------------------------------------------------------
 
     /**
-     * Attach `course_medals` (array of {course_id, course_code, medal_type_id, name, color})
+     * Attach `course_medals` (array of {course_id, course_code, medal_type_id, name, color, source})
      * to one registration row or a list of rows.
+     * The medal_type_id 0 override marker is never included. For convocations in `auto`
+     * medal mode the calculated auto medals are added (not saved).
      */
     public function attachCourseMedals($rows)
     {
@@ -65,17 +70,27 @@ GROUP BY cr.registration_id;
         $ids = array_values(array_unique(array_filter(array_column($list, 'registration_id'))));
         $byReg = [];
         if (!empty($ids)) {
-            try {
-                $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $query = function ($withSource) use ($placeholders, $ids) {
                 $stmt = $this->pdo->prepare("
-                    SELECT crm.registration_id, crm.course_id, crm.course_code, crm.medal_type_id, cmt.name, cmt.color
+                    SELECT crm.registration_id, crm.course_id, crm.course_code, crm.medal_type_id, cmt.name, cmt.color"
+                    . ($withSource ? ", crm.source" : ", 'manual' AS source") . "
                     FROM convocation_registration_medals crm
                     LEFT JOIN convocation_medal_types cmt ON cmt.id = crm.medal_type_id
-                    WHERE crm.registration_id IN ($placeholders)
+                    WHERE crm.registration_id IN ($placeholders) AND crm.medal_type_id > 0
                     ORDER BY crm.registration_id, crm.course_code, crm.medal_type_id
                 ");
                 $stmt->execute($ids);
-                foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $m) {
+                return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            };
+            try {
+                try {
+                    $medalRows = $query(true);
+                } catch (PDOException $e) {
+                    // `source` column not migrated yet: every stored medal is manual
+                    $medalRows = $query(false);
+                }
+                foreach ($medalRows as $m) {
                     $rid = $m['registration_id'];
                     unset($m['registration_id']);
                     $byReg[$rid][] = $m;
@@ -84,6 +99,7 @@ GROUP BY cr.registration_id;
                 // Table not migrated yet: behave as if no per-batch medals exist
                 error_log('convocation_registration_medals lookup failed: ' . $e->getMessage());
             }
+            $this->addLiveAutoMedals($list, $byReg);
         }
 
         foreach ($list as &$row) {
@@ -94,14 +110,75 @@ GROUP BY cr.registration_id;
         return $single ? $list[0] : $list;
     }
 
+    /** In `auto` medal mode, add the calculated auto medals of each registration's convocation. */
+    private function addLiveAutoMedals(array $list, array &$byReg)
+    {
+        $regsByConv = [];
+        foreach ($list as $row) {
+            if (!empty($row['convocation_id'])) $regsByConv[(int)$row['convocation_id']][] = (int)$row['registration_id'];
+        }
+        if (empty($regsByConv)) return;
+        try {
+            $auto = new ConvocationAutoMedals($this->pdo);
+            $types = [];
+            foreach ($this->pdo->query("SELECT id, name, color FROM convocation_medal_types")->fetchAll(PDO::FETCH_ASSOC) as $t) {
+                $types[(int)$t['id']] = $t;
+            }
+            foreach ($regsByConv as $convId => $regIds) {
+                if ($auto->getMode($convId) !== 'auto') continue;
+                foreach ($auto->autoNow($convId, $regIds) as $regId => $byCode) {
+                    foreach ($byCode as $code => $a) {
+                        foreach ($a['types'] as $t) {
+                            $byReg[$regId][] = [
+                                'course_id' => $a['course_id'],
+                                'course_code' => $code,
+                                'medal_type_id' => $t,
+                                'name' => $types[$t]['name'] ?? null,
+                                'color' => $types[$t]['color'] ?? null,
+                                'source' => 'auto',
+                            ];
+                        }
+                    }
+                }
+            }
+        } catch (PDOException $e) {
+            // Medal rules not migrated yet: no live auto medals
+            error_log('live auto medals failed: ' . $e->getMessage());
+        }
+    }
+
     /**
-     * Replace all per-batch medals of a registration.
-     * $courseMedals: list of ['course_id' => .., 'course_code' => .., 'medal_type_id' => ..]
+     * Save the medals an admin set by hand for a registration.
+     * $courseMedals is the full desired state: list of ['course_id' => .., 'course_code' => .., 'medal_type_id' => ..].
+     * $resetToAuto: course codes whose override is dropped so auto medals apply again.
+     * Ruled medals unchanged from the auto medals stay auto; changed ones become overrides;
+     * unruled ones (merit) are manual (see MedalRules::handEdit).
      * Also keeps convocation_registrations.medal_type_id in sync (union of all medals)
      * so older views/exports continue to work.
      */
-    public function saveCourseMedals($registration_id, array $courseMedals)
+    public function saveCourseMedals($registration_id, array $courseMedals, array $resetToAuto = [])
     {
+        $registration_id = (int)$registration_id;
+        $stmt = $this->pdo->prepare("SELECT convocation_id FROM convocation_registrations WHERE registration_id = ?");
+        $stmt->execute([$registration_id]);
+        $convId = (int)$stmt->fetchColumn();
+
+        $auto = new ConvocationAutoMedals($this->pdo);
+        $current = $auto->storedRows([$registration_id]);
+        $autoNow = $convId ? ($auto->autoNow($convId, [$registration_id])[$registration_id] ?? []) : [];
+        $rules = $convId ? $auto->rulesByCourseId($convId) : [];
+
+        $selected = [];
+        foreach ($courseMedals as $cm) {
+            $courseId = trim((string)($cm['course_id'] ?? ''));
+            $courseCode = trim((string)($cm['course_code'] ?? ''));
+            $medalId = (int)($cm['medal_type_id'] ?? 0);
+            if ($courseId === '' || $courseCode === '' || $medalId <= 0) continue;
+            $selected[$courseCode]['course_id'] = $courseId;
+            $selected[$courseCode]['types'][] = $medalId;
+        }
+        $rows = MedalRules::handEdit($selected, $current, $autoNow, $rules, array_map('strval', $resetToAuto));
+
         $ownTx = !$this->pdo->inTransaction();
         if ($ownTx) $this->pdo->beginTransaction();
         try {
@@ -109,23 +186,13 @@ GROUP BY cr.registration_id;
             $del->execute([$registration_id]);
 
             $ins = $this->pdo->prepare("
-                INSERT IGNORE INTO convocation_registration_medals (registration_id, course_id, course_code, medal_type_id)
-                VALUES (?, ?, ?, ?)
+                INSERT IGNORE INTO convocation_registration_medals (registration_id, course_id, course_code, medal_type_id, source)
+                VALUES (?, ?, ?, ?, ?)
             ");
-            $union = [];
-            foreach ($courseMedals as $cm) {
-                $courseId = trim((string)($cm['course_id'] ?? ''));
-                $courseCode = trim((string)($cm['course_code'] ?? ''));
-                $medalId = (int)($cm['medal_type_id'] ?? 0);
-                if ($courseId === '' || $courseCode === '' || $medalId <= 0) continue;
-                $ins->execute([$registration_id, $courseId, $courseCode, $medalId]);
-                $union[$medalId] = true;
+            foreach ($rows as $r) {
+                $ins->execute([$registration_id, $r['course_id'], $r['course_code'], $r['medal_type_id'], $r['source']]);
             }
-
-            $ids = array_keys($union);
-            sort($ids);
-            $upd = $this->pdo->prepare("UPDATE convocation_registrations SET medal_type_id = ? WHERE registration_id = ?");
-            $upd->execute([!empty($ids) ? implode(',', $ids) : null, $registration_id]);
+            $auto->syncUnionColumn([$registration_id]);
 
             if ($ownTx) $this->pdo->commit();
             return true;
@@ -142,11 +209,16 @@ GROUP BY cr.registration_id;
     {
         try {
             $keep = array_values(array_filter(array_map('trim', explode(',', (string)$courseIdsCsv)), 'strlen'));
-            $current = $this->attachCourseMedals(['registration_id' => $registration_id])['course_medals'];
-            if (empty($current)) return true;
-            $remaining = array_values(array_filter($current, fn($m) => in_array((string)$m['course_id'], $keep, true)));
-            if (count($remaining) === count($current)) return true;
-            return $this->saveCourseMedals($registration_id, $remaining);
+            $sql = "DELETE FROM convocation_registration_medals WHERE registration_id = ?";
+            if (!empty($keep)) {
+                $sql .= " AND course_id NOT IN (" . implode(',', array_fill(0, count($keep), '?')) . ")";
+            }
+            $del = $this->pdo->prepare($sql);
+            $del->execute(array_merge([(int)$registration_id], $keep));
+            if ($del->rowCount() > 0) {
+                (new ConvocationAutoMedals($this->pdo))->syncUnionColumn([(int)$registration_id]);
+            }
+            return true;
         } catch (PDOException $e) {
             error_log('pruneCourseMedals failed: ' . $e->getMessage());
             return false;

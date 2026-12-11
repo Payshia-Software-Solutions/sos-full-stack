@@ -291,6 +291,8 @@ class ConvocationRegistrationController
                 $courseIds = explode(',', $data['course_id']);
             }
         }
+        // Several batches of one course share a parent id: store each course once
+        $courseIds = $this->uniqueCourseIds($courseIds);
 
         // Required fields validation
         if (
@@ -585,6 +587,11 @@ class ConvocationRegistrationController
 
         // Merge the new data with the existing data
         $updated_data = array_merge($existing_registration, $data);
+        if (array_key_exists('course_id', $data)) {
+            $updated_data['course_id'] = implode(',', $this->uniqueCourseIds(
+                is_array($data['course_id']) ? $data['course_id'] : explode(',', (string)$data['course_id'])
+            ));
+        }
 
         // Now call the model's update function with the full dataset
         $success = $this->model->updateRegistration(
@@ -608,7 +615,8 @@ class ConvocationRegistrationController
                 if (isset($data['course_medals']) && is_array($data['course_medals'])) {
                     $this->model->saveCourseMedals(
                         $registration_id,
-                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id'])
+                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id']),
+                        is_array($data['reset_to_auto'] ?? null) ? $data['reset_to_auto'] : []
                     );
                 } elseif (array_key_exists('course_id', $data)) {
                     $this->model->pruneCourseMedals($registration_id, $updated_data['course_id']);
@@ -623,6 +631,17 @@ class ConvocationRegistrationController
             http_response_code(500);
             echo json_encode(['error' => 'Registration update failed']);
         }
+    }
+
+    /**
+     * Trim course ids, drop empty ones and keep each id once, in order.
+     */
+    private function uniqueCourseIds(array $courseIds)
+    {
+        return array_values(array_unique(array_filter(
+            array_map(function ($id) { return trim((string)$id); }, $courseIds),
+            'strlen'
+        )));
     }
 
     /**
@@ -755,7 +774,8 @@ class ConvocationRegistrationController
             try {
                 $this->model->saveCourseMedals(
                     $existing['registration_id'],
-                    $this->filterCourseMedals($input['course_medals'], $existing['course_id'])
+                    $this->filterCourseMedals($input['course_medals'], $existing['course_id']),
+                    is_array($input['reset_to_auto'] ?? null) ? $input['reset_to_auto'] : []
                 );
                 echo json_encode(['status' => 'Success', 'message' => 'Medals updated', 'reference_number' => $reference_number]);
             } catch (Exception $e) {
@@ -1283,7 +1303,7 @@ class ConvocationRegistrationController
             return;
         }
 
-        $courseIds = is_array($data['course_id']) ? $data['course_id'] : [$data['course_id']];
+        $courseIds = $this->uniqueCourseIds(is_array($data['course_id']) ? $data['course_id'] : explode(',', (string)$data['course_id']));
         $courseIdsString = implode(',', $courseIds);
 
         $updated = $this->model->updateCourses($registration_id, $courseIdsString);

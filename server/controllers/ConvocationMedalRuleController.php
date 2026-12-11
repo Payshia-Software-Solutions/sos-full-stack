@@ -2,14 +2,37 @@
 // controllers/ConvocationMedalRuleController.php
 
 require_once './models/ConvocationMedalRule.php';
+require_once './models/ConvocationAutoMedals.php';
 
 class ConvocationMedalRuleController
 {
     private $model;
+    private $autoMedals;
 
     public function __construct($pdo)
     {
         $this->model = new ConvocationMedalRule($pdo);
+        $this->autoMedals = new ConvocationAutoMedals($pdo);
+    }
+
+    // POST /convocations/{id}/generate-medals
+    public function generate($convocationId)
+    {
+        try {
+            $this->json(200, $this->autoMedals->generate((int)$convocationId));
+        } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // GET /convocations/{id}/medal-report
+    public function report($convocationId)
+    {
+        try {
+            $this->json(200, ['rows' => $this->autoMedals->report((int)$convocationId)]);
+        } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
     }
 
     private function json($code, $body)
