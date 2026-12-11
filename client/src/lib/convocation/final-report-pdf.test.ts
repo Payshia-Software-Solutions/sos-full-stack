@@ -28,3 +28,13 @@ describe('PDF without the student medal list', () => {
         expect(pdf).toContain('Medals by batch');
     });
 });
+
+describe('summary PDF orientation', () => {
+    it('prints every page landscape', () => {
+        const doc = buildFinalReportPdf(reportFixture);
+        for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+            doc.setPage(i);
+            expect(doc.internal.pageSize.getWidth()).toBeGreaterThan(doc.internal.pageSize.getHeight());
+        }
+    });
+});
