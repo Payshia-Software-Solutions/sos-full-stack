@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { MedalRulesSection } from '@/components/admin/convocation/MedalRulesSection';
+import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
 import { getConvocationCeremonies } from '@/lib/actions/certificates';
 import type { ConvocationCeremony } from '@/lib/types';
 
@@ -58,6 +59,7 @@ export default function ConvocationMedalsPage() {
                             ))}
                         </SelectContent>
                     </Select>
+                    {ceremonyId && <FinalReportButton convocationId={ceremonyId} size="default" />}
                 </div>
             </div>
             {ceremonyId && <MedalRulesSection key={ceremonyId} convocationId={ceremonyId} />}

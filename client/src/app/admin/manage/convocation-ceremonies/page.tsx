@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { PlusCircle, Edit, Trash2, Loader2, AlertTriangle, GraduationCap, Package, Users, Award, FileUp, Medal } from 'lucide-react';
+import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
@@ -302,6 +303,7 @@ export default function ManageConvocationCeremoniesPage() {
                                                             <Medal className="mr-2 h-4 w-4" /> Medals
                                                         </Link>
                                                     </Button>
+                                                    <FinalReportButton convocationId={String(c.id)} />
                                                     <Button variant="outline" size="sm" onClick={() => {
                                                         setCeremonyForUpload(c);
                                                         setIsUploadDialogOpen(true);
