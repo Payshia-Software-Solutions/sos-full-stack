@@ -51,6 +51,19 @@ function test_medal_defaults_by_name()
     ], $d);
 }
 
+function test_medal_defaults_match_names_like_gold_medal()
+{
+    $d = MedalRules::defaults([
+        ['id' => 1, 'name' => 'Gold Medal'], ['id' => 2, 'name' => 'Silver Medal'],
+        ['id' => 3, 'name' => 'Bronze Medal'], ['id' => 4, 'name' => 'Special Merit Medal'],
+    ]);
+    assert_same([
+        ['medal_type_id' => 1, 'min_percent' => 90.0, 'max_percent' => 100.0],
+        ['medal_type_id' => 2, 'min_percent' => 75.0, 'max_percent' => 89.99],
+        ['medal_type_id' => 3, 'min_percent' => 50.0, 'max_percent' => 74.99],
+    ], $d);
+}
+
 function test_medal_plan_skips_override_and_keeps_merit()
 {
     $batches = [

@@ -57,8 +57,9 @@ class MedalRules
     {
         $idByName = [];
         foreach ($medalTypes as $t) {
-            $name = strtolower(trim((string)$t['name']));
-            if (!isset($idByName[$name])) $idByName[$name] = (int)$t['id'];
+            // "Gold" and "Gold Medal" both count as gold: match on the first word
+            $name = strtok(strtolower(trim((string)$t['name'])), ' ');
+            if ($name !== false && !isset($idByName[$name])) $idByName[$name] = (int)$t['id'];
         }
         $rules = [];
         foreach (self::DEFAULTS as $name => [$min, $max]) {
