@@ -165,9 +165,15 @@ GROUP BY cr.registration_id;
     public function saveCourseMedals($registration_id, array $courseMedals, array $resetToAuto = [])
     {
         $registration_id = (int)$registration_id;
-        $stmt = $this->pdo->prepare("SELECT convocation_id FROM convocation_registrations WHERE registration_id = ?");
+        if (!$this->hasMedalSourceColumn()) {
+            // Auto medals migration not applied yet: keep the old full-replace save
+            return $this->saveCourseMedalsLegacy($registration_id, $courseMedals);
+        }
+        $stmt = $this->pdo->prepare("SELECT convocation_id, course_id FROM convocation_registrations WHERE registration_id = ?");
         $stmt->execute([$registration_id]);
-        $convId = (int)$stmt->fetchColumn();
+        $reg = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $convId = (int)($reg['convocation_id'] ?? 0);
+        $bookingCourseIds = array_values(array_filter(array_map('trim', explode(',', (string)($reg['course_id'] ?? ''))), 'strlen'));
 
         $auto = new ConvocationAutoMedals($this->pdo);
         $current = $auto->storedRows([$registration_id]);
@@ -183,7 +189,7 @@ GROUP BY cr.registration_id;
             $selected[$courseCode]['course_id'] = $courseId;
             $selected[$courseCode]['types'][] = $medalId;
         }
-        $rows = MedalRules::handEdit($selected, $current, $autoNow, $rules, array_map('strval', $resetToAuto));
+        $rows = MedalRules::handEdit($selected, $current, $autoNow, $rules, array_map('strval', $resetToAuto), $bookingCourseIds);
 
         $ownTx = !$this->pdo->inTransaction();
         if ($ownTx) $this->pdo->beginTransaction();
@@ -200,6 +206,45 @@ GROUP BY cr.registration_id;
             }
             $auto->syncUnionColumn([$registration_id]);
 
+            if ($ownTx) $this->pdo->commit();
+            return true;
+        } catch (Exception $e) {
+            if ($ownTx && $this->pdo->inTransaction()) $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /** True once the auto medals migration added convocation_registration_medals.source. */
+    private function hasMedalSourceColumn(): bool
+    {
+        static $has = null;
+        if ($has === null) {
+            $has = (bool)$this->pdo->query("SHOW COLUMNS FROM convocation_registration_medals LIKE 'source'")->fetch();
+        }
+        return $has;
+    }
+
+    /** Pre-migration save: replace all medals of the registration (no source column). */
+    private function saveCourseMedalsLegacy(int $registration_id, array $courseMedals)
+    {
+        $ownTx = !$this->pdo->inTransaction();
+        if ($ownTx) $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare("DELETE FROM convocation_registration_medals WHERE registration_id = ?")->execute([$registration_id]);
+            $ins = $this->pdo->prepare("INSERT IGNORE INTO convocation_registration_medals (registration_id, course_id, course_code, medal_type_id) VALUES (?, ?, ?, ?)");
+            $union = [];
+            foreach ($courseMedals as $cm) {
+                $courseId = trim((string)($cm['course_id'] ?? ''));
+                $courseCode = trim((string)($cm['course_code'] ?? ''));
+                $medalId = (int)($cm['medal_type_id'] ?? 0);
+                if ($courseId === '' || $courseCode === '' || $medalId <= 0) continue;
+                $ins->execute([$registration_id, $courseId, $courseCode, $medalId]);
+                $union[$medalId] = true;
+            }
+            $ids = array_keys($union);
+            sort($ids);
+            $this->pdo->prepare("UPDATE convocation_registrations SET medal_type_id = ? WHERE registration_id = ?")
+                ->execute([!empty($ids) ? implode(',', $ids) : null, $registration_id]);
             if ($ownTx) $this->pdo->commit();
             return true;
         } catch (Exception $e) {

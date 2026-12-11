@@ -137,6 +137,32 @@ function test_hand_edit_reset_to_auto_drops_override_keeps_merit()
     ], MedalRules::handEdit($selected, $current, [], medal_hand_rules(), ['CPCC31']));
 }
 
+// Review finding 1: a ruled medal set by hand before auto medals existed (stored as manual)
+// is a hand choice for the batch: no auto medal is stacked on it.
+function test_medal_plan_legacy_manual_ruled_medal_blocks_auto()
+{
+    $batches = [['registration_id' => 1, 'course_id' => '1', 'course_code' => 'CPCC31', 'parent_course_id' => 1, 'result' => 80.0]];
+    $existing = [['registration_id' => 1, 'course_code' => 'CPCC31', 'medal_type_id' => 1, 'source' => 'manual']]; // Gold by hand
+    assert_same([], MedalRules::plan($batches, [1 => medal_test_rules()], $existing));
+}
+
+function test_hand_edit_legacy_manual_ruled_medal_stays_hand_set()
+{
+    $current = [['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 1, 'source' => 'manual']];
+    $selected = ['CPCC31' => ['course_id' => '1', 'types' => [1]]];
+    assert_same([
+        ['course_id' => '1', 'course_code' => 'CPCC31', 'medal_type_id' => 1, 'source' => 'override'],
+    ], MedalRules::handEdit($selected, $current, [], medal_hand_rules(), []));
+}
+
+// Review finding 2: a course removed from the booking must not leave an override marker
+function test_hand_edit_drops_batches_of_courses_not_in_booking()
+{
+    $current = [['course_id' => '2', 'course_code' => 'ACPP10', 'medal_type_id' => 1, 'source' => 'auto']];
+    $autoNow = ['ACPP10' => ['course_id' => '2', 'types' => [1]]];
+    assert_same([], MedalRules::handEdit([], $current, $autoNow, ['2' => medal_test_rules()], [], ['1']));
+}
+
 function test_medal_plan_skips_same_type_already_manual()
 {
     $batches = [['registration_id' => 1, 'course_id' => '1', 'course_code' => 'CPCC31', 'parent_course_id' => 1, 'result' => 92.0]];

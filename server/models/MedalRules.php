@@ -79,6 +79,7 @@ class MedalRules
      *            (stored auto rows in generate mode, calculated ones in auto mode)
      * $rulesByCourse: [course_id (parent course id) => rules[]]
      * $reset: course codes to put back on auto (their override rows and ruled selections are dropped)
+     * $bookingCourseIds: course ids now in the booking; when given, batches of other courses are dropped
      *
      * Per batch: unruled types are stored as manual. Ruled types equal to the auto medals (and no
      * existing override) keep the stored auto rows; otherwise they are stored as override, with a
@@ -86,12 +87,16 @@ class MedalRules
      *
      * @return array rows ['course_id','course_code','medal_type_id','source']
      */
-    public static function handEdit(array $selected, array $current, array $autoNow, array $rulesByCourse, array $reset): array
+    public static function handEdit(array $selected, array $current, array $autoNow, array $rulesByCourse, array $reset, ?array $bookingCourseIds = null): array
     {
         $courseIdOf = [];
         foreach ($selected as $code => $s) $courseIdOf[$code] = (string)$s['course_id'];
         foreach ($current as $c) $courseIdOf[$c['course_code']] = $courseIdOf[$c['course_code']] ?? (string)$c['course_id'];
         foreach ($autoNow as $code => $a) $courseIdOf[$code] = $courseIdOf[$code] ?? (string)$a['course_id'];
+        if ($bookingCourseIds !== null) {
+            $keep = array_map('strval', $bookingCourseIds);
+            $courseIdOf = array_filter($courseIdOf, fn($id) => in_array($id, $keep, true));
+        }
 
         $rows = [];
         foreach ($courseIdOf as $code => $courseId) {
@@ -145,6 +150,9 @@ class MedalRules
             if (isset($overridden[$key])) continue;
             $rules = $rulesByCourse[$b['parent_course_id']] ?? [];
             if (empty($rules)) continue;
+            // A ruled medal stored as manual (set by hand before auto medals) is a hand choice: no auto medal
+            $ruledTypes = array_map(fn($r) => (int)$r['medal_type_id'], $rules);
+            if (array_intersect(array_keys($manual[$key] ?? []), $ruledTypes)) continue;
             $type = self::match((float)$b['result'], $rules);
             if ($type === null || isset($manual[$key][$type])) continue;
             $rows[] = [
