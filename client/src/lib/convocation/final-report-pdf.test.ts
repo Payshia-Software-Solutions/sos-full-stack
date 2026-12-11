@@ -20,3 +20,11 @@ describe('pdfCell', () => {
         expect(pdfCell('')).toBe('');
     });
 });
+
+describe('PDF without the student medal list', () => {
+    it('does not print student rows', () => {
+        const pdf = buildFinalReportPdf(reportFixture).output();
+        expect(pdf).not.toContain('Medal List');
+        expect(pdf).toContain('Medals by batch');
+    });
+});

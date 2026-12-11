@@ -48,6 +48,34 @@ const medalsByCourse = (r: ConvocationFinalReport): ReportSection => {
     };
 };
 
+/** Course batch × medal grid, from the medal list: one row per batch (course, then batch order). */
+const medalsByBatch = (r: ConvocationFinalReport): ReportSection => {
+    const medals = r.medals.by_type.map(m => m.name);
+    r.medal_list.forEach(m => { if (!medals.includes(m.medal_name)) medals.push(m.medal_name); });
+    const batches = new Map<string, { course: string; batch: string; counts: Map<string, number> }>();
+    [...r.medal_list]
+        .sort((a, b) => (a.parent_course_name ?? '').localeCompare(b.parent_course_name ?? '')
+            || String(a.course_code).localeCompare(String(b.course_code), undefined, { numeric: true }))
+        .forEach(m => {
+            const key = `${m.parent_course_name ?? ''}|${m.course_code}`;
+            const b = batches.get(key) ?? {
+                course: m.parent_course_name ?? '(no course)',
+                batch: m.batch_name ? `${m.course_code} - ${m.batch_name}` : String(m.course_code),
+                counts: new Map<string, number>(),
+            };
+            b.counts.set(m.medal_name, (b.counts.get(m.medal_name) ?? 0) + 1);
+            batches.set(key, b);
+        });
+    return {
+        title: 'Medals by batch',
+        head: ['Course', 'Batch', ...medals, 'Total'],
+        body: [...batches.values()].map(b => {
+            const counts = medals.map(medal => b.counts.get(medal) ?? 0);
+            return [b.course, b.batch, ...counts, counts.reduce((a, n) => a + n, 0)];
+        }),
+    };
+};
+
 /** The summary sections, in report order. */
 export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
     const sessions = Object.keys(r.items.by_session).sort((a, b) => Number(a) - Number(b));
@@ -105,6 +133,7 @@ export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
             ] : [],
         },
         medalsByCourse(r),
+        medalsByBatch(r),
         {
             title: 'Courses',
             head: ['Course', 'Bookings'],

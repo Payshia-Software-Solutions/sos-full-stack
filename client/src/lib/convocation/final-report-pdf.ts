@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ConvocationFinalReport } from '../actions/convocation-report';
-import { summarySections, sortMedalList } from './final-report-xlsx';
+import { summarySections } from './final-report-xlsx';
 
 const MARGIN = 14;
 
@@ -56,38 +56,6 @@ export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
             headStyles: { fillColor: HEAD_COLOR },
             margin: { left: MARGIN, right: MARGIN },
             didParseCell: d => { if (d.section === 'body' && d.row.raw && (d.row.raw as unknown[])[0] === 'Total') d.cell.styles.fontStyle = 'bold'; },
-        });
-        y = lastY(doc, y) + 8;
-    }
-
-    // Medal list, one table per medal type
-    doc.addPage();
-    y = heading(doc, 'Medal List', MARGIN + 4, 14) + 3;
-    if (r.medal_list.length === 0) {
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(10);
-        doc.text('No medals.', MARGIN, y + 4);
-    }
-    // One table per medal + course + batch, highest result first (sortMedalList order)
-    const groups = new Map<string, ConvocationFinalReport['medal_list']>();
-    sortMedalList(r.medal_list).forEach(m => {
-        const key = `${m.medal_name} | ${m.parent_course_name ?? ''} | ${m.course_code}`;
-        groups.set(key, [...(groups.get(key) ?? []), m]);
-    });
-    for (const rows of groups.values()) {
-        const f = rows[0];
-        const batch = f.batch_name ? `${f.course_code} (${f.batch_name})` : f.course_code;
-        y = heading(doc, `${f.medal_name} | ${f.parent_course_name ?? ''} | ${batch} (${rows.length})`, y, 10);
-        autoTable(doc, {
-            startY: y,
-            head: [['#', 'Ref', 'Student ID', 'Name on Certificate', 'Course', 'Batch', 'Result %', 'Sess']],
-            body: rows.map((m, i) => [
-                i + 1, m.reference_number, m.student_number, m.name_on_certificate ?? '', m.parent_course_name ?? '',
-                m.course_code, Number(m.result).toFixed(2), String(m.session ?? ''),
-            ]),
-            styles: { fontSize: 7.5 },
-            headStyles: { fillColor: HEAD_COLOR },
-            margin: { left: MARGIN, right: MARGIN },
         });
         y = lastY(doc, y) + 8;
     }

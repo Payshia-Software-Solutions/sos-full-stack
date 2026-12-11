@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { summaryRows, buildFinalReportWorkbook, sortMedalList } from './final-report-xlsx';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 
-const SECTIONS = ['Overview', 'Bookings', 'Finance', 'Packages', 'Items to arrange', 'Medals', 'Medals by course', 'Courses'];
+const SECTIONS = ['Overview', 'Bookings', 'Finance', 'Packages', 'Items to arrange', 'Medals', 'Medals by course', 'Medals by batch', 'Courses'];
 
 const sectionOrder = (rows: (string | number)[][]) =>
     rows.filter(r => r.length === 1 && SECTIONS.includes(String(r[0]))).map(r => r[0]);
@@ -76,5 +76,13 @@ describe('sortMedalList by course and batch', () => {
         ]);
         expect(sorted.map(x => `${x.medal_name}:${x.course_code}:${x.result}`))
             .toEqual(['Gold:A1:96', 'Gold:A1:91', 'Gold:A2:97', 'Gold:B1:99', 'Silver:A1:80']);
+    });
+});
+
+describe('medals by batch', () => {
+    it('counts medals per course batch', () => {
+        const rows = summaryRows(reportFixture);
+        expect(rows).toContainEqual(['Course', 'Batch', 'Gold Medal', 'Total']);
+        expect(rows).toContainEqual(['Certificate Course in Pharmacy Practice', 'CPCC31 - Batch 21', 1, 1]);
     });
 });
