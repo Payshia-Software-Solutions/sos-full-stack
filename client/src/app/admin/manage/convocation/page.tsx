@@ -1,6 +1,7 @@
 
 "use client";
 
+import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -608,6 +609,13 @@ export default function ConvocationListPage() {
                             Medals
                         </Link>
                     </Button>
+                    {ceremonyIdFilter && (
+                        <FinalizeListButton
+                            convocationId={ceremonyIdFilter}
+                            finalizedAt={ceremonies?.find(c => String(c.id) === ceremonyIdFilter)?.list_finalized_at}
+                            size="default"
+                        />
+                    )}
                     <Button onClick={handleExport} disabled={isExporting || filteredRegistrations.length === 0}>
                         {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
                         {isExporting ? 'Preparing...' : 'Export to CSV'}

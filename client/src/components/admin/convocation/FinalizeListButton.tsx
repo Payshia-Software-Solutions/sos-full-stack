@@ -31,7 +31,11 @@ export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: 
     const [preview, setPreview] = useState<CeremonyNumber[] | null>(null);
     const [confirmUnfinalize, setConfirmUnfinalize] = useState(false);
 
-    const refresh = () => queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
+    // Ceremony (finalized date) and registrations (numbers, confirmed status) both change
+    const refresh = () => Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] }),
+        queryClient.invalidateQueries({ queryKey: ['convocationRegistrations'] }),
+    ]);
 
     const openPreview = async () => {
         setBusy(true);
