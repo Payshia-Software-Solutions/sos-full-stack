@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ListChecks, Loader2, Unlock } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
     AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
@@ -29,6 +30,8 @@ export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: 
     const queryClient = useQueryClient();
     const [busy, setBusy] = useState(false);
     const [preview, setPreview] = useState<CeremonyNumber[] | null>(null);
+    const [typed, setTyped] = useState('');
+    const confirmed = typed.trim().toUpperCase() === 'FINALIZE';
     const [confirmUnfinalize, setConfirmUnfinalize] = useState(false);
 
     // Ceremony (finalized date) and registrations (numbers, confirmed status) both change
@@ -40,6 +43,7 @@ export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: 
     const openPreview = async () => {
         setBusy(true);
         try {
+            setTyped('');
             setPreview(assignCeremonyNumbers(await getFinalReport(convocationId)));
         } catch (e) {
             toast({ variant: 'destructive', title: 'Could not prepare the list', description: (e as Error).message });
@@ -49,7 +53,7 @@ export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: 
     };
 
     const finalize = async () => {
-        if (!preview) return;
+        if (!preview || !confirmed) return;
         setBusy(true);
         try {
             const res = await finalizeConvocationList(convocationId, preview);
@@ -107,12 +111,16 @@ export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: 
                                     ))}
                                 </ul>
                                 <p className="text-amber-600">Finalizing again later renumbers everyone. Numbers already printed or sent may change.</p>
+                                <div className="space-y-1.5 pt-1">
+                                    <label htmlFor="finalize-confirm" className="font-medium text-foreground">Type <b>FINALIZE</b> to confirm</label>
+                                    <Input id="finalize-confirm" value={typed} onChange={e => setTyped(e.target.value)} placeholder="FINALIZE" autoComplete="off" disabled={busy} />
+                                </div>
                             </div>
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
                         <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                        <Button onClick={finalize} disabled={busy || !preview?.length}>
+                        <Button onClick={finalize} disabled={busy || !preview?.length || !confirmed}>
                             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Finalize ({preview?.length ?? 0})
                         </Button>
                     </AlertDialogFooter>
