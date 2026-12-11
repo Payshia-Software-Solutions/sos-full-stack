@@ -87,3 +87,18 @@ function test_finalize_is_finalized_reads_the_column()
     assert_same(false, ConvocationListFinalize::isFinalized(['list_finalized_at' => null]));
     assert_same(true, ConvocationListFinalize::isFinalized(['list_finalized_at' => '2026-12-12 10:00:00']));
 }
+
+function test_finalize_student_number_hidden_until_finalized()
+{
+    assert_same('Not Finalized', ConvocationListFinalize::studentCeremonyNumber('12M', false));
+    assert_same('12M', ConvocationListFinalize::studentCeremonyNumber('12M', true));
+    assert_same('Not Assigned', ConvocationListFinalize::studentCeremonyNumber(null, true));
+}
+
+function test_finalize_single_number_checked_after_finalize()
+{
+    assert_same(null, ConvocationListFinalize::validateSingle('5M', 1, ['1M', '2M']));
+    assert_same(true, is_string(ConvocationListFinalize::validateSingle('2M', 1, ['1M', '2M'])));
+    assert_same(true, is_string(ConvocationListFinalize::validateSingle('5E', 1, ['1M'])));
+    assert_same(true, is_string(ConvocationListFinalize::validateSingle('abc', 1, [])));
+}

@@ -30,6 +30,30 @@ class ConvocationListFinalize
         return !empty($convocation['list_finalized_at']);
     }
 
+    /** Ceremony number a student may see: "Not Finalized" until the list is finalized. */
+    public static function studentCeremonyNumber(?string $number, bool $finalized): string
+    {
+        if (!$finalized) return 'Not Finalized';
+        $n = trim((string)$number);
+        return $n !== '' ? $n : 'Not Assigned';
+    }
+
+    /**
+     * One hand-set number on a finalized convocation: "<n><session suffix>" and not used by another
+     * booking of the convocation. Returns an error message, or null when it is fine.
+     */
+    public static function validateSingle(string $number, int $session, array $otherNumbers): ?string
+    {
+        $num = strtoupper(trim($number));
+        $suffix = self::suffix($session);
+        if (!preg_match('/^[1-9]\d*' . preg_quote($suffix, '/') . '$/', $num)) {
+            return "\"$num\" is not a session $session number (expected like 1$suffix).";
+        }
+        $used = array_map(fn($n) => strtoupper(trim((string)$n)), $otherNumbers);
+        if (in_array($num, $used, true)) return "Number $num is already given to another booking.";
+        return null;
+    }
+
     /**
      * Check the numbers against the convocation's bookings. Every active booking must appear exactly
      * once; no inactive or unknown booking; numbers unique and "<n><suffix of the booking's session>".
@@ -85,17 +109,19 @@ class ConvocationListFinalize
      */
     public function finalize(int $convocationId, array $numbers): array
     {
-        $stmt = $this->pdo->prepare("SELECT `reference_number`, `session`, `registration_status`
-                                     FROM `convocation_registrations` WHERE `convocation_id` = ?");
-        $stmt->execute([$convocationId]);
-        $error = self::validate($numbers, $stmt->fetchAll(PDO::FETCH_ASSOC));
-        if ($error !== null) throw new InvalidArgumentException($error);
-
         $this->pdo->beginTransaction();
         try {
+            // Lock the bookings so a cancel cannot slip in between the check and the update
+            $stmt = $this->pdo->prepare("SELECT `reference_number`, `session`, `registration_status`
+                                         FROM `convocation_registrations` WHERE `convocation_id` = ? FOR UPDATE");
+            $stmt->execute([$convocationId]);
+            $error = self::validate($numbers, $stmt->fetchAll(PDO::FETCH_ASSOC));
+            if ($error !== null) throw new InvalidArgumentException($error);
+
             $update = $this->pdo->prepare("UPDATE `convocation_registrations`
                 SET `ceremony_number` = ?, `registration_status` = 'confirmed'
-                WHERE `reference_number` = ? AND `convocation_id` = ?");
+                WHERE `reference_number` = ? AND `convocation_id` = ?
+                  AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
             foreach ($numbers as $n) {
                 $update->execute([strtoupper(trim((string)$n['ceremony_number'])), (string)$n['reference_number'], $convocationId]);
             }

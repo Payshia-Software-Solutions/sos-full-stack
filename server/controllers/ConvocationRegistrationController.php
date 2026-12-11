@@ -1,6 +1,7 @@
 <?php
 // controllers/ConvocationRegistrationController.php
 
+require_once __DIR__ . '/../models/ConvocationListFinalize.php';
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use Dompdf\Dompdf;
@@ -1047,8 +1048,11 @@ class ConvocationRegistrationController
             return;
         }
 
+        // getRegistrationByStudentNumber returns a list: use the latest booking
+        if (isset($registration[0])) $registration = $registration[count($registration) - 1];
         $reference_number  = $registration['reference_number'];
-        $ceremonyNumber = $registration['ceremony_number'] ?? 'Not Assigned';
+        // Students see the number only once the convocation list is finalized
+        $ceremonyNumber = ConvocationListFinalize::studentCeremonyNumber($registration['ceremony_number'] ?? null, !empty($registration['list_finalized']));
 
         /* ----------------------------------------------------
          * 2. Calculate balances (helper throws on failure)
@@ -1109,6 +1113,25 @@ class ConvocationRegistrationController
             http_response_code(404);
             echo json_encode(['error' => 'Registration not found']);
             return;
+        }
+
+        // On a finalized list, a hand-set number must fit the list: session letter and not taken
+        if (!empty($registration['convocation_id'])) {
+            $finalizer = new ConvocationListFinalize($this->pdo);
+            $convocation = $finalizer->convocation((int)$registration['convocation_id']);
+            if ($convocation && ConvocationListFinalize::isFinalized($convocation)) {
+                $stmt = $this->pdo->prepare("SELECT `ceremony_number` FROM `convocation_registrations`
+                    WHERE `convocation_id` = ? AND `reference_number` <> ? AND `ceremony_number` IS NOT NULL
+                      AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
+                $stmt->execute([$registration['convocation_id'], $reference_number]);
+                $error = ConvocationListFinalize::validateSingle($ceremony_number, (int)($registration['session'] ?? 1), $stmt->fetchAll(PDO::FETCH_COLUMN));
+                if ($error !== null) {
+                    http_response_code(422);
+                    echo json_encode(['error' => $error]);
+                    return;
+                }
+                $ceremony_number = strtoupper($ceremony_number);
+            }
         }
 
         // Persist the new ceremony number in convocation_registrations
