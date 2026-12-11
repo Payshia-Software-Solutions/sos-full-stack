@@ -55,6 +55,7 @@ export const buildFinalReportPdf = (r: ConvocationFinalReport): jsPDF => {
             styles: { fontSize: 8.5 },
             headStyles: { fillColor: HEAD_COLOR },
             margin: { left: MARGIN, right: MARGIN },
+            didParseCell: d => { if (d.section === 'body' && d.row.raw && (d.row.raw as unknown[])[0] === 'Total') d.cell.styles.fontStyle = 'bold'; },
         });
         y = lastY(doc, y) + 8;
     }
