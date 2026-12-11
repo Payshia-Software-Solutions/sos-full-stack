@@ -105,3 +105,37 @@ describe('session lists', () => {
         expect(() => buildStudentListPdf(reportFixture, 2)).not.toThrow();
     });
 });
+
+describe('Advanced + Certificate list', () => {
+    const ADV = 'Advanced Course in Pharmacy Practice';
+    const CERT = 'Certificate Course in Pharmacy Practice';
+
+    it('puts students with both courses in one combined list, once, before the others', () => {
+        const lists = studentListByCourse([
+            row('10', 95, [], 'ACPP1', ADV), row('10', 70, [], 'CPCC1', CERT),
+            row('11', 85, [], 'ACPP1', ADV),
+            row('12', 80, [], 'CPCC1', CERT),
+        ]);
+        expect(lists.map(l => l.parent_course_name)).toEqual(['Advanced + Certificate', ADV, CERT]);
+        expect(lists[0].rows.map(r => r.reference_number)).toEqual(['10']);
+        expect(lists[0].rows[0].certificate?.course_code).toBe('CPCC1');
+        expect(lists[1].rows.map(r => r.reference_number)).toEqual(['11']);
+        expect(lists[2].rows.map(r => r.reference_number)).toEqual(['12']);
+    });
+
+    it('orders the combined list by the Advanced result', () => {
+        const [combined] = studentListByCourse([
+            row('20', 70, [], 'ACPP1', ADV), row('20', 99, [], 'CPCC1', CERT),
+            row('21', 92, [], 'ACPP1', ADV), row('21', 50, [], 'CPCC1', CERT),
+        ]);
+        expect(combined.rows.map(r => r.reference_number)).toEqual(['21', '20']);
+    });
+
+    it('counts a merit medal from either course', () => {
+        const [combined] = studentListByCourse([
+            row('30', 91, [], 'ACPP1', ADV), row('30', 60, [], 'CPCC1', CERT),
+            row('31', 60, [], 'ACPP1', ADV), row('31', 60, ['Merit Medal'], 'CPCC1', CERT),
+        ]);
+        expect(combined.rows.map(r => r.reference_number)).toEqual(['31', '30']);
+    });
+});
