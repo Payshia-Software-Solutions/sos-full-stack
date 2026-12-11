@@ -1,0 +1,121 @@
+import * as XLSX from 'xlsx';
+import type { ConvocationFinalReport, ReportItemCounts } from '../actions/convocation-report';
+
+export type Cell = string | number;
+
+/** One report section: a title and a table (head + body), shared by the PDF and the Excel summary. */
+export interface ReportSection {
+    title: string;
+    head: string[];
+    body: Cell[][];
+}
+
+const money = (v: number) => Number(v || 0).toFixed(2);
+const label = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ') : '(blank)');
+
+export const ITEM_LABELS: [keyof ReportItemCounts, string][] = [
+    ['garland', 'Garlands'], ['scroll', 'Scrolls'], ['graduation_cloth', 'Graduation cloaks'],
+    ['certificate_file', 'Certificate files'], ['photo_package', 'Photo packages'], ['video_360', '360 videos'],
+    ['refreshments', 'Refreshments (package)'], ['student_seats', 'Student seats'], ['parent_seats', 'Parent seats (package)'],
+    ['vip_seats', 'VIP seats'], ['additional_seats', 'Additional parent seats'], ['refreshment_tokens', 'Refreshment tokens'],
+];
+
+/** The seven summary sections, in report order. */
+export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
+    const sessions = Object.keys(r.items.by_session).sort((a, b) => Number(a) - Number(b));
+    return [
+        {
+            title: 'Overview',
+            head: ['Item', 'Value'],
+            body: [
+                ['Convocation', r.overview.convocation_name],
+                ['Held on', String(r.overview.held_on).slice(0, 10)],
+                ['Sessions', r.overview.session_count],
+                ['Report generated', r.overview.generated_at],
+            ],
+        },
+        {
+            title: 'Bookings',
+            head: ['Item', 'Count'],
+            body: [
+                ['Total active bookings', r.bookings.total_active],
+                ...Object.entries(r.bookings.by_session).map(([s, n]): Cell[] => [`Session ${s}`, n]),
+                ...Object.entries(r.bookings.by_payment_status).map(([s, n]): Cell[] => [`Payment: ${label(s)}`, n]),
+                ...Object.entries(r.bookings.by_registration_status).map(([s, n]): Cell[] => [`Registration: ${label(s)}`, n]),
+            ],
+        },
+        {
+            title: 'Finance',
+            head: ['Item', 'Amount'],
+            body: [
+                ['Total payable (LKR)', money(r.finance.payable)],
+                ['Paid (LKR)', money(r.finance.paid)],
+                ['Due (LKR)', money(r.finance.due)],
+                ['Packages (LKR)', money(r.finance.packages)],
+                ['Additional parent seats (LKR)', money(r.finance.additional_seats)],
+                ['Refreshment tokens (LKR)', money(r.finance.refreshment_tokens)],
+            ],
+        },
+        {
+            title: 'Packages',
+            head: ['Package', 'Price (LKR)', 'Bookings', ...sessions.map(s => `Session ${s}`), 'Payable (LKR)'],
+            body: r.packages.map(p => [
+                p.package_name, money(p.price), p.bookings, ...sessions.map(s => p.by_session[s] ?? 0), money(p.payable),
+            ]),
+        },
+        {
+            title: 'Items to arrange',
+            head: ['Item', ...sessions.map(s => `Session ${s}`), 'Total'],
+            body: ITEM_LABELS.map(([key, name]) => [name, ...sessions.map(s => r.items.by_session[s]?.[key] ?? 0), r.items.total[key]]),
+        },
+        {
+            title: 'Medals',
+            head: ['Medal', 'Total', 'Auto', 'Manual'],
+            body: [
+                ...r.medals.by_type.map(m => [m.name, m.total, m.auto, m.manual]),
+                ...r.medals.by_course.map(m => [`${m.parent_course_name}: ${m.medal_name}`, m.count, '', '']),
+            ],
+        },
+        {
+            title: 'Courses',
+            head: ['Course', 'Bookings'],
+            body: r.courses.map(c => [c.course_name, c.bookings]),
+        },
+    ];
+};
+
+/** Summary sheet rows: a one-cell title row per section, its table, then a blank row. */
+export const summaryRows = (r: ConvocationFinalReport): Cell[][] =>
+    summarySections(r).flatMap(s => [[s.title], s.head, ...s.body, []]);
+
+export const buildFinalReportWorkbook = (r: ConvocationFinalReport): XLSX.WorkBook => {
+    const wb = XLSX.utils.book_new();
+
+    const summary = XLSX.utils.aoa_to_sheet(summaryRows(r));
+    summary['!cols'] = [{ wch: 42 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }];
+    XLSX.utils.book_append_sheet(wb, summary, 'Summary');
+
+    const bookings = XLSX.utils.aoa_to_sheet([
+        ['Ref #', 'Ceremony #', 'Student ID', 'Name on Certificate', 'Session', 'Package', 'Courses', 'Additional Seats',
+            'Refreshment Tokens', 'Payable (LKR)', 'Paid (LKR)', 'Due (LKR)', 'Payment Status', 'Registration Status', 'Active', 'Medals'],
+        ...r.bookings_detail.map(b => [
+            b.reference_number, b.ceremony_number ?? '', b.student_number, b.name_on_certificate ?? '', b.session, b.package_name,
+            b.courses, b.additional_seats, b.refreshment_tokens, b.payable, b.paid, b.due, b.payment_status, b.registration_status,
+            b.active ? 'Yes' : 'No', b.medals,
+        ]),
+    ]);
+    bookings['!cols'] = [8, 10, 12, 32, 8, 32, 40, 10, 10, 12, 12, 12, 14, 14, 8, 40].map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(wb, bookings, 'Bookings');
+
+    const medals = XLSX.utils.aoa_to_sheet([
+        ['Medal', 'Course', 'Batch Code', 'Batch Name', 'Ref #', 'Student ID', 'Name on Certificate', 'Session', 'Result (%)', 'Source'],
+        ...r.medal_list.map(m => [
+            m.medal_name, m.parent_course_name ?? '', m.course_code, m.batch_name ?? '', m.reference_number, m.student_number,
+            m.name_on_certificate ?? '', m.session, Number(m.result), m.source,
+        ]),
+    ]);
+    medals['!cols'] = [22, 40, 10, 40, 8, 12, 32, 8, 10, 10].map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(wb, medals, 'Medals');
+
+    return wb;
+};
