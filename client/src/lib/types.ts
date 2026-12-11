@@ -256,6 +256,8 @@ export interface ConvocationRegistration {
     medal_name?: string | null;
     medal_color?: string | null;
     course_medals?: ConvocationCourseMedal[];
+    /** Batch codes whose medals were changed by hand (auto medals do not apply until reset). */
+    override_batches?: string[];
 }
 
 /** A medal awarded for one specific batch/enrollment inside a convocation booking. */

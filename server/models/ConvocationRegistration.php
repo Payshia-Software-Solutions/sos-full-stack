@@ -69,6 +69,7 @@ GROUP BY cr.registration_id;
 
         $ids = array_values(array_unique(array_filter(array_column($list, 'registration_id'))));
         $byReg = [];
+        $overrideBatches = [];
         if (!empty($ids)) {
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             $query = function ($withSource) use ($placeholders, $ids) {
@@ -77,7 +78,7 @@ GROUP BY cr.registration_id;
                     . ($withSource ? ", crm.source" : ", 'manual' AS source") . "
                     FROM convocation_registration_medals crm
                     LEFT JOIN convocation_medal_types cmt ON cmt.id = crm.medal_type_id
-                    WHERE crm.registration_id IN ($placeholders) AND crm.medal_type_id > 0
+                    WHERE crm.registration_id IN ($placeholders)
                     ORDER BY crm.registration_id, crm.course_code, crm.medal_type_id
                 ");
                 $stmt->execute($ids);
@@ -92,6 +93,9 @@ GROUP BY cr.registration_id;
                 }
                 foreach ($medalRows as $m) {
                     $rid = $m['registration_id'];
+                    if ($m['source'] === 'override') $overrideBatches[$rid][$m['course_code']] = true;
+                    // medal_type_id 0 only marks an override with no medal left: not a medal
+                    if ((int)$m['medal_type_id'] <= 0) continue;
                     unset($m['registration_id']);
                     $byReg[$rid][] = $m;
                 }
@@ -104,6 +108,8 @@ GROUP BY cr.registration_id;
 
         foreach ($list as &$row) {
             $row['course_medals'] = $byReg[$row['registration_id']] ?? [];
+            // Batches changed by hand, including ones left with no medal ("Reset to auto" applies)
+            $row['override_batches'] = array_keys($overrideBatches[$row['registration_id']] ?? []);
         }
         unset($row);
 

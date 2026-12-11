@@ -48,6 +48,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from '@/lib/utils';
+import { batchHasOverride, medalSourceMark } from '@/lib/convocation/medal-source';
 import { toast } from '@/hooks/use-toast';
 import { 
     Loader2, Save, Edit2, X, ChevronDown, CheckCircle, Banknote, UserCheck, 
@@ -279,6 +280,8 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
     const [editTokens, setEditTokens] = useState('0');
     // Medals per batch: { [course_code]: medalTypeId[] }
     const [editBatchMedals, setEditBatchMedals] = useState<Record<string, string[]>>({});
+    // Batches the admin put back on auto medals (their hand override is dropped on save)
+    const [editResetToAuto, setEditResetToAuto] = useState<string[]>([]);
     const [editName, setEditName] = useState('');
     const [editPhone, setEditPhone] = useState('');
     const [editCourseIds, setEditCourseIds] = useState<string[]>([]);
@@ -552,13 +555,14 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
 
     /** Saved medals grouped by batch code, resolved to medal type info for display. */
     const medalsByBatch = useMemo(() => {
-        const map: Record<string, { id: string | number; name: string; color?: string | null }[]> = {};
+        const map: Record<string, { id: string | number; name: string; color?: string | null; mark: string }[]> = {};
         (registration?.course_medals || []).forEach(cm => {
             const type = medalTypes?.find(m => String(m.id) === String(cm.medal_type_id));
             (map[cm.course_code] ||= []).push({
                 id: cm.medal_type_id,
                 name: cm.name || type?.name || `Medal ${cm.medal_type_id}`,
                 color: cm.color ?? type?.color,
+                mark: medalSourceMark(cm.source),
             });
         });
         return map;
@@ -576,6 +580,7 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
             (batchMedals[cm.course_code] ||= []).push(String(cm.medal_type_id));
         });
         setEditBatchMedals(batchMedals);
+        setEditResetToAuto([]);
         setEditName(registration.name_on_certificate || studentInfo?.studentInfo.name_on_certificate || studentInfo?.studentInfo.full_name || '');
         setEditPhone(registration.telephone_1 || studentInfo?.studentInfo.telephone_1 || '');
         setEditCourseIds(registration.course_id ? registration.course_id.split(',').map(s => s.trim()).filter(Boolean) : []);
@@ -639,6 +644,7 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
             ...(studentInfo ? {
                 medal_type_id: medalUnion.length > 0 ? medalUnion.join(',') : null,
                 course_medals: courseMedals,
+                reset_to_auto: editResetToAuto,
             } : { course_medals: undefined }),
             name_on_certificate: editName,
             telephone_1: editPhone,
@@ -852,6 +858,7 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
                                                                     {medalsByBatch[enrollment.course_code].map(m => (
                                                                         <Badge key={String(m.id)} variant="outline" className={cn("text-[10px] h-5 px-1.5 font-bold gap-1 inline-flex items-center", getMedalBadgeClass(m.color))}>
                                                                             <Award className="w-3 h-3 shrink-0" />{m.name}
+                                                                            {m.mark && <span className="text-[8px] font-mono opacity-70">· {m.mark}</span>}
                                                                         </Badge>
                                                                     ))}
                                                                 </div>
@@ -1463,9 +1470,21 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
                                     {enrollment.batch_name && <span className="truncate max-w-[220px]" title={enrollment.batch_name}>{enrollment.batch_name}</span>}
                                 </div>
                             </div>
-                            <Badge variant={batchSelected.length > 0 ? "default" : "outline"} className="text-[10px] shrink-0">
-                                {batchSelected.length} Selected
-                            </Badge>
+                            <div className="flex flex-col items-end gap-1 shrink-0">
+                                <Badge variant={batchSelected.length > 0 ? "default" : "outline"} className="text-[10px]">
+                                    {batchSelected.length} Selected
+                                </Badge>
+                                {batchHasOverride(registration?.course_medals, batchKey, registration?.override_batches) && (
+                                    editResetToAuto.includes(batchKey) ? (
+                                        <span className="text-[10px] text-muted-foreground">Auto medals apply after save</span>
+                                    ) : (
+                                        <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[10px]"
+                                            onClick={() => setEditResetToAuto(prev => [...prev, batchKey])}>
+                                            Reset to auto
+                                        </Button>
+                                    )
+                                )}
+                            </div>
                         </div>
 
                         <div className="flex flex-wrap gap-2 pt-1">
