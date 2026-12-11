@@ -3,14 +3,17 @@
 
 require_once './models/ConvocationMedalRule.php';
 require_once './models/ConvocationAutoMedals.php';
+require_once './models/ConvocationFinalReport.php';
 
 class ConvocationMedalRuleController
 {
+    private $pdo;
     private $model;
     private $autoMedals;
 
     public function __construct($pdo)
     {
+        $this->pdo = $pdo;
         $this->model = new ConvocationMedalRule($pdo);
         $this->autoMedals = new ConvocationAutoMedals($pdo);
     }
@@ -20,6 +23,18 @@ class ConvocationMedalRuleController
     {
         try {
             $this->json(200, $this->autoMedals->generate((int)$convocationId));
+        } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // GET /convocations/{id}/final-report
+    public function finalReport($convocationId)
+    {
+        try {
+            $report = (new ConvocationFinalReport($this->pdo))->build((int)$convocationId);
+            if ($report === null) return $this->json(404, ['error' => 'Convocation not found']);
+            $this->json(200, $report);
         } catch (PDOException $e) {
             $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
         }

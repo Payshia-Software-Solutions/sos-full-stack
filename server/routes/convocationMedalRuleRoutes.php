@@ -32,6 +32,11 @@ return [
         return $convocationMedalRuleController->generate($id);
     },
 
+    // Management summary of a convocation (PDF/Excel are built by the admin client)
+    'GET /convocations/(\d+)/final-report/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->finalReport($id);
+    },
+
     // Medal report rows (CSV is built by the admin client)
     'GET /convocations/(\d+)/medal-report/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->report($id);
