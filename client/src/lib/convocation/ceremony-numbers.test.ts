@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { assignCeremonyNumbers, ceremonySuffix } from './ceremony-numbers';
+import { reportFixture } from './final-report.fixture';
+import type { ConvocationFinalReport, StudentListRow } from '../actions/convocation-report';
+
+const ADV = 'Advanced Course in Pharmacy Practice';
+const CERT = 'Certificate Course in Pharmacy Practice';
+
+const row = (reference_number: string, session: number, result: number, parent_course_name = CERT, medals: string[] = []): StudentListRow => ({
+    reference_number, student_number: `PA${reference_number}`, name_on_certificate: 'N', session,
+    parent_course_name, course_code: 'C1', batch_name: 'B', result, medals,
+});
+const booking = (reference_number: string, session: number, active = true) =>
+    ({ ...reportFixture.bookings_detail[0], reference_number, session, active });
+
+const report = (student_list: StudentListRow[], bookings: ReturnType<typeof booking>[]): ConvocationFinalReport =>
+    ({ ...reportFixture, student_list, bookings_detail: bookings });
+
+const asMap = (r: ConvocationFinalReport) => Object.fromEntries(assignCeremonyNumbers(r).map(n => [n.reference_number, n.ceremony_number]));
+
+describe('ceremonySuffix', () => {
+    it('is M, E, then S<n>', () => {
+        expect([ceremonySuffix(1), ceremonySuffix(2), ceremonySuffix(3)]).toEqual(['M', 'E', 'S3']);
+    });
+});
+
+describe('assignCeremonyNumbers', () => {
+    it('follows the student list order per session, M for session 1 and E for session 2', () => {
+        const r = report(
+            [row('10', 1, 80), row('11', 1, 95), row('20', 2, 70)],
+            [booking('10', 1), booking('11', 1), booking('20', 2)],
+        );
+        expect(asMap(r)).toEqual({ '11': '1M', '10': '2M', '20': '1E' });
+    });
+
+    it('numbers a booking once, from the first list it appears in', () => {
+        const r = report(
+            [row('10', 1, 60, CERT, ['Merit Medal']), row('10', 1, 99, 'Basic to Brilliance English Course'), row('11', 1, 99)],
+            [booking('10', 1), booking('11', 1)],
+        );
+        const numbers = assignCeremonyNumbers(r);
+        expect(numbers.filter(n => n.reference_number === '10')).toHaveLength(1);
+        expect(asMap(r)).toEqual({ '10': '1M', '11': '2M' });
+    });
+
+    it('numbers the Advanced + Certificate booking once', () => {
+        const r = report([row('5', 1, 90, ADV), row('5', 1, 80, CERT)], [booking('5', 1)]);
+        expect(assignCeremonyNumbers(r)).toEqual([{ reference_number: '5', ceremony_number: '1M', session: 1 }]);
+    });
+
+    it('numbers active bookings missing from the list after the listed ones, by booking id', () => {
+        const r = report([row('50', 1, 90)], [booking('50', 1), booking('9', 1), booking('3', 1)]);
+        expect(asMap(r)).toEqual({ '50': '1M', '3': '2M', '9': '3M' });
+    });
+
+    it('skips inactive bookings', () => {
+        const r = report([row('1', 1, 90)], [booking('1', 1), booking('2', 1, false)]);
+        expect(asMap(r)).toEqual({ '1': '1M' });
+    });
+});
