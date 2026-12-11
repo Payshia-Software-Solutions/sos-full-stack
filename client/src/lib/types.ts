@@ -258,6 +258,8 @@ export interface ConvocationRegistration {
     course_medals?: ConvocationCourseMedal[];
     /** Batch codes whose medals were changed by hand (auto medals do not apply until reset). */
     override_batches?: string[];
+    /** Student endpoint: true once the convocation's student list is finalized. */
+    list_finalized?: boolean;
 }
 
 /** A medal awarded for one specific batch/enrollment inside a convocation booking. */
