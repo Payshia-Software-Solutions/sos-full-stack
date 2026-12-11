@@ -1,0 +1,82 @@
+<?php
+// controllers/ConvocationMedalRuleController.php
+
+require_once './models/ConvocationMedalRule.php';
+
+class ConvocationMedalRuleController
+{
+    private $model;
+
+    public function __construct($pdo)
+    {
+        $this->model = new ConvocationMedalRule($pdo);
+    }
+
+    private function json($code, $body)
+    {
+        http_response_code($code);
+        echo json_encode($body);
+    }
+
+    private function input()
+    {
+        $data = json_decode(file_get_contents('php://input'), true);
+        return is_array($data) ? $data : [];
+    }
+
+    // GET /convocations/{id}/medal-rules
+    public function getSettings($convocationId)
+    {
+        try {
+            $this->json(200, [
+                'mode' => $this->model->getMode((int)$convocationId),
+                'medals_generated_at' => $this->model->getGeneratedAt((int)$convocationId),
+                'rules' => (object)$this->model->getRules((int)$convocationId),
+            ]);
+        } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // PUT /convocations/{id}/medal-rules/{parentCourseId}
+    public function saveCourseRules($convocationId, $parentCourseId)
+    {
+        $data = $this->input();
+        if (!isset($data['rules']) || !is_array($data['rules'])) {
+            return $this->json(400, ['error' => 'rules must be an array']);
+        }
+        $this->saveAndRespond((int)$convocationId, (int)$parentCourseId, $data['rules']);
+    }
+
+    // POST /convocations/{id}/medal-rules/{parentCourseId}/defaults
+    public function applyDefaults($convocationId, $parentCourseId)
+    {
+        $this->saveAndRespond((int)$convocationId, (int)$parentCourseId, $this->model->defaultRules());
+    }
+
+    private function saveAndRespond(int $convocationId, int $parentCourseId, array $rules)
+    {
+        try {
+            $this->model->saveCourseRules($convocationId, $parentCourseId, $rules);
+            $this->json(200, ['rules' => $this->model->getRules($convocationId)[$parentCourseId] ?? []]);
+        } catch (InvalidArgumentException $e) {
+            $this->json(400, ['error' => $e->getMessage()]);
+        } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // PUT /convocations/{id}/medal-mode
+    public function setMode($convocationId)
+    {
+        $data = $this->input();
+        try {
+            $this->model->setMode((int)$convocationId, (string)($data['medal_mode'] ?? ''));
+            $this->json(200, ['medal_mode' => $data['medal_mode']]);
+        } catch (InvalidArgumentException $e) {
+            $this->json(400, ['error' => $e->getMessage()]);
+        } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+}
