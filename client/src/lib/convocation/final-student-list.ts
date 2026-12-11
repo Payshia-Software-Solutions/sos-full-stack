@@ -22,7 +22,7 @@ const gradeRank = (result: number) => {
 export type StudentListEntry = StudentListRow & { certificate?: StudentListRow };
 
 const isMerit = (r: StudentListEntry) =>
-    [...r.medals, ...(r.certificate?.medals ?? [])].some(m => m.trim().toLowerCase().startsWith('merit'));
+    [...r.medals, ...(r.certificate?.medals ?? [])].some(m => /merit/i.test(m));
 const refNumber = (r: StudentListRow) => Number(r.reference_number) || 0;
 
 export const COMBINED_LIST = 'Advanced + Certificate';

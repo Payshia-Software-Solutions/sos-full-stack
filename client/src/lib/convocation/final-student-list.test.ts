@@ -158,3 +158,10 @@ describe('PDF page orientation', () => {
         }
     });
 });
+
+describe('merit medal names', () => {
+    it('counts any medal with "merit" in its name', () => {
+        const [list] = studentListByCourse([row('1', 99), row('2', 60, ['Special Merit Medal', 'Gold Medal'])]);
+        expect(list.rows.map(r => r.reference_number)).toEqual(['2', '1']);
+    });
+});
