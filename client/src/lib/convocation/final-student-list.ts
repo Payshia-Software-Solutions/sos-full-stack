@@ -2,6 +2,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import * as XLSX from 'xlsx-js-style';
 import type { ConvocationFinalReport, StudentListRow } from '../actions/convocation-report';
+import { compareCourses } from './final-report-xlsx';
 
 /** Certificate grading scale (same as the certificate print page and result-view), highest first. */
 const GRADES: [number, string][] = [
@@ -29,10 +30,6 @@ export interface StudentListBatch {
     rows: StudentListRow[];
 }
 
-/** Course list order: Advanced Course first, Certificate Course in Pharmacy Practice second, the rest after. */
-const courseRank = (name: string) =>
-    /^advanced course/i.test(name) ? 0 : /^certificate course in pharmacy practice/i.test(name) ? 1 : 2;
-
 const isWorkshop = (courseName: string | null) => /workshop/i.test(courseName ?? '');
 
 /** Grade column text: "-" for an ungraded (workshop) batch. */
@@ -51,8 +48,7 @@ export const studentListByBatch = (list: StudentListRow[]): StudentListBatch[] =
         batches.set(key, b);
     }
     const ordered = [...batches.values()].sort((a, b) =>
-        courseRank(a.parent_course_name) - courseRank(b.parent_course_name)
-        || a.parent_course_name.localeCompare(b.parent_course_name)
+        compareCourses(a.parent_course_name, b.parent_course_name)
         || String(a.course_code).localeCompare(String(b.course_code), undefined, { numeric: true }));
     for (const b of ordered) {
         if (!b.graded) { b.rows.sort((x, y) => refNumber(x) - refNumber(y)); continue; }

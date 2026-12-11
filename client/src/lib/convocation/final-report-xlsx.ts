@@ -10,6 +10,12 @@ export interface ReportSection {
     body: Cell[][];
 }
 
+/** Course order for every course list: Advanced Course first, Certificate Course in Pharmacy Practice second, the rest by name. */
+export const courseRank = (name: string | null) =>
+    /^advanced course/i.test(name ?? '') ? 0 : /^certificate course in pharmacy practice/i.test(name ?? '') ? 1 : 2;
+export const compareCourses = (a: string | null, b: string | null) =>
+    courseRank(a) - courseRank(b) || (a ?? '').localeCompare(b ?? '');
+
 const money = (v: number) => Number(v || 0).toFixed(2);
 const label = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1).replace(/[-_]/g, ' ') : '(blank)');
 
@@ -26,7 +32,7 @@ export const sortMedalList = (list: ConvocationFinalReport['medal_list']): Convo
     list.forEach(m => { if (!order.has(m.medal_name)) order.set(m.medal_name, order.size); });
     return [...list].sort((a, b) =>
         order.get(a.medal_name)! - order.get(b.medal_name)!
-        || (a.parent_course_name ?? '').localeCompare(b.parent_course_name ?? '')
+        || compareCourses(a.parent_course_name, b.parent_course_name)
         || String(a.course_code ?? '').localeCompare(String(b.course_code ?? ''), undefined, { numeric: true })
         || (Number(b.result) || 0) - (Number(a.result) || 0));
 };
@@ -35,7 +41,7 @@ export const sortMedalList = (list: ConvocationFinalReport['medal_list']): Convo
 const medalsByCourse = (r: ConvocationFinalReport): ReportSection => {
     const medals = r.medals.by_type.map(m => m.name);
     r.medals.by_course.forEach(m => { if (!medals.includes(m.medal_name)) medals.push(m.medal_name); });
-    const courses = Array.from(new Set(r.medals.by_course.map(m => m.parent_course_name ?? '(no course)')));
+    const courses = Array.from(new Set(r.medals.by_course.map(m => m.parent_course_name ?? '(no course)'))).sort(compareCourses);
     return {
         title: 'Medals by course',
         head: ['Course', ...medals, 'Total'],
@@ -54,7 +60,7 @@ const medalsByBatch = (r: ConvocationFinalReport): ReportSection => {
     r.medal_list.forEach(m => { if (!medals.includes(m.medal_name)) medals.push(m.medal_name); });
     const batches = new Map<string, { course: string; batch: string; counts: Map<string, number> }>();
     [...r.medal_list]
-        .sort((a, b) => (a.parent_course_name ?? '').localeCompare(b.parent_course_name ?? '')
+        .sort((a, b) => compareCourses(a.parent_course_name, b.parent_course_name)
             || String(a.course_code).localeCompare(String(b.course_code), undefined, { numeric: true }))
         .forEach(m => {
             const key = `${m.parent_course_name ?? ''}|${m.course_code}`;
@@ -137,7 +143,7 @@ export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
         {
             title: 'Courses',
             head: ['Course', 'Bookings'],
-            body: r.courses.map(c => [c.course_name, c.bookings]),
+            body: [...r.courses].sort((a, b) => compareCourses(a.course_name, b.course_name)).map(c => [c.course_name, c.bookings]),
         },
     ];
 };

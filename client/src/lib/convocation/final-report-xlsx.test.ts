@@ -86,3 +86,24 @@ describe('medals by batch', () => {
         expect(rows).toContainEqual(['Certificate Course in Pharmacy Practice', 'CPCC31 - Batch 21', 1, 1]);
     });
 });
+
+describe('summary course order', () => {
+    it('lists Advanced Course, then Certificate Course, then the rest by name', () => {
+        const names = ['Workshop in Pharmacy Practice', 'Certificate Course in Pharmacy Practice', 'Basic to Brilliance English Course', 'Advanced Course in Pharmacy Practice'];
+        const expected = ['Advanced Course in Pharmacy Practice', 'Certificate Course in Pharmacy Practice', 'Basic to Brilliance English Course', 'Workshop in Pharmacy Practice'];
+        const r = {
+            ...reportFixture,
+            medals: { ...reportFixture.medals, by_course: names.map(n => ({ parent_course_name: n, medal_name: 'Gold Medal', count: 1 })) },
+            courses: names.map((n, i) => ({ parent_course_id: i, course_name: n, bookings: 1 })),
+            medal_list: names.map((n, i) => ({ ...reportFixture.medal_list[0], parent_course_name: n, course_code: `X${i}` })),
+        };
+        const rows = summaryRows(r);
+        const after = (title: string) => {
+            const i = rows.findIndex(x => x.length === 1 && x[0] === title);
+            return rows.slice(i + 2, i + 2 + names.length).map(x => x[0]);
+        };
+        expect(after('Medals by course')).toEqual(expected);
+        expect(after('Medals by batch')).toEqual(expected);
+        expect(after('Courses')).toEqual(expected);
+    });
+});
