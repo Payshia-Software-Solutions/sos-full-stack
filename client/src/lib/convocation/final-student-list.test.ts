@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gradeFor, gradeCell, studentListByCourse, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
+import { gradeFor, gradeCell, forSession, studentListByCourse, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 import type { StudentListRow } from '../actions/convocation-report';
 
@@ -89,5 +89,19 @@ describe('course order', () => {
             row('5', 90, [], 'A1', 'Advanced Course in Pharmacy Practice'),
         ]);
         expect(batches.map(b => b.rows[0].course_code)).toEqual(['A1', 'C1', 'E1', 'P1', 'W1']);
+    });
+});
+
+describe('session lists', () => {
+    it('keeps only the chosen session', () => {
+        const s = (ref: string, session: number) => ({ ...row(ref, 90), session });
+        expect(forSession([s('1', 1), s('2', 2), s('3', 1)], 1).map(r => r.reference_number)).toEqual(['1', '3']);
+        expect(forSession([s('1', 1), { ...row('4', 90), session: '2' }], 2).map(r => r.reference_number)).toEqual(['4']);
+    });
+
+    it('builds a file for one session', () => {
+        expect(buildStudentListWorkbook(reportFixture, 2).SheetNames).toEqual(['Certificate Course in Pharmacy']);
+        expect(buildStudentListWorkbook(reportFixture, 1).SheetNames).toEqual(['No students']);
+        expect(() => buildStudentListPdf(reportFixture, 2)).not.toThrow();
     });
 });

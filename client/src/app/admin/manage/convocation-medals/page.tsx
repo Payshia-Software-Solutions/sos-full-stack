@@ -59,7 +59,13 @@ export default function ConvocationMedalsPage() {
                             ))}
                         </SelectContent>
                     </Select>
-                    {ceremonyId && <FinalReportButton convocationId={ceremonyId} size="default" />}
+                    {ceremonyId && (
+                        <FinalReportButton
+                            convocationId={ceremonyId}
+                            sessionCount={Number(ceremonies?.find(c => String(c.id) === ceremonyId)?.session_count) || 1}
+                            size="default"
+                        />
+                    )}
                 </div>
             </div>
             {ceremonyId && <MedalRulesSection key={ceremonyId} convocationId={ceremonyId} />}

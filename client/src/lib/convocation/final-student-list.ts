@@ -58,6 +58,10 @@ export const studentListByCourse = (list: StudentListRow[]): StudentListCourse[]
     return ordered;
 };
 
+/** Rows of one session; no session given keeps every row. */
+export const forSession = (list: StudentListRow[], session?: number) =>
+    session === undefined ? list : list.filter(r => Number(r.session) === session);
+
 const HEAD = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Batch', 'Result %', 'Grade', 'Medal', 'Session'];
 const cells = (b: StudentListCourse, r: StudentListRow, i: number): (string | number)[] => [
     i + 1, r.reference_number, r.student_number, r.name_on_certificate ?? '', r.course_code, b.graded ? Number(r.result).toFixed(2) : '-',
@@ -66,12 +70,12 @@ const cells = (b: StudentListCourse, r: StudentListRow, i: number): (string | nu
 const batchTitle = (b: StudentListCourse) => b.parent_course_name;
 
 /** A4 PDF: each course starts on a new page. */
-export const buildStudentListPdf = (r: ConvocationFinalReport): jsPDF => {
+export const buildStudentListPdf = (r: ConvocationFinalReport, session?: number): jsPDF => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const batches = studentListByCourse(r.student_list ?? []);
+    const batches = studentListByCourse(forSession(r.student_list ?? [], session));
     if (batches.length === 0) {
         doc.setFontSize(14);
-        doc.text('Final Student List', 14, 18);
+        doc.text(`Final Student List${session !== undefined ? ` | Session ${session}` : ''}`, 14, 18);
         doc.setFontSize(10);
         doc.text('No students.', 14, 28);
     }
@@ -82,7 +86,7 @@ export const buildStudentListPdf = (r: ConvocationFinalReport): jsPDF => {
         doc.text('Final Student List', 14, 16);
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(10);
-        doc.text(r.overview.convocation_name, 14, 22);
+        doc.text(`${r.overview.convocation_name}${session !== undefined ? ` | Session ${session}` : ''}`, 14, 22);
         doc.setFont('helvetica', 'bold');
         doc.setFontSize(11);
         doc.text(`${batchTitle(b)} (${b.rows.length})`, 14, 30);
@@ -110,9 +114,9 @@ export const buildStudentListPdf = (r: ConvocationFinalReport): jsPDF => {
 const HEAD_STYLE = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } } };
 
 /** Excel: one sheet per course, named by course name. */
-export const buildStudentListWorkbook = (r: ConvocationFinalReport): XLSX.WorkBook => {
+export const buildStudentListWorkbook = (r: ConvocationFinalReport, session?: number): XLSX.WorkBook => {
     const wb = XLSX.utils.book_new();
-    const batches = studentListByCourse(r.student_list ?? []);
+    const batches = studentListByCourse(forSession(r.student_list ?? [], session));
     if (batches.length === 0) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['No students.']]), 'No students');
         return wb;

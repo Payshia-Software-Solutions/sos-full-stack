@@ -303,7 +303,7 @@ export default function ManageConvocationCeremoniesPage() {
                                                             <Medal className="mr-2 h-4 w-4" /> Medals
                                                         </Link>
                                                     </Button>
-                                                    <FinalReportButton convocationId={String(c.id)} />
+                                                    <FinalReportButton convocationId={String(c.id)} sessionCount={Number(c.session_count)} />
                                                     <Button variant="outline" size="sm" onClick={() => {
                                                         setCeremonyForUpload(c);
                                                         setIsUploadDialogOpen(true);
