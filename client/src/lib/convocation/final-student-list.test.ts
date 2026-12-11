@@ -27,12 +27,13 @@ describe('gradeFor', () => {
 });
 
 describe('studentListByCourse', () => {
-    it('puts merit first by result, then each grade by booking id', () => {
-        const [batch] = studentListByCourse([
+    it('puts merit in the Merits list by result, then each grade by booking id', () => {
+        const [merits, batch] = studentListByCourse([
             row('120', 99), row('105', 90.5), row('300', 82), row('110', 85),
             row('500', 70, ['Merit Medal']), row('400', 95, ['Gold Medal', 'Merit Medal']),
         ]);
-        expect(batch.rows.map(r => r.reference_number)).toEqual(['400', '500', '105', '120', '110', '300']);
+        expect(merits.rows.map(r => r.reference_number)).toEqual(['400', '500']);
+        expect(batch.rows.map(r => r.reference_number)).toEqual(['105', '120', '110', '300']);
     });
 
     it('sorts booking ids as numbers', () => {
@@ -132,11 +133,12 @@ describe('Advanced + Certificate list', () => {
     });
 
     it('counts a merit medal from either course', () => {
-        const [combined] = studentListByCourse([
+        const [merits, combined] = studentListByCourse([
             row('30', 91, [], 'ACPP1', ADV), row('30', 60, [], 'CPCC1', CERT),
             row('31', 60, [], 'ACPP1', ADV), row('31', 60, ['Merit Medal'], 'CPCC1', CERT),
         ]);
-        expect(combined.rows.map(r => r.reference_number)).toEqual(['31', '30']);
+        expect(merits.rows.map(r => r.reference_number)).toEqual(['31']);
+        expect(combined.rows.map(r => r.reference_number)).toEqual(['30']);
     });
 });
 
@@ -161,7 +163,26 @@ describe('PDF page orientation', () => {
 
 describe('merit medal names', () => {
     it('counts any medal with "merit" in its name', () => {
-        const [list] = studentListByCourse([row('1', 99), row('2', 60, ['Special Merit Medal', 'Gold Medal'])]);
-        expect(list.rows.map(r => r.reference_number)).toEqual(['2', '1']);
+        const [merits, list] = studentListByCourse([row('1', 99), row('2', 60, ['Special Merit Medal', 'Gold Medal'])]);
+        expect(merits.rows.map(r => r.reference_number)).toEqual(['2']);
+        expect(list.rows.map(r => r.reference_number)).toEqual(['1']);
+    });
+});
+
+describe('Merits list', () => {
+    const ADV = 'Advanced Course in Pharmacy Practice';
+    const CERT = 'Certificate Course in Pharmacy Practice';
+
+    it('comes first with merit students of every course, highest result first, and they leave their course lists', () => {
+        const lists = studentListByCourse([
+            row('1', 70, ['Special Merit Medal'], 'E1', 'Basic to Brilliance English Course'),
+            row('2', 95, ['Merit Medal'], 'C1', CERT),
+            row('3', 99, [], 'C1', CERT),
+            row('4', 80, [], 'A1', ADV), row('4', 60, ['Merit Medal'], 'C1', CERT),
+        ]);
+        expect(lists.map(l => l.parent_course_name)).toEqual(['Merits', CERT]);
+        expect(lists[0].rows.map(r => r.reference_number)).toEqual(['2', '4', '1']);
+        expect(lists[0].rows.map(r => r.list)).toEqual([CERT, 'Advanced + Certificate', 'Basic to Brilliance English Course']);
+        expect(lists[1].rows.map(r => r.reference_number)).toEqual(['3']);
     });
 });

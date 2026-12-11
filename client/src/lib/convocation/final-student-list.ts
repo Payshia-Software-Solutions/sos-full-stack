@@ -19,13 +19,18 @@ const gradeRank = (result: number) => {
 };
 
 /** A list row; in the Advanced + Certificate list it is the Advanced row with the Certificate row attached. */
-export type StudentListEntry = StudentListRow & { certificate?: StudentListRow };
+export type StudentListEntry = StudentListRow & {
+    certificate?: StudentListRow;
+    /** In the Merits list: the list the student came from (course name or Advanced + Certificate). */
+    list?: string;
+};
 
 const isMerit = (r: StudentListEntry) =>
     [...r.medals, ...(r.certificate?.medals ?? [])].some(m => /merit/i.test(m));
 const refNumber = (r: StudentListRow) => Number(r.reference_number) || 0;
 
 export const COMBINED_LIST = 'Advanced + Certificate';
+export const MERITS_LIST = 'Merits';
 
 export interface StudentListCourse {
     parent_course_name: string;
@@ -33,6 +38,8 @@ export interface StudentListCourse {
     graded: boolean;
     /** true for the Advanced + Certificate list: ordered by the Advanced result. */
     combined: boolean;
+    /** true for the Merits list: merit students of every course, before all other lists. */
+    merits?: boolean;
     rows: StudentListEntry[];
 }
 
@@ -82,7 +89,15 @@ export const studentListByCourse = (list: StudentListRow[]): StudentListCourse[]
             return gradeRank(x.result) - gradeRank(y.result) || refNumber(x) - refNumber(y);
         });
     }
-    return ordered;
+
+    // Merit students of every course go to one Merits list at the top, and leave their course lists
+    const merits: StudentListCourse = { parent_course_name: MERITS_LIST, graded: true, combined: false, merits: true, rows: [] };
+    for (const b of ordered) {
+        merits.rows.push(...b.rows.filter(isMerit).map(r => ({ ...r, list: b.parent_course_name })));
+        b.rows = b.rows.filter(r => !isMerit(r));
+    }
+    merits.rows.sort((x, y) => y.result - x.result || refNumber(x) - refNumber(y));
+    return [...(merits.rows.length ? [merits] : []), ...ordered.filter(b => b.rows.length > 0)];
 };
 
 /** Rows of one session; no session given keeps every row. */
@@ -93,17 +108,28 @@ const HEAD = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Batch', '
 const HEAD_COMBINED = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Adv. Batch', 'Adv. %', 'Adv. Grade',
     'Cert. Batch', 'Cert. %', 'Cert. Grade', 'Medals', 'Session'];
 
-const headFor = (b: StudentListCourse) => (b.combined ? HEAD_COMBINED : HEAD);
+const HEAD_MERITS = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Course', 'Batch', 'Result %', 'Grade', 'Medal', 'Session'];
+
+const headFor = (b: StudentListCourse) => (b.merits ? HEAD_MERITS : b.combined ? HEAD_COMBINED : HEAD);
 /** Column indexes holding a result %, for the Excel number format. */
-const resultCols = (b: StudentListCourse) => (b.combined ? [5, 8] : b.graded ? [5] : []);
+const resultCols = (b: StudentListCourse) => (b.merits ? [] : b.combined ? [5, 8] : b.graded ? [5] : []);
+
+const medalText = (r: StudentListEntry) => (r.certificate
+    ? [...r.medals.map(m => `Adv: ${m}`), ...r.certificate.medals.map(m => `Cert: ${m}`)].join(', ')
+    : r.medals.join(', '));
 
 const cells = (b: StudentListCourse, r: StudentListEntry, i: number): (string | number)[] => {
     const base = [i + 1, r.reference_number, r.student_number, r.name_on_certificate ?? ''];
+    if (b.merits) {
+        const graded = !isWorkshop(r.parent_course_name);
+        const batch = r.certificate ? `${r.course_code} / ${r.certificate.course_code}` : r.course_code;
+        return [...base, r.list ?? r.parent_course_name ?? '', batch, graded ? Number(r.result).toFixed(2) : '-',
+            graded ? gradeFor(r.result) : '-', medalText(r), String(r.session ?? '')];
+    }
     if (b.combined) {
         const c = r.certificate!;
-        const medals = [...r.medals.map(m => `Adv: ${m}`), ...c.medals.map(m => `Cert: ${m}`)].join(', ');
         return [...base, r.course_code, Number(r.result).toFixed(2), gradeFor(r.result),
-            c.course_code, Number(c.result).toFixed(2), gradeFor(c.result), medals, String(r.session ?? '')];
+            c.course_code, Number(c.result).toFixed(2), gradeFor(c.result), medalText(r), String(r.session ?? '')];
     }
     return [...base, r.course_code, b.graded ? Number(r.result).toFixed(2) : '-', gradeCell(b, r), r.medals.join(', '), String(r.session ?? '')];
 };
@@ -178,7 +204,8 @@ export const buildStudentListWorkbook = (r: ConvocationFinalReport, session?: nu
         for (let i = 0; i < b.rows.length; i++) {
             resultCols(b).forEach(c => { ws[XLSX.utils.encode_cell({ r: i + 2, c })].z = '0.00'; });
         }
-        ws['!cols'] = (b.combined ? [5, 11, 12, 34, 10, 8, 9, 10, 8, 9, 34, 8] : [5, 11, 12, 34, 10, 9, 7, 26, 8]).map(wch => ({ wch }));
+        ws['!cols'] = (b.merits ? [5, 11, 12, 34, 36, 16, 9, 7, 34, 8]
+            : b.combined ? [5, 11, 12, 34, 10, 8, 9, 10, 8, 9, 34, 8] : [5, 11, 12, 34, 10, 9, 7, 26, 8]).map(wch => ({ wch }));
         ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 1, c: 0 }, e: { r: b.rows.length + 1, c: head.length - 1 } }) };
         // Sheet names: max 31 chars, no []:*?/\ and unique
         const base = String(b.parent_course_name || 'Course').replace(/[[\]:*?/\\]/g, '-').slice(0, 31).trim();
