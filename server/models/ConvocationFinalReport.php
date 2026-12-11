@@ -39,15 +39,9 @@ class ConvocationFinalReport
         $stmt = $this->pdo->prepare("SELECT * FROM `packages` WHERE `convocation_id` = ?");
         $stmt->execute([$convocationId]);
         $packagesById = [];
+        // Only this convocation's packages, like the bookings page: a booking on another
+        // convocation's package counts as "Unknown package" with price 0
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $p) $packagesById[$p['package_id']] = $p;
-        // Bookings may point at a package of another convocation: load those too
-        $missing = array_values(array_diff(array_unique(array_column($regs, 'package_id')), array_keys($packagesById)));
-        if (!empty($missing)) {
-            $in = implode(',', array_fill(0, count($missing), '?'));
-            $stmt = $this->pdo->prepare("SELECT * FROM `packages` WHERE `package_id` IN ($in)");
-            $stmt->execute($missing);
-            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $p) $packagesById[$p['package_id']] = $p;
-        }
 
         $courseNames = [];
         foreach ($this->pdo->query("SELECT `id`, `course_name` FROM `parent_main_course`")->fetchAll(PDO::FETCH_ASSOC) as $c) {

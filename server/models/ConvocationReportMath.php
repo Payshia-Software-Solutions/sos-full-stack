@@ -48,8 +48,9 @@ class ConvocationReportMath
 
     private static function seatPrice(array $convocation): float
     {
+        // Like the bookings page: a missing price falls back to 750, a stored 0 means free seats
         $p = $convocation['parent_seat_price'] ?? null;
-        return is_numeric($p) && (float)$p > 0 ? (float)$p : self::DEFAULT_PARENT_SEAT_PRICE;
+        return is_numeric($p) ? (float)$p : self::DEFAULT_PARENT_SEAT_PRICE;
     }
 
     /** [package, seats, tokens] parts of one booking's payable. */

@@ -38,6 +38,15 @@ function test_report_payable_uses_fallback_seat_price()
     assert_same(0.0, ConvocationReportMath::payable($regs[3], null, report_conv()));
 }
 
+// Review finding: the bookings page uses a "0.00" parent seat price as 0 (free seats); only a missing price falls back to 750
+function test_report_payable_zero_seat_price_means_free_seats()
+{
+    $reg = ['additional_seats' => 2, 'refreshment_tokens' => 0];
+    $pkg = ['price' => '1000'];
+    assert_same(1000.0, ConvocationReportMath::payable($reg, $pkg, ['parent_seat_price' => '0.00', 'refreshment_token_price' => null]));
+    assert_same(2500.0, ConvocationReportMath::payable($reg, $pkg, ['parent_seat_price' => '', 'refreshment_token_price' => null]));
+}
+
 function test_report_bookings_counts_active_and_groups_status()
 {
     $b = ConvocationReportMath::bookings(report_regs());
