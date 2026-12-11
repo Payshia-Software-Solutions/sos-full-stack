@@ -36,3 +36,23 @@ describe('sortMedalList', () => {
         expect(sorted.map(x => `${x.medal_name}:${x.result}`)).toEqual(['Gold:98.5', 'Gold:95', 'Gold:91', 'Silver:88', 'Silver:80']);
     });
 });
+
+describe('workbook formatting', () => {
+    const wb = buildFinalReportWorkbook(reportFixture);
+    const cells = (name: string) => Object.entries(wb.Sheets[name]).filter(([k]) => !k.startsWith('!')).map(([, c]) => c as { v: unknown; z?: string; s?: { font?: { bold?: boolean } } });
+
+    it.skip('makes header rows bold (needs xlsx-js-style)', () => {
+        expect((wb.Sheets.Bookings.A1 as { s?: { font?: { bold?: boolean } } }).s?.font?.bold).toBe(true);
+        expect((wb.Sheets.Medals.A1 as { s?: { font?: { bold?: boolean } } }).s?.font?.bold).toBe(true);
+    });
+
+    it('stores summary amounts as numbers with a thousand separator format', () => {
+        const due = cells('Summary').find(c => c.v === 1500);
+        expect(due?.z).toBe('#,##0.00');
+    });
+
+    it('adds a filter to the Bookings and Medals sheets', () => {
+        expect(wb.Sheets.Bookings['!autofilter']).toBeTruthy();
+        expect(wb.Sheets.Medals['!autofilter']).toBeTruthy();
+    });
+});

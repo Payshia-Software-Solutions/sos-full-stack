@@ -96,10 +96,31 @@ export const summarySections = (r: ConvocationFinalReport): ReportSection[] => {
 export const summaryRows = (r: ConvocationFinalReport): Cell[][] =>
     summarySections(r).flatMap(s => [[s.title], s.head, ...s.body, []]);
 
+const MONEY_FMT = '#,##0.00';
+const COUNT_FMT = '#,##0';
+
+/** Excel cells: "1234.00" amounts become numbers; every number gets a thousand separator format. */
+const formatSheet = (ws: XLSX.WorkSheet, moneyCols: number[] = [], fromRow = 0): XLSX.WorkSheet => {
+    for (const [addr, cell] of Object.entries(ws)) {
+        if (addr.startsWith('!')) continue;
+        const c = cell as XLSX.CellObject;
+        const { r, c: col } = XLSX.utils.decode_cell(addr);
+        if (c.t === 's' && /^-?\d+\.\d{2}$/.test(String(c.v))) { c.t = 'n'; c.v = Number(c.v); c.z = MONEY_FMT; continue; }
+        if (c.t !== 'n') continue;
+        c.z = r >= fromRow && moneyCols.includes(col) ? MONEY_FMT : (c.z ?? COUNT_FMT);
+    }
+    return ws;
+};
+
+/** Filter dropdowns on the header row of a table sheet. */
+const addFilter = (ws: XLSX.WorkSheet) => {
+    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
+};
+
 export const buildFinalReportWorkbook = (r: ConvocationFinalReport): XLSX.WorkBook => {
     const wb = XLSX.utils.book_new();
 
-    const summary = XLSX.utils.aoa_to_sheet(summaryRows(r));
+    const summary = formatSheet(XLSX.utils.aoa_to_sheet(summaryRows(r)));
     summary['!cols'] = [{ wch: 42 }, { wch: 16 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 16 }];
     XLSX.utils.book_append_sheet(wb, summary, 'Summary');
 
@@ -112,7 +133,9 @@ export const buildFinalReportWorkbook = (r: ConvocationFinalReport): XLSX.WorkBo
             b.active ? 'Yes' : 'No', b.medals,
         ]),
     ]);
-    bookings['!cols'] = [8, 10, 12, 32, 8, 32, 40, 10, 10, 12, 12, 12, 14, 14, 8, 40].map(wch => ({ wch }));
+    formatSheet(bookings, [9, 10, 11], 1);
+    addFilter(bookings);
+    bookings['!cols'] =[8, 10, 12, 32, 8, 32, 40, 10, 10, 12, 12, 12, 14, 14, 8, 40].map(wch => ({ wch }));
     XLSX.utils.book_append_sheet(wb, bookings, 'Bookings');
 
     const medals = XLSX.utils.aoa_to_sheet([
@@ -122,7 +145,9 @@ export const buildFinalReportWorkbook = (r: ConvocationFinalReport): XLSX.WorkBo
             m.name_on_certificate ?? '', m.session, Number(m.result), m.source,
         ]),
     ]);
-    medals['!cols'] = [22, 40, 10, 40, 8, 12, 32, 8, 10, 10].map(wch => ({ wch }));
+    formatSheet(medals, [8], 1);
+    addFilter(medals);
+    medals['!cols'] =[22, 40, 10, 40, 8, 12, 32, 8, 10, 10].map(wch => ({ wch }));
     XLSX.utils.book_append_sheet(wb, medals, 'Medals');
 
     return wb;
