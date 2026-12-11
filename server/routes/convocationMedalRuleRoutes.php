@@ -41,4 +41,14 @@ return [
     'GET /convocations/(\d+)/medal-report/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->report($id);
     },
+
+    // Save the ceremony numbers of the final student list and mark the convocation finalized
+    'POST /convocations/(\d+)/finalize-list/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->finalizeList($id);
+    },
+
+    // Hide ceremony numbers from students again (numbers stay stored)
+    'POST /convocations/(\d+)/unfinalize-list/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->unfinalizeList($id);
+    },
 ];

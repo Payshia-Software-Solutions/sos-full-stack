@@ -4,6 +4,7 @@
 require_once './models/ConvocationMedalRule.php';
 require_once './models/ConvocationAutoMedals.php';
 require_once './models/ConvocationFinalReport.php';
+require_once './models/ConvocationListFinalize.php';
 
 class ConvocationMedalRuleController
 {
@@ -114,6 +115,44 @@ class ConvocationMedalRuleController
         } catch (InvalidArgumentException $e) {
             $this->json(400, ['error' => $e->getMessage()]);
         } catch (PDOException $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // POST /convocations/{id}/finalize-list  body {numbers: [{reference_number, ceremony_number}]}
+    public function finalizeList($convocationId)
+    {
+        $finalizer = new ConvocationListFinalize($this->pdo);
+        try {
+            if (!$finalizer->convocation((int)$convocationId)) {
+                $this->json(404, ['error' => 'Convocation not found']);
+                return;
+            }
+            $numbers = $this->input()['numbers'] ?? null;
+            if (!is_array($numbers)) {
+                $this->json(422, ['error' => 'numbers must be a list']);
+                return;
+            }
+            $this->json(200, $finalizer->finalize((int)$convocationId, $numbers));
+        } catch (InvalidArgumentException $e) {
+            $this->json(422, ['error' => $e->getMessage()]);
+        } catch (Throwable $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // POST /convocations/{id}/unfinalize-list
+    public function unfinalizeList($convocationId)
+    {
+        $finalizer = new ConvocationListFinalize($this->pdo);
+        try {
+            if (!$finalizer->convocation((int)$convocationId)) {
+                $this->json(404, ['error' => 'Convocation not found']);
+                return;
+            }
+            $finalizer->unfinalize((int)$convocationId);
+            $this->json(200, ['finalized_at' => null]);
+        } catch (Throwable $e) {
             $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
         }
     }

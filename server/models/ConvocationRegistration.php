@@ -303,7 +303,26 @@ GROUP BY cr.registration_id;
             GROUP BY cr.registration_id
         ");
         $stmt->execute([$student_number]);
-        return $this->attachCourseMedals($stmt->fetchAll(PDO::FETCH_ASSOC));
+        return $this->attachListFinalized($this->attachCourseMedals($stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * Add list_finalized (bool) to each row: true once the row's convocation list is finalized.
+     * Reads convocations with SELECT * so it works before the list_finalized_at migration (then false).
+     */
+    public function attachListFinalized($rows)
+    {
+        if (empty($rows)) return $rows;
+        $ids = array_values(array_unique(array_filter(array_column($rows, 'convocation_id'))));
+        $finalized = [];
+        if (!empty($ids)) {
+            $stmt = $this->pdo->prepare("SELECT * FROM `convocations` WHERE `id` IN (" . implode(',', array_fill(0, count($ids), '?')) . ")");
+            $stmt->execute($ids);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) $finalized[(string)$c['id']] = !empty($c['list_finalized_at']);
+        }
+        foreach ($rows as &$r) $r['list_finalized'] = $finalized[(string)($r['convocation_id'] ?? '')] ?? false;
+        unset($r);
+        return $rows;
     }
 
     // Get all registrations for a specific course and session

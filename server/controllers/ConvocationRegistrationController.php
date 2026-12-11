@@ -1485,7 +1485,10 @@ class ConvocationRegistrationController
 
             $sessionDisplay = 'Session ' . ($registration['session'] ?? 1);
 
-            $ceremonyNum = !empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending Verification';
+            // Students see the ceremony number only once the convocation list is finalized
+            $listFinalized = !empty($ceremony['list_finalized_at']);
+            $ceremonyNum = !$listFinalized ? 'Not Finalized'
+                : (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending Verification');
             $nameOnCert = htmlspecialchars($registration['name_on_certificate'] ?? $user['name_on_certificate'] ?? $user['full_name'] ?? 'N/A');
             $fullName = htmlspecialchars($user['full_name'] ?? $nameOnCert);
             $phone = htmlspecialchars($registration['telephone_1'] ?? $user['telephone_1'] ?? 'N/A');
@@ -1714,7 +1717,7 @@ class ConvocationRegistrationController
             </td>
             <td class="ref-badge" style="vertical-align: middle; width: 180px;">
                 <div class="ref-title">Ceremony Number</div>
-                <div class="ref-no">' . (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending') . '</div>
+                <div class="ref-no">' . (empty($ceremony['list_finalized_at']) ? 'Not Finalized' : (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending')) . '</div>
                 <div style="font-size: 10px; color: #64748b; font-weight: 700; margin-top: 2px;">Booking Ref: #' . $refNumber . '</div>
             </td>
         </tr>
