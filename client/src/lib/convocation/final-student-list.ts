@@ -21,10 +21,8 @@ const gradeRank = (result: number) => {
 const isMerit = (r: StudentListRow) => r.medals.some(m => m.trim().toLowerCase().startsWith('merit'));
 const refNumber = (r: StudentListRow) => Number(r.reference_number) || 0;
 
-export interface StudentListBatch {
+export interface StudentListCourse {
     parent_course_name: string;
-    course_code: string;
-    batch_name: string | null;
     /** false for workshops: participation only, no grade, listed by booking id. */
     graded: boolean;
     rows: StudentListRow[];
@@ -32,24 +30,22 @@ export interface StudentListBatch {
 
 const isWorkshop = (courseName: string | null) => /workshop/i.test(courseName ?? '');
 
-/** Grade column text: "-" for an ungraded (workshop) batch. */
-export const gradeCell = (b: StudentListBatch, r: StudentListRow) => (b.graded ? gradeFor(r.result) : '-');
+/** Grade column text: "-" for an ungraded (workshop) course. */
+export const gradeCell = (b: StudentListCourse, r: StudentListRow) => (b.graded ? gradeFor(r.result) : '-');
 
 /**
- * One list per course batch. In each: merit medal holders first (highest result first),
+ * One list per course (all its batches together). In each: merit medal holders first (highest result first),
  * then grade by grade (A+ first), and within a grade the earliest booking id first.
  */
-export const studentListByBatch = (list: StudentListRow[]): StudentListBatch[] => {
-    const batches = new Map<string, StudentListBatch>();
+export const studentListByCourse = (list: StudentListRow[]): StudentListCourse[] => {
+    const courses = new Map<string, StudentListCourse>();
     for (const r of list) {
-        const key = `${r.parent_course_name ?? ''}|${r.course_code}`;
-        const b = batches.get(key) ?? { parent_course_name: r.parent_course_name ?? '(no course)', course_code: r.course_code, batch_name: r.batch_name, graded: !isWorkshop(r.parent_course_name), rows: [] };
+        const key = r.parent_course_name ?? '(no course)';
+        const b = courses.get(key) ?? { parent_course_name: key, graded: !isWorkshop(r.parent_course_name), rows: [] };
         b.rows.push(r);
-        batches.set(key, b);
+        courses.set(key, b);
     }
-    const ordered = [...batches.values()].sort((a, b) =>
-        compareCourses(a.parent_course_name, b.parent_course_name)
-        || String(a.course_code).localeCompare(String(b.course_code), undefined, { numeric: true }));
+    const ordered = [...courses.values()].sort((a, b) => compareCourses(a.parent_course_name, b.parent_course_name));
     for (const b of ordered) {
         if (!b.graded) { b.rows.sort((x, y) => refNumber(x) - refNumber(y)); continue; }
         b.rows.sort((x, y) => {
@@ -62,17 +58,17 @@ export const studentListByBatch = (list: StudentListRow[]): StudentListBatch[] =
     return ordered;
 };
 
-const HEAD = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Result %', 'Grade', 'Medal', 'Session'];
-const cells = (b: StudentListBatch, r: StudentListRow, i: number): (string | number)[] => [
-    i + 1, r.reference_number, r.student_number, r.name_on_certificate ?? '', b.graded ? Number(r.result).toFixed(2) : '-',
+const HEAD = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Batch', 'Result %', 'Grade', 'Medal', 'Session'];
+const cells = (b: StudentListCourse, r: StudentListRow, i: number): (string | number)[] => [
+    i + 1, r.reference_number, r.student_number, r.name_on_certificate ?? '', r.course_code, b.graded ? Number(r.result).toFixed(2) : '-',
     gradeCell(b, r), r.medals.join(', '), String(r.session ?? ''),
 ];
-const batchTitle = (b: StudentListBatch) => `${b.parent_course_name} | ${b.course_code}${b.batch_name ? ` - ${b.batch_name}` : ''}`;
+const batchTitle = (b: StudentListCourse) => b.parent_course_name;
 
-/** A4 PDF: one batch per page (or more pages when long). */
+/** A4 PDF: each course starts on a new page. */
 export const buildStudentListPdf = (r: ConvocationFinalReport): jsPDF => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const batches = studentListByBatch(r.student_list ?? []);
+    const batches = studentListByCourse(r.student_list ?? []);
     if (batches.length === 0) {
         doc.setFontSize(14);
         doc.text('Final Student List', 14, 18);
@@ -113,10 +109,10 @@ export const buildStudentListPdf = (r: ConvocationFinalReport): jsPDF => {
 
 const HEAD_STYLE = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { patternType: 'solid', fgColor: { rgb: '0F766E' } } };
 
-/** Excel: one sheet per batch, named by batch code. */
+/** Excel: one sheet per course, named by course name. */
 export const buildStudentListWorkbook = (r: ConvocationFinalReport): XLSX.WorkBook => {
     const wb = XLSX.utils.book_new();
-    const batches = studentListByBatch(r.student_list ?? []);
+    const batches = studentListByCourse(r.student_list ?? []);
     if (batches.length === 0) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['No students.']]), 'No students');
         return wb;
@@ -126,17 +122,17 @@ export const buildStudentListWorkbook = (r: ConvocationFinalReport): XLSX.WorkBo
         const ws = XLSX.utils.aoa_to_sheet([
             [batchTitle(b)],
             HEAD,
-            ...b.rows.map((row, i) => { const c = cells(b, row, i); if (b.graded) c[4] = Number(row.result); return c; }),
+            ...b.rows.map((row, i) => { const c = cells(b, row, i); if (b.graded) c[5] = Number(row.result); return c; }),
         ]);
         ws.A1.s = { font: { bold: true, sz: 13, color: { rgb: '0F766E' } } };
         HEAD.forEach((_, c) => { ws[XLSX.utils.encode_cell({ r: 1, c })].s = HEAD_STYLE; });
-        if (b.graded) for (let i = 0; i < b.rows.length; i++) ws[XLSX.utils.encode_cell({ r: i + 2, c: 4 })].z = '0.00';
-        ws['!cols'] = [5, 11, 12, 34, 9, 7, 26, 8].map(wch => ({ wch }));
+        if (b.graded) for (let i = 0; i < b.rows.length; i++) ws[XLSX.utils.encode_cell({ r: i + 2, c: 5 })].z = '0.00';
+        ws['!cols'] = [5, 11, 12, 34, 10, 9, 7, 26, 8].map(wch => ({ wch }));
         ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 1, c: 0 }, e: { r: b.rows.length + 1, c: HEAD.length - 1 } }) };
         // Sheet names: max 31 chars, no []:*?/\ and unique
-        const base = String(b.course_code || 'Batch').replace(/[[\]:*?/\\]/g, '-').slice(0, 28);
+        const base = String(b.parent_course_name || 'Course').replace(/[[\]:*?/\\]/g, '-').slice(0, 31).trim();
         let name = base;
-        for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base}-${n}`;
+        for (let n = 2; used.has(name.toLowerCase()); n++) name = `${base.slice(0, 28)}-${n}`;
         used.add(name.toLowerCase());
         XLSX.utils.book_append_sheet(wb, ws, name);
     }

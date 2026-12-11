@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gradeFor, gradeCell, studentListByBatch, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
+import { gradeFor, gradeCell, studentListByCourse, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 import type { StudentListRow } from '../actions/convocation-report';
 
@@ -26,9 +26,9 @@ describe('gradeFor', () => {
     });
 });
 
-describe('studentListByBatch', () => {
+describe('studentListByCourse', () => {
     it('puts merit first by result, then each grade by booking id', () => {
-        const [batch] = studentListByBatch([
+        const [batch] = studentListByCourse([
             row('120', 99), row('105', 90.5), row('300', 82), row('110', 85),
             row('500', 70, ['Merit Medal']), row('400', 95, ['Gold Medal', 'Merit Medal']),
         ]);
@@ -36,22 +36,23 @@ describe('studentListByBatch', () => {
     });
 
     it('sorts booking ids as numbers', () => {
-        const [batch] = studentListByBatch([row('1000', 95), row('999', 92)]);
+        const [batch] = studentListByCourse([row('1000', 95), row('999', 92)]);
         expect(batch.rows.map(r => r.reference_number)).toEqual(['999', '1000']);
     });
 
-    it('makes one list per course batch, course then batch order', () => {
-        const batches = studentListByBatch([
-            row('1', 90, [], 'B10', 'Course B'), row('2', 90, [], 'A10', 'Course A'), row('3', 90, [], 'A2', 'Course A'),
+    it('makes one list per course, all its batches together', () => {
+        const lists = studentListByCourse([
+            row('3', 90, [], 'B10', 'Course B'), row('2', 91, [], 'A10', 'Course A'), row('1', 95, [], 'A2', 'Course A'),
         ]);
-        expect(batches.map(b => b.course_code)).toEqual(['A2', 'A10', 'B10']);
+        expect(lists.map(l => l.parent_course_name)).toEqual(['Course A', 'Course B']);
+        expect(lists[0].rows.map(r => r.reference_number)).toEqual(['1', '2']);
     });
 });
 
 describe('student list files', () => {
     it('builds the PDF and the workbook', () => {
         expect(buildStudentListPdf(reportFixture).getNumberOfPages()).toBeGreaterThanOrEqual(1);
-        expect(buildStudentListWorkbook(reportFixture).SheetNames).toEqual(['CPCC31']);
+        expect(buildStudentListWorkbook(reportFixture).SheetNames).toEqual(['Certificate Course in Pharmacy']);
     });
 
     it('builds for a convocation with no bookings', () => {
@@ -62,7 +63,7 @@ describe('student list files', () => {
 
 describe('workshop batches', () => {
     it('have no grade and list by booking id', () => {
-        const [batch] = studentListByBatch([
+        const [batch] = studentListByCourse([
             row('300', 0, ['Participation Medal'], 'CPCC30', 'Workshop in Pharmacy Practice'),
             row('120', 0, ['Participation Medal'], 'CPCC30', 'Workshop in Pharmacy Practice'),
         ]);
@@ -72,7 +73,7 @@ describe('workshop batches', () => {
     });
 
     it('non workshop batches are graded', () => {
-        const [batch] = studentListByBatch([row('1', 92)]);
+        const [batch] = studentListByCourse([row('1', 92)]);
         expect(batch.graded).toBe(true);
         expect(gradeCell(batch, batch.rows[0])).toBe('A+');
     });
@@ -80,13 +81,13 @@ describe('workshop batches', () => {
 
 describe('course order', () => {
     it('lists Advanced Course first, then Certificate Course, then the rest by name', () => {
-        const batches = studentListByBatch([
+        const batches = studentListByCourse([
             row('1', 90, [], 'W1', 'Workshop in Pharmacy Practice'),
             row('2', 90, [], 'E1', 'Basic to Brilliance English Course'),
             row('3', 90, [], 'C1', 'Certificate Course in Pharmacy Practice'),
             row('4', 90, [], 'P1', 'Certificate Course in Pharmaceuticals'),
             row('5', 90, [], 'A1', 'Advanced Course in Pharmacy Practice'),
         ]);
-        expect(batches.map(b => b.course_code)).toEqual(['A1', 'C1', 'E1', 'P1', 'W1']);
+        expect(batches.map(b => b.rows[0].course_code)).toEqual(['A1', 'C1', 'E1', 'P1', 'W1']);
     });
 });
