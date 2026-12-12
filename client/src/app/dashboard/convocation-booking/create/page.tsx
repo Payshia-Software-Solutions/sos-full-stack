@@ -398,7 +398,8 @@ export default function CreateConvocationBookingPage() {
     
     const formData = new FormData();
     formData.append('student_number', studentData.studentInfo.username);
-    formData.append('course_id', selectedEnrollments.map(e => e.parent_course_id).join(','));
+    // Several batches of one course share a parent id: send each course once
+    formData.append('course_id', Array.from(new Set(selectedEnrollments.map(e => String(e.parent_course_id)))).join(','));
     formData.append('package_id', selectedPackageId);
     formData.append('convocation_id', selectedCeremonyId);
     formData.append('payment_amount', String(totalPrice));

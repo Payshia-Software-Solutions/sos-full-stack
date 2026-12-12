@@ -102,6 +102,11 @@ return [
         return $CcEvaluationController->GetStudentFullDetails($loggedUser);
     },
 
+    // Light bulk version of get-student-full-info for list pages
+    'POST /get-students-summary-bulk/$' => function () use ($CcEvaluationController) {
+        return $CcEvaluationController->GetStudentsSummaryBulk();
+    },
+
 
 
 
