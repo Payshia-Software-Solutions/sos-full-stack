@@ -1,6 +1,8 @@
 <?php
 // models/Convocation.php
 
+require_once __DIR__ . '/ConvocationListFinalize.php';
+
 
 class Convocation
 {
@@ -42,6 +44,23 @@ class Convocation
             $data['created_at'],
             $data['accept_booking']
         ]);
+        $this->saveListCutoff((int)$this->pdo->lastInsertId(), $data);
+    }
+
+    /**
+     * Student list cutoff from the ceremony form ("YYYY-MM-DD" = end of that day, "" clears).
+     * Only when the form sends list_cutoff_at, so older clients keep working.
+     */
+    private function saveListCutoff(int $id, $data): void
+    {
+        if (!$id || !is_array($data) || !array_key_exists('list_cutoff_at', $data)) return;
+        $finalizer = new ConvocationListFinalize($this->pdo);
+        // Before the list_cutoff_at migration the column is absent: skip instead of failing the save
+        $row = $finalizer->convocation($id);
+        if (!$row || !array_key_exists('list_cutoff_at', $row)) return;
+        $cutoff = ConvocationListFinalize::parseCutoff($data['list_cutoff_at']);
+        if ($cutoff === false) throw new InvalidArgumentException('List cutoff must be a date (YYYY-MM-DD).');
+        $finalizer->setCutoff($id, $cutoff);
     }
 
     public function updateConvocation($id, $data)
@@ -62,6 +81,7 @@ class Convocation
             $data['accept_booking'],
             $id
         ]);
+        $this->saveListCutoff((int)$id, $data);
     }
 
     public function deleteConvocation($id)

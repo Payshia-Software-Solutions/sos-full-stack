@@ -1,6 +1,7 @@
 
 "use client";
 
+import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -14,7 +15,8 @@ import {
     downloadConvocationSlipPdf,
 } from '@/lib/actions/certificates';
 import { getParentCourses } from '@/lib/actions/courses';
-import { getStudentFullInfo } from '@/lib/actions/users';
+import { getStudentFullInfo, getStudentsSummaryBulk } from '@/lib/actions/users';
+import { medalSourceMark } from '@/lib/convocation/medal-source';
 import type { 
     ConvocationRegistration, 
     ConvocationPackage, 
@@ -31,7 +33,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award } from 'lucide-react';
+import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award, Hash } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
 import { AnimatedCounter } from '@/components/ui/animated-counter';
@@ -58,6 +60,28 @@ import {
 import { RegistrationDetailDialog } from '@/components/admin/convocation/RegistrationDetailDialog';
 
 const ITEMS_PER_PAGE = 25;
+// true: one bulk request for names/batches/grades (fast). false: old per-student getStudentFullInfo.
+const USE_BULK_STUDENT_SUMMARY = true;
+
+/** Student data for many students, keyed by the student numbers as given. */
+const fetchStudentData = async (studentNumbers: string[], chunkSize: number, onProgress?: (done: number) => void): Promise<Map<string, FullStudentData>> => {
+    const out = new Map<string, FullStudentData>();
+    for (let i = 0; i < studentNumbers.length; i += chunkSize) {
+        const chunk = studentNumbers.slice(i, i + chunkSize);
+        if (USE_BULK_STUDENT_SUMMARY) {
+            const bulk = await getStudentsSummaryBulk(chunk, chunkSize);
+            chunk.forEach(sn => {
+                const res = bulk.get(sn.trim().toUpperCase());
+                if (res) out.set(sn, res as FullStudentData);
+            });
+        } else {
+            const results = await Promise.all(chunk.map(sn => getStudentFullInfo(sn).catch(() => null)));
+            results.forEach((res, idx) => { if (res) out.set(chunk[idx], res); });
+        }
+        onProgress?.(i + chunk.length);
+    }
+    return out;
+};
 const PARENT_SEAT_RATE = 750;
 
 export default function ConvocationListPage() {
@@ -330,13 +354,9 @@ export default function ConvocationListPage() {
         queryKey: ['batchStudentDataConvocation', studentNumbersToFetch],
         queryFn: async () => {
             if (studentNumbersToFetch.length === 0) return null;
-            const results = await Promise.all(
-                studentNumbersToFetch.map(sn => getStudentFullInfo(sn).catch(() => null))
-            );
+            const fetched = await fetchStudentData(studentNumbersToFetch, USE_BULK_STUDENT_SUMMARY ? 200 : studentNumbersToFetch.length);
             const newMap = new Map(studentDataMap);
-            results.forEach((res, index) => {
-                if (res) newMap.set(studentNumbersToFetch[index], res);
-            });
+            fetched.forEach((res, sn) => newMap.set(sn, res));
             setStudentDataMap(newMap);
             return newMap;
         },
@@ -351,21 +371,11 @@ export default function ConvocationListPage() {
 
         try {
             const studentNumbers = [...new Set(filteredRegistrations.map(r => r.student_number))];
-            const fullDataMap = new Map<string, FullStudentData>();
-
-            const CHUNK_SIZE = 10;
+            const CHUNK_SIZE = USE_BULK_STUDENT_SUMMARY ? 200 : 10;
             const totalSteps = studentNumbers.length;
-            
-            for (let i = 0; i < studentNumbers.length; i += CHUNK_SIZE) {
-                const chunk = studentNumbers.slice(i, i + CHUNK_SIZE);
-                const results = await Promise.all(
-                    chunk.map(sn => getStudentFullInfo(sn).catch(() => null))
-                );
-                results.forEach((res, idx) => {
-                    if (res) fullDataMap.set(chunk[idx], res);
-                });
-                setExportProgress(Math.round(((i + chunk.length) / totalSteps) * 100));
-            }
+            const fullDataMap = await fetchStudentData(studentNumbers, CHUNK_SIZE, done =>
+                setExportProgress(Math.round((done / totalSteps) * 100))
+            );
 
             const headers = [
                 'Ref #',
@@ -593,6 +603,27 @@ export default function ConvocationListPage() {
                             Medal Types Master
                         </Link>
                     </Button>
+                    <Button asChild variant="outline" className="shadow-xs">
+                        <Link href={ceremonyIdFilter ? `/admin/manage/convocation-medals?ceremonyId=${ceremonyIdFilter}` : '/admin/manage/convocation-medals'}>
+                            <Award className="mr-2 h-4 w-4 text-amber-500" />
+                            Medals
+                        </Link>
+                    </Button>
+                    {ceremonyIdFilter && (
+                        <Button asChild variant="outline" className="shadow-xs">
+                            <Link href={`/admin/manage/convocation-ceremony-numbers?ceremonyId=${ceremonyIdFilter}`}>
+                                <Hash className="mr-2 h-4 w-4 text-primary" />
+                                Ceremony Numbers
+                            </Link>
+                        </Button>
+                    )}
+                    {ceremonyIdFilter && (
+                        <FinalizeListButton
+                            convocationId={ceremonyIdFilter}
+                            finalizedAt={ceremonies?.find(c => String(c.id) === ceremonyIdFilter)?.list_finalized_at}
+                            size="default"
+                        />
+                    )}
                     <Button onClick={handleExport} disabled={isExporting || filteredRegistrations.length === 0}>
                         {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
                         {isExporting ? 'Preparing...' : 'Export to CSV'}
@@ -712,7 +743,7 @@ export default function ConvocationListPage() {
                                             <TableCell className="py-3 align-top">
                                                 <div className="space-y-2">
                                                     <div className="flex flex-col gap-1.5">
-                                                        {(reg.course_id || '').split(',').map((id, idIdx) => {
+                                                        {(() => { const shownBatchCodes = new Set<string>(); return Array.from(new Set((reg.course_id || '').split(',').map(s => s.trim()).filter(Boolean))).map((id, idIdx) => {
                                                             const trimmedId = id.trim();
                                                             if (!trimmedId) return null;
                                                             const studentEnrollmentsList = studentFullData?.studentEnrollments ? Object.values(studentFullData.studentEnrollments) : [];
@@ -728,7 +759,15 @@ export default function ConvocationListPage() {
                                                                 if (matchedList.length > 0 && !batches.some(b => b.code === cm.course_code)) batches.push({ code: cm.course_code });
                                                             });
 
-                                                            return batches.map((batch, bIdx) => {
+                                                            // Same batch can match several booked ids: show it once per booking
+                                                            const uniqueBatches = batches.filter(b => {
+                                                                if (!b.code) return true;
+                                                                if (shownBatchCodes.has(b.code)) return false;
+                                                                shownBatchCodes.add(b.code);
+                                                                return true;
+                                                            });
+
+                                                            return uniqueBatches.map((batch, bIdx) => {
                                                             const courseName = batch.courseName || parentCourse?.course_name || `Course ${trimmedId}`;
                                                             const batchCode = batch.code;
                                                             const batchName = batch.name;
@@ -756,6 +795,7 @@ export default function ConvocationListPage() {
                                                                             {batchMedals.map((cm, mIdx) => (
                                                                                 <Badge key={`${cm.medal_type_id}-${mIdx}`} variant="outline" className="h-5 text-[9px] px-1.5 font-bold uppercase bg-amber-50 text-amber-900 border-amber-300 gap-1 inline-flex items-center">
                                                                                     <Award className="h-3 w-3 shrink-0" /> {cm.name || `Medal ${cm.medal_type_id}`}
+                                                                                    {medalSourceMark(cm.source) && <span className="font-mono normal-case opacity-70">· {medalSourceMark(cm.source)}</span>}
                                                                                 </Badge>
                                                                             ))}
                                                                         </div>
@@ -763,7 +803,7 @@ export default function ConvocationListPage() {
                                                                 </div>
                                                             )
                                                             });
-                                                        })}
+                                                        }); })()}
                                                     </div>
                                                     <div className="flex flex-wrap items-center gap-2 pt-1">
                                                         <span className="text-[10px] font-bold text-green-600 bg-green-50 px-1.5 py-0.5 rounded border border-green-100">Pkg: {packageName}</span>

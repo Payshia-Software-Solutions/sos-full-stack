@@ -94,6 +94,34 @@ export const getStudentFullInfo = async (studentNumber: string): Promise<any> =>
     return data;
 };
 
+/**
+ * Light bulk version of getStudentFullInfo for list pages: one request for many students.
+ * Each entry has studentInfo (names) and studentEnrollments keyed by course_code with
+ * id, course_code, batch_name, parent_course_id, parent_course_name and
+ * assignment_grades.average_grade only. getStudentFullInfo is unchanged.
+ * Returns a map keyed by student number in upper case; students not found are missing.
+ */
+export const getStudentsSummaryBulk = async (studentNumbers: string[], chunkSize = 200): Promise<Map<string, any>> => {
+    const numbers = [...new Set(studentNumbers.map(sn => sn.trim().toUpperCase()).filter(Boolean))];
+    const result = new Map<string, any>();
+    for (let i = 0; i < numbers.length; i += chunkSize) {
+        const chunk = numbers.slice(i, i + chunkSize);
+        const response = await fetch(`${QA_API_BASE_URL}/get-students-summary-bulk`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_numbers: chunk }),
+            cache: 'no-store',
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.error || 'Failed to fetch student summaries');
+        }
+        const data = await response.json();
+        Object.entries(data.students || {}).forEach(([sn, info]) => result.set(sn, info));
+    }
+    return result;
+};
+
 export const getStudentEnrollments = async (studentNumber: string): Promise<StudentEnrollmentInfo[]> => {
     try {
         const response = await fetch(`${QA_API_BASE_URL}/student-courses-new/student-number/${encodeURIComponent(studentNumber)}`);

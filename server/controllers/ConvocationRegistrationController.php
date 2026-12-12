@@ -1,6 +1,7 @@
 <?php
 // controllers/ConvocationRegistrationController.php
 
+require_once __DIR__ . '/../models/ConvocationListFinalize.php';
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use Dompdf\Dompdf;
@@ -291,6 +292,8 @@ class ConvocationRegistrationController
                 $courseIds = explode(',', $data['course_id']);
             }
         }
+        // Several batches of one course share a parent id: store each course once
+        $courseIds = $this->uniqueCourseIds($courseIds);
 
         // Required fields validation
         if (
@@ -585,6 +588,11 @@ class ConvocationRegistrationController
 
         // Merge the new data with the existing data
         $updated_data = array_merge($existing_registration, $data);
+        if (array_key_exists('course_id', $data)) {
+            $updated_data['course_id'] = implode(',', $this->uniqueCourseIds(
+                is_array($data['course_id']) ? $data['course_id'] : explode(',', (string)$data['course_id'])
+            ));
+        }
 
         // Now call the model's update function with the full dataset
         $success = $this->model->updateRegistration(
@@ -608,7 +616,8 @@ class ConvocationRegistrationController
                 if (isset($data['course_medals']) && is_array($data['course_medals'])) {
                     $this->model->saveCourseMedals(
                         $registration_id,
-                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id'])
+                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id']),
+                        is_array($data['reset_to_auto'] ?? null) ? $data['reset_to_auto'] : []
                     );
                 } elseif (array_key_exists('course_id', $data)) {
                     $this->model->pruneCourseMedals($registration_id, $updated_data['course_id']);
@@ -623,6 +632,17 @@ class ConvocationRegistrationController
             http_response_code(500);
             echo json_encode(['error' => 'Registration update failed']);
         }
+    }
+
+    /**
+     * Trim course ids, drop empty ones and keep each id once, in order.
+     */
+    private function uniqueCourseIds(array $courseIds)
+    {
+        return array_values(array_unique(array_filter(
+            array_map(function ($id) { return trim((string)$id); }, $courseIds),
+            'strlen'
+        )));
     }
 
     /**
@@ -755,7 +775,8 @@ class ConvocationRegistrationController
             try {
                 $this->model->saveCourseMedals(
                     $existing['registration_id'],
-                    $this->filterCourseMedals($input['course_medals'], $existing['course_id'])
+                    $this->filterCourseMedals($input['course_medals'], $existing['course_id']),
+                    is_array($input['reset_to_auto'] ?? null) ? $input['reset_to_auto'] : []
                 );
                 echo json_encode(['status' => 'Success', 'message' => 'Medals updated', 'reference_number' => $reference_number]);
             } catch (Exception $e) {
@@ -946,6 +967,13 @@ class ConvocationRegistrationController
             return ['status' => 'error', 'message' => 'Registration not found', 'reference_number' => $reference_number];
         }
 
+        // No ceremony number SMS until the convocation list is finalized
+        $convocation = !empty($registration['convocation_id'])
+            ? (new ConvocationListFinalize($this->pdo))->convocation((int)$registration['convocation_id']) : null;
+        if (!$convocation || !ConvocationListFinalize::isFinalized($convocation)) {
+            return ['status' => 'skipped', 'message' => 'Convocation list not finalized: SMS not sent', 'reference_number' => $reference_number];
+        }
+
         $studentNumber  = $registration['student_number'];
         $ceremonyNumber = $registration['ceremony_number'] ?? 'Not Assigned';
 
@@ -1027,8 +1055,11 @@ class ConvocationRegistrationController
             return;
         }
 
+        // getRegistrationByStudentNumber returns a list: use the latest booking
+        if (isset($registration[0])) $registration = $registration[count($registration) - 1];
         $reference_number  = $registration['reference_number'];
-        $ceremonyNumber = $registration['ceremony_number'] ?? 'Not Assigned';
+        // Students see the number only once the convocation list is finalized
+        $ceremonyNumber = ConvocationListFinalize::studentCeremonyNumber($registration['ceremony_number'] ?? null, !empty($registration['list_finalized']));
 
         /* ----------------------------------------------------
          * 2. Calculate balances (helper throws on failure)
@@ -1089,6 +1120,25 @@ class ConvocationRegistrationController
             http_response_code(404);
             echo json_encode(['error' => 'Registration not found']);
             return;
+        }
+
+        // On a finalized list, a hand-set number must fit the list: session letter and not taken
+        if (!empty($registration['convocation_id'])) {
+            $finalizer = new ConvocationListFinalize($this->pdo);
+            $convocation = $finalizer->convocation((int)$registration['convocation_id']);
+            if ($convocation && ConvocationListFinalize::isFinalized($convocation)) {
+                $stmt = $this->pdo->prepare("SELECT `ceremony_number` FROM `convocation_registrations`
+                    WHERE `convocation_id` = ? AND `reference_number` <> ? AND `ceremony_number` IS NOT NULL
+                      AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
+                $stmt->execute([$registration['convocation_id'], $reference_number]);
+                $error = ConvocationListFinalize::validateSingle($ceremony_number, (int)($registration['session'] ?? 1), $stmt->fetchAll(PDO::FETCH_COLUMN));
+                if ($error !== null) {
+                    http_response_code(422);
+                    echo json_encode(['error' => $error]);
+                    return;
+                }
+                $ceremony_number = strtoupper($ceremony_number);
+            }
         }
 
         // Persist the new ceremony number in convocation_registrations
@@ -1283,7 +1333,7 @@ class ConvocationRegistrationController
             return;
         }
 
-        $courseIds = is_array($data['course_id']) ? $data['course_id'] : [$data['course_id']];
+        $courseIds = $this->uniqueCourseIds(is_array($data['course_id']) ? $data['course_id'] : explode(',', (string)$data['course_id']));
         $courseIdsString = implode(',', $courseIds);
 
         $updated = $this->model->updateCourses($registration_id, $courseIdsString);
@@ -1465,7 +1515,10 @@ class ConvocationRegistrationController
 
             $sessionDisplay = 'Session ' . ($registration['session'] ?? 1);
 
-            $ceremonyNum = !empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending Verification';
+            // Students see the ceremony number only once the convocation list is finalized
+            $listFinalized = !empty($ceremony['list_finalized_at']);
+            $ceremonyNum = !$listFinalized ? 'Not Finalized'
+                : (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending Verification');
             $nameOnCert = htmlspecialchars($registration['name_on_certificate'] ?? $user['name_on_certificate'] ?? $user['full_name'] ?? 'N/A');
             $fullName = htmlspecialchars($user['full_name'] ?? $nameOnCert);
             $phone = htmlspecialchars($registration['telephone_1'] ?? $user['telephone_1'] ?? 'N/A');
@@ -1694,7 +1747,7 @@ class ConvocationRegistrationController
             </td>
             <td class="ref-badge" style="vertical-align: middle; width: 180px;">
                 <div class="ref-title">Ceremony Number</div>
-                <div class="ref-no">' . (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending') . '</div>
+                <div class="ref-no">' . (empty($ceremony['list_finalized_at']) ? 'Not Finalized' : (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending')) . '</div>
                 <div style="font-size: 10px; color: #64748b; font-weight: 700; margin-top: 2px;">Booking Ref: #' . $refNumber . '</div>
             </td>
         </tr>

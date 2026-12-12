@@ -1,6 +1,7 @@
 "use client";
 
 import { LMS_API_URL } from "@/lib/config";
+import { medalsByBatch, studentCeremonyNumber, studentStatus } from '@/lib/convocation/student-pass';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -128,11 +129,9 @@ const ConvocationPass = ({
         enabled: !!(booking.student_number && booking.convocation_id),
     });
 
-    const effectiveCeremonyNumber = (ceremonyNumber && ceremonyNumber !== '0')
-        ? ceremonyNumber
-        : (booking.ceremony_number && booking.ceremony_number !== '0' && booking.ceremony_number.toLowerCase() !== 'not assigned')
-            ? booking.ceremony_number
-            : null;
+    // Hidden until the convocation's student list is finalized
+    const effectiveCeremonyNumber = studentCeremonyNumber(booking, ceremonyNumber);
+    const batchMedals = medalsByBatch(booking);
 
     // Show the pass (and its PDF) for every active booking. Ceremony numbers are assigned by the
     // admin later, so a missing number shows "Pending assignment" instead of hiding the ticket.
@@ -206,14 +205,14 @@ const ConvocationPass = ({
                                 <Award className="h-6 w-6 text-yellow-300" />
                                 <h3 className="font-headline font-bold text-xl tracking-widest uppercase text-yellow-300">Convocation Pass</h3>
                             </div>
-                            {booking.medal_name && (
+                            {batchMedals.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5 mb-4 animate-in fade-in">
-                                    {booking.medal_name.split(',').map((mName, i) => (
-                                        <div key={i} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-400 text-yellow-950 font-black text-xs tracking-wider shadow-md border border-yellow-200">
+                                    {batchMedals.flatMap(b => b.names.map(mName => (
+                                        <div key={`${b.course_code}-${mName}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-400 text-yellow-950 font-black text-xs tracking-wider shadow-md border border-yellow-200">
                                             <Award className="w-3.5 h-3.5 fill-current text-yellow-900 shrink-0" />
-                                            <span>HONORS: {mName.trim().toUpperCase()}</span>
+                                            <span>HONORS: {mName.toUpperCase()}{b.course_code ? ` (${b.course_code})` : ''}</span>
                                         </div>
-                                    ))}
+                                    )))}
                                 </div>
                             )}
                             
@@ -335,7 +334,7 @@ const ConvocationPass = ({
                             </span>
                         ) : (
                             <span className="text-base font-semibold text-yellow-200/90 text-center">
-                                Pending assignment
+                                {booking.list_finalized ? 'Pending assignment' : 'Not Finalized'}
                             </span>
                         )}
                     </div>
@@ -557,7 +556,7 @@ const BookingDetailCard = ({
                                 {isDownloadingDetail ? 'Downloading...' : 'Admission Slip'}
                             </Button>
                         )}
-                        {getStatusBadge(booking.registration_status)}
+                        {getStatusBadge(studentStatus(booking))}
                         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform duration-200", isExpanded ? "rotate-180" : "")} />
                     </div>
                 </div>
@@ -610,15 +609,20 @@ const BookingDetailCard = ({
                                     <Label className="text-[10px] uppercase font-bold text-muted-foreground">Refreshments</Label>
                                     <p className="text-sm font-semibold">{booking.refreshment_tokens || '0'} Tokens</p>
                                 </div>
-                                {booking.medal_name && (
+                                {medalsByBatch(booking).length > 0 && (
                                     <div className="space-y-1">
                                         <Label className="text-[10px] uppercase font-bold text-muted-foreground">Medal Awards</Label>
-                                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                            {booking.medal_name.split(',').map((mName, i) => (
-                                                <Badge key={i} variant="outline" className="text-xs font-bold text-amber-700 bg-amber-50 border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 flex items-center gap-1">
-                                                    <Award className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                                                    <span>{mName.trim()}</span>
-                                                </Badge>
+                                        <div className="space-y-1 pt-0.5">
+                                            {medalsByBatch(booking).map(b => (
+                                                <div key={b.course_code || 'all'} className="flex flex-wrap items-center gap-1.5">
+                                                    {b.course_code && <span className="text-[10px] font-mono font-bold text-muted-foreground">{b.course_code}</span>}
+                                                    {b.names.map(mName => (
+                                                        <Badge key={mName} variant="outline" className="text-xs font-bold text-amber-700 bg-amber-50 border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 flex items-center gap-1">
+                                                            <Award className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                                                            <span>{mName}</span>
+                                                        </Badge>
+                                                    ))}
+                                                </div>
                                             ))}
                                         </div>
                                     </div>

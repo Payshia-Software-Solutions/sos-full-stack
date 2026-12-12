@@ -126,7 +126,12 @@ class PaymentPortalRequestController
 
             // File details
             $fileExtension = pathinfo($_FILES['slip']['name'], PATHINFO_EXTENSION);
-            $fileName = $_POST['studentNumber'] . "-" . $_POST['paymentReason'] . "-" . uniqid() . '.' . $fileExtension;
+            // Missing fields fall back to defaults; user input is stripped to safe characters
+            // so it cannot inject path segments (e.g. "../") into the local or FTP path.
+            $safePart = fn($value, $fallback) => preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($value ?? '')) ?: $fallback;
+            $fileName = $safePart($data['unique_number'], 'unknown') . "-"
+                . $safePart($data['payment_reson'], 'course') . "-"
+                . uniqid() . '.' . $safePart($fileExtension, 'bin');
             $localUploadPath = './uploads/' . $fileName; // Temporary local storage
             $ftpFilePath = "/payment-slips/" . $fileName; // Path on FTP
 
