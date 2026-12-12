@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assignCeremonyNumbers, ceremonySuffix } from './ceremony-numbers';
+import { assignCeremonyNumbers, buildCeremonyRows, ceremonyNumberErrors, ceremonySuffix } from './ceremony-numbers';
 import { reportFixture } from './final-report.fixture';
 import type { ConvocationFinalReport, StudentListRow } from '../actions/convocation-report';
 
@@ -10,8 +10,8 @@ const row = (reference_number: string, session: number, result: number, parent_c
     reference_number, student_number: `PA${reference_number}`, name_on_certificate: 'N', session,
     parent_course_name, course_code: 'C1', batch_name: 'B', result, medals,
 });
-const booking = (reference_number: string, session: number, active = true) =>
-    ({ ...reportFixture.bookings_detail[0], reference_number, session, active });
+const booking = (reference_number: string, session: number, active = true, ceremony_number: string | null = null) =>
+    ({ ...reportFixture.bookings_detail[0], reference_number, session, active, ceremony_number });
 
 const report = (student_list: StudentListRow[], bookings: ReturnType<typeof booking>[]): ConvocationFinalReport =>
     ({ ...reportFixture, student_list, bookings_detail: bookings });
@@ -56,5 +56,41 @@ describe('assignCeremonyNumbers', () => {
     it('skips inactive bookings', () => {
         const r = report([row('1', 1, 90)], [booking('1', 1), booking('2', 1, false)]);
         expect(asMap(r)).toEqual({ '1': '1M' });
+    });
+});
+
+describe('buildCeremonyRows', () => {
+    it('gives each booking its list, grade, current and suggested number', () => {
+        const r = report(
+            [row('10', 1, 92, CERT, ['Merit Medal']), row('11', 1, 81), row('12', 1, 0, 'Workshop in Pharmacy Practice')],
+            [booking('10', 1, true, '7M'), booking('11', 1), booking('12', 1), booking('13', 1)],
+        );
+        expect(buildCeremonyRows(r).map(x => [x.reference_number, x.list, x.grade, x.current, x.suggested])).toEqual([
+            ['10', 'Merits', 'A+', '7M', '1M'],
+            ['11', CERT, 'A', '', '2M'],
+            ['12', 'Workshop in Pharmacy Practice', '-', '', '3M'],
+            ['13', 'Not in the student list', '', '', '4M'],
+        ]);
+    });
+});
+
+describe('ceremonyNumberErrors', () => {
+    it('flags empty, bad format, wrong session letter and duplicates', () => {
+        const errors = ceremonyNumberErrors([
+            { reference_number: '1', session: 1, value: '1M' },
+            { reference_number: '2', session: 1, value: '' },
+            { reference_number: '3', session: 1, value: 'M3' },
+            { reference_number: '4', session: 2, value: '4M' },
+            { reference_number: '5', session: 1, value: '1m' },
+        ]);
+        expect(Object.keys(errors).sort()).toEqual(['1', '2', '3', '4', '5']);
+        expect(errors['1']).toMatch(/twice/);
+    });
+
+    it('accepts a clean set', () => {
+        expect(ceremonyNumberErrors([
+            { reference_number: '1', session: 1, value: '1M' },
+            { reference_number: '2', session: 2, value: ' 1e ' },
+        ])).toEqual({});
     });
 });
