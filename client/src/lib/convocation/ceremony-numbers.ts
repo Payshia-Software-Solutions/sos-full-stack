@@ -96,3 +96,33 @@ export const ceremonyNumberErrors = (rows: { reference_number: string; session: 
     }
     return errors;
 };
+
+/**
+ * For late bookings: keep every booking's current number when it is a valid, unused number of its
+ * session; every other booking (no number, invalid, or a repeat) gets the next number after the
+ * highest kept one of its session, in the given (list) order. Nobody already numbered moves.
+ */
+export const keepCurrentNumbers = (rows: { reference_number: string; session: number; current: string }[]): Record<string, string> => {
+    const out: Record<string, string> = {};
+    const used = new Map<number, Set<number>>();
+    const pending: typeof rows = [];
+    for (const r of rows) {
+        const suffix = ceremonySuffix(r.session);
+        const m = new RegExp(`^([1-9]\\d*)${suffix}$`).exec(r.current.trim().toUpperCase());
+        const set = used.get(r.session) ?? new Set<number>();
+        used.set(r.session, set);
+        if (m && !set.has(Number(m[1]))) {
+            set.add(Number(m[1]));
+            out[r.reference_number] = `${m[1]}${suffix}`;
+        } else {
+            pending.push(r);
+        }
+    }
+    const next = new Map<number, number>();
+    for (const r of pending) {
+        const n = next.get(r.session) ?? Math.max(0, ...(used.get(r.session) ?? [])) + 1;
+        out[r.reference_number] = `${n}${ceremonySuffix(r.session)}`;
+        next.set(r.session, n + 1);
+    }
+    return out;
+};

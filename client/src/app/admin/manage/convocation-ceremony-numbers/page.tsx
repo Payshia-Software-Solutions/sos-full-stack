@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Hash, Loader2, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeft, Eraser, Hash, Loader2, RotateCcw, Search } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -17,8 +18,8 @@ import {
 import { toast } from '@/hooks/use-toast';
 import { getConvocationCeremonies } from '@/lib/actions/certificates';
 import { getFinalReport } from '@/lib/actions/convocation-report';
-import { assignConvocationCeremonyNumbers } from '@/lib/actions/convocation-finalize';
-import { buildCeremonyRows, ceremonyNumberErrors, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
+import { assignCeremonyNumbersWithProgress, clearConvocationCeremonyNumbers } from '@/lib/actions/convocation-finalize';
+import { buildCeremonyRows, ceremonyNumberErrors, keepCurrentNumbers, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
 import type { ConvocationCeremony } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -51,6 +52,9 @@ export default function ConvocationCeremonyNumbersPage() {
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [typed, setTyped] = useState('');
     const [busy, setBusy] = useState(false);
+    const [progress, setProgress] = useState<{ saved: number; total: number } | null>(null);
+    const [clearOpen, setClearOpen] = useState(false);
+    const [clearTyped, setClearTyped] = useState('');
 
     // Start from the suggested numbers whenever the list loads
     useEffect(() => {
@@ -85,15 +89,32 @@ export default function ConvocationCeremonyNumbersPage() {
     const assign = async () => {
         setBusy(true);
         try {
-            const res = await assignConvocationCeremonyNumbers(ceremonyId, rows.map(r => ({
+            const res = await assignCeremonyNumbersWithProgress(ceremonyId, rows.map(r => ({
                 reference_number: r.reference_number, ceremony_number: norm(values[r.reference_number] ?? ''), session: r.session,
-            })));
+            })), (saved, total) => setProgress({ saved, total }));
             toast({ title: 'Ceremony numbers assigned', description: `${res.count} bookings numbered and confirmed. Payments were not changed.` });
             setConfirmOpen(false);
             await queryClient.invalidateQueries({ queryKey: ['convocationRegistrations'] });
             await refetch();
         } catch (e) {
             toast({ variant: 'destructive', title: 'Assign failed', description: (e as Error).message });
+            await refetch();
+        } finally {
+            setBusy(false);
+            setProgress(null);
+        }
+    };
+
+    const clearAll = async () => {
+        setBusy(true);
+        try {
+            const res = await clearConvocationCeremonyNumbers(ceremonyId);
+            toast({ title: 'Ceremony numbers removed', description: `${res.count} bookings are back to pending with no number.` });
+            setClearOpen(false);
+            await queryClient.invalidateQueries({ queryKey: ['convocationRegistrations'] });
+            await refetch();
+        } catch (e) {
+            toast({ variant: 'destructive', title: 'Remove failed', description: (e as Error).message });
         } finally {
             setBusy(false);
         }
@@ -120,8 +141,13 @@ export default function ConvocationCeremonyNumbersPage() {
                     <Button variant="outline" onClick={() => setAll(r => r.suggested)} disabled={!rows.length || busy}>
                         <RotateCcw className="mr-2 h-4 w-4" /> Use list order
                     </Button>
-                    <Button variant="outline" onClick={() => setAll(r => r.current || r.suggested)} disabled={!rows.length || busy}>
+                    <Button variant="outline" onClick={() => setValues(keepCurrentNumbers(rows))} disabled={!rows.length || busy}
+                        title="Numbered bookings keep their number; new bookings get the next free number of their session">
                         Keep current numbers
+                    </Button>
+                    <Button variant="outline" className="text-destructive" onClick={() => { setClearTyped(''); setClearOpen(true); }}
+                        disabled={!rows.length || busy}>
+                        <Eraser className="mr-2 h-4 w-4" /> Remove all numbers
                     </Button>
                     <Button onClick={() => { setTyped(''); setConfirmOpen(true); }} disabled={!rows.length || errorCount > 0 || busy}>
                         <Hash className="mr-2 h-4 w-4" /> Assign &amp; confirm ({rows.length})
@@ -220,6 +246,14 @@ export default function ConvocationCeremonyNumbersPage() {
                                 </ul>
                                 <p><b>{changedCount}</b> bookings get a different number from the one they have now.</p>
                                 <p>All these bookings are set to <b>confirmed</b>. Payment status is not changed.</p>
+                                {progress && (
+                                    <div className="space-y-1.5">
+                                        <Progress value={progress.total ? (progress.saved / progress.total) * 100 : 0} />
+                                        <p className="text-xs text-muted-foreground">
+                                            {progress.saved === 0 ? 'Checking the numbers…' : `Saved ${progress.saved} of ${progress.total}`}
+                                        </p>
+                                    </div>
+                                )}
                                 <div className="space-y-1.5 pt-1">
                                     <label htmlFor="assign-confirm" className="font-medium text-foreground">Type <b>ASSIGN</b> to confirm</label>
                                     <Input id="assign-confirm" value={typed} onChange={e => setTyped(e.target.value)} placeholder="ASSIGN" autoComplete="off" disabled={busy} />
@@ -231,6 +265,28 @@ export default function ConvocationCeremonyNumbersPage() {
                         <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
                         <Button onClick={assign} disabled={busy || norm(typed) !== 'ASSIGN'}>
                             {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Assign &amp; confirm
+                        </Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+            <AlertDialog open={clearOpen} onOpenChange={open => { if (!busy) setClearOpen(open); }}>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Remove all ceremony numbers?</AlertDialogTitle>
+                        <AlertDialogDescription asChild>
+                            <div className="space-y-3 text-sm">
+                                <p>Every active booking of this convocation loses its ceremony number and goes back to <b>pending</b>. Payment status is not changed.</p>
+                                <div className="space-y-1.5 pt-1">
+                                    <label htmlFor="clear-confirm" className="font-medium text-foreground">Type <b>REMOVE</b> to confirm</label>
+                                    <Input id="clear-confirm" value={clearTyped} onChange={e => setClearTyped(e.target.value)} placeholder="REMOVE" autoComplete="off" disabled={busy} />
+                                </div>
+                            </div>
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+                        <Button variant="destructive" onClick={clearAll} disabled={busy || norm(clearTyped) !== 'REMOVE'}>
+                            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Remove all
                         </Button>
                     </AlertDialogFooter>
                 </AlertDialogContent>

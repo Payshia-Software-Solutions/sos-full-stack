@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { assignCeremonyNumbers, buildCeremonyRows, ceremonyNumberErrors, ceremonySuffix } from './ceremony-numbers';
+import { assignCeremonyNumbers, buildCeremonyRows, ceremonyNumberErrors, ceremonySuffix, keepCurrentNumbers } from './ceremony-numbers';
 import { reportFixture } from './final-report.fixture';
 import type { ConvocationFinalReport, StudentListRow } from '../actions/convocation-report';
 
@@ -92,5 +92,20 @@ describe('ceremonyNumberErrors', () => {
             { reference_number: '1', session: 1, value: '1M' },
             { reference_number: '2', session: 2, value: ' 1e ' },
         ])).toEqual({});
+    });
+});
+
+describe('keepCurrentNumbers', () => {
+    const r = (reference_number: string, session: number, current: string) => ({ reference_number, session, current });
+
+    it('keeps valid current numbers and gives late bookings the next free number of their session', () => {
+        expect(keepCurrentNumbers([
+            r('1', 1, '1M'), r('2', 1, '2M'), r('9', 1, ''), r('3', 2, '1E'), r('10', 2, ''), r('11', 1, ''),
+        ])).toEqual({ '1': '1M', '2': '2M', '9': '3M', '3': '1E', '10': '2E', '11': '4M' });
+    });
+
+    it('renumbers a current number that is invalid or used twice', () => {
+        expect(keepCurrentNumbers([r('1', 1, '5M'), r('2', 1, '5M'), r('3', 1, '7E')]))
+            .toEqual({ '1': '5M', '2': '6M', '3': '7M' });
     });
 });

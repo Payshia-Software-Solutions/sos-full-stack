@@ -102,3 +102,28 @@ function test_finalize_single_number_checked_after_finalize()
     assert_same(true, is_string(ConvocationListFinalize::validateSingle('5E', 1, ['1M'])));
     assert_same(true, is_string(ConvocationListFinalize::validateSingle('abc', 1, [])));
 }
+
+function test_finalize_partial_check_allows_missing_bookings()
+{
+    $n = [['reference_number' => '100', 'ceremony_number' => '1M']];
+    assert_same(true, is_string(ConvocationListFinalize::validate($n, finalize_regs())));
+    assert_same(null, ConvocationListFinalize::validate($n, finalize_regs(), false));
+}
+
+function test_finalize_partial_check_still_rejects_bad_rows()
+{
+    $wrong = [['reference_number' => '100', 'ceremony_number' => '1E']];
+    assert_same(true, is_string(ConvocationListFinalize::validate($wrong, finalize_regs(), false)));
+    $inactive = [['reference_number' => '102', 'ceremony_number' => '1M']];
+    assert_same(true, is_string(ConvocationListFinalize::validate($inactive, finalize_regs(), false)));
+}
+
+function test_finalize_bulk_update_sql_has_one_case_per_booking()
+{
+    [$sql, $params] = ConvocationListFinalize::bulkUpdateSql(4, [
+        ['reference_number' => '100', 'ceremony_number' => ' 1m '],
+        ['reference_number' => '101', 'ceremony_number' => '1E'],
+    ]);
+    assert_same(2, substr_count($sql, 'WHEN ? THEN ?'));
+    assert_same(['100', '1M', '101', '1E', 4, '100', '101'], $params);
+}

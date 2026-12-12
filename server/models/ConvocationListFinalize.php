@@ -59,7 +59,7 @@ class ConvocationListFinalize
      * once; no inactive or unknown booking; numbers unique and "<n><suffix of the booking's session>".
      * Returns an error message, or null when the set is valid.
      */
-    public static function validate(array $numbers, array $regs): ?string
+    public static function validate(array $numbers, array $regs, bool $requireAll = true): ?string
     {
         $active = [];
         $known = [];
@@ -87,7 +87,7 @@ class ConvocationListFinalize
             $seenNumbers[$num] = true;
         }
 
-        $missing = array_diff(array_keys($active), array_keys($seenRefs));
+        $missing = $requireAll ? array_diff(array_keys($active), array_keys($seenRefs)) : [];
         if (!empty($missing)) {
             return count($missing) . ' active booking(s) have no number, e.g. ' . reset($missing) . '.';
         }
@@ -107,7 +107,34 @@ class ConvocationListFinalize
      * Validate and save in one transaction: ceremony numbers and registration_status = confirmed.
      * Does not finalize the convocation. Throws InvalidArgumentException on a bad set.
      */
-    public function assignNumbers(int $convocationId, array $numbers): array
+    /** One UPDATE for a batch of bookings: numbers by CASE, confirmed, inactive bookings skipped. */
+    public static function bulkUpdateSql(int $convocationId, array $numbers): array
+    {
+        $cases = [];
+        $params = [];
+        $refs = [];
+        foreach ($numbers as $n) {
+            $cases[] = 'WHEN ? THEN ?';
+            $params[] = (string)$n['reference_number'];
+            $params[] = strtoupper(trim((string)$n['ceremony_number']));
+            $refs[] = (string)$n['reference_number'];
+        }
+        $sql = "UPDATE `convocation_registrations`
+                SET `ceremony_number` = CASE `reference_number` " . implode(' ', $cases) . " END,
+                    `registration_status` = 'confirmed'
+                WHERE `convocation_id` = ? AND `reference_number` IN (" . implode(',', array_fill(0, count($refs), '?')) . ")
+                  AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')";
+        return [$sql, array_merge($params, [$convocationId], $refs)];
+    }
+
+    /**
+     * Save ceremony numbers and set those bookings to confirmed (payment untouched).
+     * $mode: 'all' — the full set, checked and saved in one transaction;
+     *        'validate' — check the full set only, nothing saved;
+     *        'chunk' — one batch of a full set already validated: rows checked, saved in one transaction.
+     * Throws InvalidArgumentException on a bad set.
+     */
+    public function assignNumbers(int $convocationId, array $numbers, string $mode = 'all'): array
     {
         $this->pdo->beginTransaction();
         try {
@@ -115,22 +142,32 @@ class ConvocationListFinalize
             $stmt = $this->pdo->prepare("SELECT `reference_number`, `session`, `registration_status`
                                          FROM `convocation_registrations` WHERE `convocation_id` = ? FOR UPDATE");
             $stmt->execute([$convocationId]);
-            $error = self::validate($numbers, $stmt->fetchAll(PDO::FETCH_ASSOC));
+            $error = self::validate($numbers, $stmt->fetchAll(PDO::FETCH_ASSOC), $mode !== 'chunk');
             if ($error !== null) throw new InvalidArgumentException($error);
 
-            $update = $this->pdo->prepare("UPDATE `convocation_registrations`
-                SET `ceremony_number` = ?, `registration_status` = 'confirmed'
-                WHERE `reference_number` = ? AND `convocation_id` = ?
-                  AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
-            foreach ($numbers as $n) {
-                $update->execute([strtoupper(trim((string)$n['ceremony_number'])), (string)$n['reference_number'], $convocationId]);
+            if ($mode !== 'validate') {
+                foreach (array_chunk($numbers, 200) as $part) {
+                    [$sql, $params] = self::bulkUpdateSql($convocationId, $part);
+                    $this->pdo->prepare($sql)->execute($params);
+                }
             }
             $this->pdo->commit();
         } catch (Throwable $e) {
             $this->pdo->rollBack();
             throw $e;
         }
-        return ['count' => count($numbers)];
+        return ['count' => count($numbers), 'saved' => $mode !== 'validate'];
+    }
+
+    /** Remove every ceremony number of the convocation's active bookings and set them back to pending. */
+    public function clearNumbers(int $convocationId): int
+    {
+        $stmt = $this->pdo->prepare("UPDATE `convocation_registrations`
+            SET `ceremony_number` = NULL, `registration_status` = 'pending'
+            WHERE `convocation_id` = ?
+              AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
+        $stmt->execute([$convocationId]);
+        return $stmt->rowCount();
     }
 
     /** Convocation-level flag only: students see ceremony numbers and confirmed status. Bookings are not changed. */

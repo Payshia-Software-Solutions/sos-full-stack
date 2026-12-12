@@ -967,6 +967,13 @@ class ConvocationRegistrationController
             return ['status' => 'error', 'message' => 'Registration not found', 'reference_number' => $reference_number];
         }
 
+        // No ceremony number SMS until the convocation list is finalized
+        $convocation = !empty($registration['convocation_id'])
+            ? (new ConvocationListFinalize($this->pdo))->convocation((int)$registration['convocation_id']) : null;
+        if (!$convocation || !ConvocationListFinalize::isFinalized($convocation)) {
+            return ['status' => 'skipped', 'message' => 'Convocation list not finalized: SMS not sent', 'reference_number' => $reference_number];
+        }
+
         $studentNumber  = $registration['student_number'];
         $ceremonyNumber = $registration['ceremony_number'] ?? 'Not Assigned';
 

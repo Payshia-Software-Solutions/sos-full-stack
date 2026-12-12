@@ -148,7 +148,9 @@ class ConvocationMedalRuleController
                 $this->json(422, ['error' => 'numbers must be a list']);
                 return;
             }
-            $this->json(200, $finalizer->assignNumbers((int)$convocationId, $numbers));
+            $mode = $this->input()['mode'] ?? 'all';
+            if (!in_array($mode, ['all', 'validate', 'chunk'], true)) $mode = 'all';
+            $this->json(200, $finalizer->assignNumbers((int)$convocationId, $numbers, $mode));
         } catch (InvalidArgumentException $e) {
             $this->json(422, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {
@@ -167,6 +169,21 @@ class ConvocationMedalRuleController
             }
             $finalizer->unfinalize((int)$convocationId);
             $this->json(200, ['finalized_at' => null]);
+        } catch (Throwable $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
+
+    // POST /convocations/{id}/clear-ceremony-numbers  (active bookings: number removed, back to pending)
+    public function clearCeremonyNumbers($convocationId)
+    {
+        $finalizer = new ConvocationListFinalize($this->pdo);
+        try {
+            if (!$finalizer->convocation((int)$convocationId)) {
+                $this->json(404, ['error' => 'Convocation not found']);
+                return;
+            }
+            $this->json(200, ['count' => $finalizer->clearNumbers((int)$convocationId)]);
         } catch (Throwable $e) {
             $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
         }

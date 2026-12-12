@@ -56,4 +56,9 @@ return [
     'POST /convocations/(\d+)/unfinalize-list/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->unfinalizeList($id);
     },
+
+    // Remove every ceremony number of the convocation's active bookings and set them back to pending
+    'POST /convocations/(\d+)/clear-ceremony-numbers/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->clearCeremonyNumbers($id);
+    },
 ];
