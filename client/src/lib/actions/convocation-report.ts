@@ -10,11 +10,13 @@ export type ReportItemCounts = Record<
 export interface StudentListRow {
     reference_number: string; student_number: string; name_on_certificate: string | null; session: number | string;
     parent_course_name: string | null; course_code: string; batch_name: string | null; result: number; medals: string[];
+    /** Booking date; after the convocation's list cutoff the booking goes to the bottom of the list. */
+    registered_at?: string | null;
 }
 
 /** Management summary of one convocation, as returned by GET /convocations/{id}/final-report. */
 export interface ConvocationFinalReport {
-    overview: { convocation_name: string; held_on: string; session_count: number; generated_at: string };
+    overview: { convocation_name: string; held_on: string; session_count: number; generated_at: string; list_cutoff_at?: string | null };
     bookings: {
         total_active: number;
         by_session: Record<string, number>;
@@ -35,7 +37,7 @@ export interface ConvocationFinalReport {
     bookings_detail: {
         reference_number: string; ceremony_number: string | null; student_number: string; name_on_certificate: string | null;
         session: number; package_name: string; courses: string; additional_seats: number; refreshment_tokens: number;
-        payable: number; paid: number; due: number; payment_status: string; registration_status: string; active: boolean; medals: string;
+        payable: number; paid: number; due: number; payment_status: string; registration_status: string; active: boolean; medals: string; registered_at?: string | null;
     }[];
 }
 

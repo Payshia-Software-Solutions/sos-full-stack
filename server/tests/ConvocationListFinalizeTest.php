@@ -127,3 +127,12 @@ function test_finalize_bulk_update_sql_has_one_case_per_booking()
     assert_same(2, substr_count($sql, 'WHEN ? THEN ?'));
     assert_same(['100', '1M', '101', '1E', 4, '100', '101'], $params);
 }
+
+function test_finalize_cutoff_parses_date_or_clears()
+{
+    assert_same('2026-12-05 23:59:59', ConvocationListFinalize::parseCutoff('2026-12-05'));
+    assert_same('2026-12-05 18:30:00', ConvocationListFinalize::parseCutoff('2026-12-05T18:30'));
+    assert_same(null, ConvocationListFinalize::parseCutoff(''));
+    assert_same(null, ConvocationListFinalize::parseCutoff(null));
+    assert_same(false, ConvocationListFinalize::parseCutoff('not a date'));
+}

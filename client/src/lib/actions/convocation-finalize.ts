@@ -54,3 +54,7 @@ export const clearConvocationCeremonyNumbers = (convocationId: string): Promise<
 /** Undo finalize: students see "Not Finalized" again. Bookings are not changed. */
 export const unfinalizeConvocationList = (convocationId: string): Promise<{ finalized_at: null }> =>
     post(`${LMS_API_URL}/convocations/${convocationId}/unfinalize-list/`);
+
+/** Set the student list cutoff ("YYYY-MM-DD" = end of that day), or clear it with null. */
+export const setConvocationListCutoff = (convocationId: string, cutoff: string | null): Promise<{ list_cutoff_at: string | null }> =>
+    post(`${LMS_API_URL}/convocations/${convocationId}/list-cutoff/`, { cutoff });

@@ -40,6 +40,8 @@ export interface StudentListCourse {
     combined: boolean;
     /** true for the Merits list: merit students of every course, before all other lists. */
     merits?: boolean;
+    /** true for the late bookings list: registered after the cutoff, in booking order, after all other lists. */
+    late?: boolean;
     rows: StudentListEntry[];
 }
 
@@ -54,7 +56,7 @@ export const gradeCell = (b: StudentListCourse, r: StudentListRow) => (b.graded 
  * In each list: merit medal holders first (highest result first), then grade by grade (A+ first),
  * and within a grade the earliest booking id first. The combined list uses the Advanced result.
  */
-export const studentListByCourse = (list: StudentListRow[]): StudentListCourse[] => {
+const sortedLists = (list: StudentListRow[]): StudentListCourse[] => {
     const advByRef = new Map<string, StudentListRow>();
     const certByRef = new Map<string, StudentListRow>();
     for (const r of list) {
@@ -100,6 +102,34 @@ export const studentListByCourse = (list: StudentListRow[]): StudentListCourse[]
     return [...(merits.rows.length ? [merits] : []), ...ordered.filter(b => b.rows.length > 0)];
 };
 
+export const LATE_LIST = 'Late bookings (after cutoff)';
+
+/**
+ * The final student lists. Bookings up to the cutoff (registered_at <= cutoff) use the sort order:
+ * Merits, Advanced + Certificate, Advanced, Certificate, other courses. Bookings after the cutoff go
+ * once each into a last "Late bookings" list, in booking order (registered_at, then booking id).
+ * No cutoff: every booking is sorted.
+ */
+export const studentListByCourse = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] => {
+    if (!cutoff) return sortedLists(list);
+    const isLate = (r: StudentListRow) => !!r.registered_at && r.registered_at > cutoff;
+    const lists = sortedLists(list.filter(r => !isLate(r)));
+
+    const seen = new Set<string>();
+    const lateRows: StudentListEntry[] = [];
+    for (const l of sortedLists(list.filter(isLate))) {
+        for (const r of l.rows) {
+            if (seen.has(r.reference_number)) continue;
+            seen.add(r.reference_number);
+            lateRows.push({ ...r, list: r.list ?? l.parent_course_name });
+        }
+    }
+    lateRows.sort((x, y) => (x.registered_at ?? '').localeCompare(y.registered_at ?? '') || refNumber(x) - refNumber(y));
+    return lateRows.length
+        ? [...lists, { parent_course_name: LATE_LIST, graded: true, combined: false, late: true, rows: lateRows }]
+        : lists;
+};
+
 /** Rows of one session; no session given keeps every row. */
 export const forSession = (list: StudentListRow[], session?: number) =>
     session === undefined ? list : list.filter(r => Number(r.session) === session);
@@ -110,9 +140,9 @@ const HEAD_COMBINED = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', '
 
 const HEAD_MERITS = ['#', 'Booking ID', 'Student ID', 'Name on Certificate', 'Course', 'Batch', 'Result %', 'Grade', 'Medal', 'Session'];
 
-const headFor = (b: StudentListCourse) => (b.merits ? HEAD_MERITS : b.combined ? HEAD_COMBINED : HEAD);
+const headFor = (b: StudentListCourse) => (b.merits || b.late ? HEAD_MERITS : b.combined ? HEAD_COMBINED : HEAD);
 /** Column indexes holding a result %, for the Excel number format. */
-const resultCols = (b: StudentListCourse) => (b.merits ? [6] : b.combined ? [5, 8] : b.graded ? [5] : []);
+const resultCols = (b: StudentListCourse) => (b.merits || b.late ? [6] : b.combined ? [5, 8] : b.graded ? [5] : []);
 
 const medalText = (r: StudentListEntry) => (r.certificate
     ? [...r.medals.map(m => `Adv: ${m}`), ...r.certificate.medals.map(m => `Cert: ${m}`)].join(', ')
@@ -120,7 +150,7 @@ const medalText = (r: StudentListEntry) => (r.certificate
 
 const cells = (b: StudentListCourse, r: StudentListEntry, i: number): (string | number)[] => {
     const base = [i + 1, r.reference_number, r.student_number, r.name_on_certificate ?? ''];
-    if (b.merits) {
+    if (b.merits || b.late) {
         const graded = !isWorkshop(r.parent_course_name);
         const batch = r.certificate ? `${r.course_code} / ${r.certificate.course_code}` : r.course_code;
         return [...base, r.list ?? r.parent_course_name ?? '', batch, graded ? Number(r.result).toFixed(2) : '-',
@@ -138,7 +168,7 @@ const batchTitle = (b: StudentListCourse) => b.parent_course_name;
 /** A4 landscape PDF: each course starts on a new page. */
 export const buildStudentListPdf = (r: ConvocationFinalReport, session?: number): jsPDF => {
     const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-    const batches = studentListByCourse(forSession(r.student_list ?? [], session));
+    const batches = studentListByCourse(forSession(r.student_list ?? [], session), r.overview.list_cutoff_at);
     if (batches.length === 0) {
         doc.setFontSize(14);
         doc.text(`Final Student List${session !== undefined ? ` | Session ${session}` : ''}`, 14, 18);
@@ -182,7 +212,7 @@ const HEAD_STYLE = { font: { bold: true, color: { rgb: 'FFFFFF' } }, fill: { pat
 /** Excel: one sheet per course, named by course name. */
 export const buildStudentListWorkbook = (r: ConvocationFinalReport, session?: number): XLSX.WorkBook => {
     const wb = XLSX.utils.book_new();
-    const batches = studentListByCourse(forSession(r.student_list ?? [], session));
+    const batches = studentListByCourse(forSession(r.student_list ?? [], session), r.overview.list_cutoff_at);
     if (batches.length === 0) {
         XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['No students.']]), 'No students');
         return wb;
@@ -213,7 +243,7 @@ export const buildStudentListWorkbook = (r: ConvocationFinalReport, session?: nu
                 if (cell.t === 'n') cell.z = '0.00';
             });
         }
-        ws['!cols'] = (b.merits ? [5, 11, 12, 34, 36, 16, 9, 7, 34, 8]
+        ws['!cols'] = (b.merits || b.late ? [5, 11, 12, 34, 36, 16, 9, 7, 34, 8]
             : b.combined ? [5, 11, 12, 34, 10, 8, 9, 10, 8, 9, 34, 8] : [5, 11, 12, 34, 10, 9, 7, 26, 8]).map(wch => ({ wch }));
         ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: HEAD_ROW, c: 0 }, e: { r: HEAD_ROW + b.rows.length, c: head.length - 1 } }) };
         // Sheet names: max 31 chars, no []:*?/\ and unique

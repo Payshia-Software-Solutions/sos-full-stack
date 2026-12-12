@@ -150,3 +150,14 @@ function test_report_student_list_merges_medals_and_drops_inactive()
     assert_same([], $list[1]['medals']);
     assert_same(40.0, $list[1]['result']);
 }
+
+function test_report_student_list_carries_booking_date()
+{
+    $regs = [['reference_number' => '100', 'registration_status' => 'pending', 'registered_at' => '2026-12-01 10:00:00']];
+    $list = ConvocationReportMath::studentList([[
+        'reference_number' => '100', 'ceremony_number' => null, 'student_number' => 'PA1', 'name_on_certificate' => 'N',
+        'session' => 1, 'parent_course_name' => 'C', 'course_code' => 'X1', 'batch_name' => 'B', 'result' => 90,
+        'medal_name' => '', 'source' => '',
+    ]], $regs);
+    assert_same('2026-12-01 10:00:00', $list[0]['registered_at']);
+}

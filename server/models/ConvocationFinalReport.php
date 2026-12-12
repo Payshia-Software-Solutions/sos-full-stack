@@ -27,7 +27,7 @@ class ConvocationFinalReport
         $stmt = $this->pdo->prepare("
             SELECT cr.registration_id, cr.reference_number, cr.ceremony_number, cr.student_number, cr.course_id,
                    cr.package_id, cr.session, cr.additional_seats, cr.refreshment_tokens, cr.payment_amount,
-                   cr.payment_status, cr.registration_status,
+                   cr.payment_status, cr.registration_status, cr.registered_at,
                    (SELECT u.name_on_certificate FROM user_full_details u
                     WHERE u.username = cr.student_number ORDER BY u.id DESC LIMIT 1) AS name_on_certificate
             FROM convocation_registrations cr
@@ -63,6 +63,8 @@ class ConvocationFinalReport
                 'held_on' => $convocation['held_on'],
                 'session_count' => (int)$convocation['session_count'],
                 'generated_at' => date('Y-m-d H:i:s'),
+                // Bookings after this go to the bottom of the student list, in booking order (null: no cutoff)
+                'list_cutoff_at' => $convocation['list_cutoff_at'] ?? null,
             ],
             'bookings' => ConvocationReportMath::bookings($regs),
             'finance' => ConvocationReportMath::finance($regs, $packagesById, $convocation),
@@ -104,6 +106,7 @@ class ConvocationFinalReport
                 'payment_status' => $r['payment_status'],
                 'registration_status' => $r['registration_status'],
                 'active' => ConvocationReportMath::isActive($r),
+                'registered_at' => $r['registered_at'] ?? null,
                 'medals' => implode('; ', $medalsByRef[(string)$r['reference_number']] ?? []),
             ];
         }

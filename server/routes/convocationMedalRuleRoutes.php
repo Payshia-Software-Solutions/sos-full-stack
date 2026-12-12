@@ -61,4 +61,9 @@ return [
     'POST /convocations/(\d+)/clear-ceremony-numbers/$' => function ($id) use ($convocationMedalRuleController) {
         return $convocationMedalRuleController->clearCeremonyNumbers($id);
     },
+
+    // Student list cutoff: bookings after it go to the bottom of the list, in booking order
+    'POST /convocations/(\d+)/list-cutoff/$' => function ($id) use ($convocationMedalRuleController) {
+        return $convocationMedalRuleController->setListCutoff($id);
+    },
 ];

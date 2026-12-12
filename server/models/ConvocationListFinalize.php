@@ -94,6 +94,31 @@ class ConvocationListFinalize
         return null;
     }
 
+    /**
+     * Cutoff input to a DATETIME string: "YYYY-MM-DD" means the end of that day; "YYYY-MM-DD HH:MM"
+     * (or with "T") that minute. Empty clears (null). Anything else: false.
+     */
+    public static function parseCutoff($value)
+    {
+        $v = trim((string)($value ?? ''));
+        if ($v === '') return null;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+            $d = DateTime::createFromFormat('!Y-m-d', $v);
+            return $d && $d->format('Y-m-d') === $v ? $v . ' 23:59:59' : false;
+        }
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2})?$/', $v, $m)) {
+            $d = DateTime::createFromFormat('!Y-m-d H:i', $m[1] . ' ' . $m[2]);
+            return $d && $d->format('Y-m-d H:i') === $m[1] . ' ' . $m[2] ? $m[1] . ' ' . $m[2] . ':00' : false;
+        }
+        return false;
+    }
+
+    /** Set or clear the student list cutoff. */
+    public function setCutoff(int $convocationId, ?string $cutoff): void
+    {
+        $this->pdo->prepare("UPDATE `convocations` SET `list_cutoff_at` = ? WHERE `id` = ?")->execute([$cutoff, $convocationId]);
+    }
+
     /** Convocation row (SELECT *), or null. */
     public function convocation(int $convocationId): ?array
     {

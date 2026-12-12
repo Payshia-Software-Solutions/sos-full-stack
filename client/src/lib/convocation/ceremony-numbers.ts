@@ -54,7 +54,7 @@ export const buildCeremonyRows = (r: ConvocationFinalReport): CeremonyRow[] => {
                 payment_status: b.payment_status, current: (b.ceremony_number ?? '').trim(), ...extra,
             });
         };
-        for (const list of studentListByCourse(forSession(r.student_list ?? [], session))) {
+        for (const list of studentListByCourse(forSession(r.student_list ?? [], session), r.overview.list_cutoff_at)) {
             for (const row of list.rows) {
                 const graded = !/workshop/i.test(row.parent_course_name ?? '');
                 add(String(row.reference_number), list.parent_course_name, {

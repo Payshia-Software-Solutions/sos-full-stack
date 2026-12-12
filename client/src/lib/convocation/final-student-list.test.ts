@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { gradeFor, gradeCell, forSession, studentListByCourse, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
+import { gradeFor, gradeCell, forSession, studentListByCourse, LATE_LIST, buildStudentListPdf, buildStudentListWorkbook } from './final-student-list';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 import type { StudentListRow } from '../actions/convocation-report';
 
@@ -208,5 +208,39 @@ describe('student list Excel matches the PDF', () => {
         const ws = wb.Sheets.Merits;
         expect(ws.G5.v).toBe(92.5);
         expect(ws.G5.z).toBe('0.00');
+    });
+});
+
+describe('cutoff date', () => {
+    const at = (r: StudentListRow, registered_at: string) => ({ ...r, registered_at });
+    const CUTOFF = '2026-12-05 23:59:59';
+
+    it('sorts bookings up to the cutoff and lists later ones last, in booking order', () => {
+        const lists = studentListByCourse([
+            at(row('1', 80), '2026-12-01 09:00:00'),
+            at(row('2', 99), '2026-12-07 10:00:00'),
+            at(row('3', 95, ['Merit Medal']), '2026-12-06 08:00:00'),
+            at(row('4', 92), '2026-12-05 23:59:59'),
+        ], CUTOFF);
+        expect(lists.map(l => l.parent_course_name)).toEqual(['Course A', LATE_LIST]);
+        expect(lists[0].rows.map(r => r.reference_number)).toEqual(['4', '1']);
+        expect(lists[1].rows.map(r => r.reference_number)).toEqual(['3', '2']);
+        expect(lists[1].late).toBe(true);
+    });
+
+    it('lists a late booking once even with two courses', () => {
+        const lists = studentListByCourse([
+            at(row('7', 90, [], 'A1', 'Advanced Course in Pharmacy Practice'), '2026-12-09 10:00:00'),
+            at(row('7', 80, [], 'C1', 'Certificate Course in Pharmacy Practice'), '2026-12-09 10:00:00'),
+        ], CUTOFF);
+        expect(lists).toHaveLength(1);
+        expect(lists[0].rows.map(r => r.reference_number)).toEqual(['7']);
+        expect(lists[0].rows[0].certificate?.course_code).toBe('C1');
+        expect(lists[0].late).toBe(true);
+    });
+
+    it('changes nothing without a cutoff', () => {
+        const lists = studentListByCourse([at(row('2', 99), '2026-12-07 10:00:00'), at(row('1', 80), '2026-12-01 09:00:00')]);
+        expect(lists.map(l => l.parent_course_name)).toEqual(['Course A']);
     });
 });

@@ -188,4 +188,25 @@ class ConvocationMedalRuleController
             $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
         }
     }
+
+    // POST /convocations/{id}/list-cutoff  body {cutoff: "YYYY-MM-DD" | "YYYY-MM-DD HH:MM" | null}
+    public function setListCutoff($convocationId)
+    {
+        $finalizer = new ConvocationListFinalize($this->pdo);
+        try {
+            if (!$finalizer->convocation((int)$convocationId)) {
+                $this->json(404, ['error' => 'Convocation not found']);
+                return;
+            }
+            $cutoff = ConvocationListFinalize::parseCutoff($this->input()['cutoff'] ?? null);
+            if ($cutoff === false) {
+                $this->json(422, ['error' => 'cutoff must be a date (YYYY-MM-DD) or date and time']);
+                return;
+            }
+            $finalizer->setCutoff((int)$convocationId, $cutoff);
+            $this->json(200, ['list_cutoff_at' => $cutoff]);
+        } catch (Throwable $e) {
+            $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
+        }
+    }
 }
