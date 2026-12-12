@@ -18,7 +18,7 @@ import {
 import { toast } from '@/hooks/use-toast';
 import { getConvocationCeremonies } from '@/lib/actions/certificates';
 import { getFinalReport } from '@/lib/actions/convocation-report';
-import { assignCeremonyNumbersWithProgress, clearConvocationCeremonyNumbers, setConvocationListCutoff } from '@/lib/actions/convocation-finalize';
+import { assignCeremonyNumbersWithProgress, clearConvocationCeremonyNumbers } from '@/lib/actions/convocation-finalize';
 import { buildCeremonyRows, ceremonyNumberErrors, keepCurrentNumbers, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
 import type { ConvocationCeremony } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -55,27 +55,7 @@ export default function ConvocationCeremonyNumbersPage() {
     const [progress, setProgress] = useState<{ saved: number; total: number } | null>(null);
     const [clearOpen, setClearOpen] = useState(false);
     const [clearTyped, setClearTyped] = useState('');
-    const [cutoffDate, setCutoffDate] = useState('');
     const savedCutoff = report?.overview.list_cutoff_at ?? null;
-    useEffect(() => { setCutoffDate(savedCutoff ? savedCutoff.slice(0, 10) : ''); }, [savedCutoff]);
-
-    const saveCutoff = async (value: string | null) => {
-        setBusy(true);
-        try {
-            const res = await setConvocationListCutoff(ceremonyId, value);
-            toast({
-                title: res.list_cutoff_at ? 'Cutoff saved' : 'Cutoff removed',
-                description: res.list_cutoff_at
-                    ? `Bookings after ${res.list_cutoff_at} go to the bottom of the list, in booking order.`
-                    : 'Every booking is sorted again.',
-            });
-            await refetch();
-        } catch (e) {
-            toast({ variant: 'destructive', title: 'Cutoff not saved', description: (e as Error).message });
-        } finally {
-            setBusy(false);
-        }
-    };
 
     // Start from the suggested numbers whenever the list loads
     useEffect(() => {
@@ -194,17 +174,8 @@ export default function ConvocationCeremonyNumbersPage() {
                             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                             <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search booking, student, name, number…" className="pl-8" />
                         </div>
-                        <div className="flex items-center gap-2 rounded-md border px-3 py-1.5">
-                            <label htmlFor="cutoff" className="text-sm font-medium whitespace-nowrap">List cutoff</label>
-                            <Input id="cutoff" type="date" value={cutoffDate} onChange={e => setCutoffDate(e.target.value)} className="h-8 w-40" disabled={busy} />
-                            <Button size="sm" variant="outline" disabled={busy || cutoffDate === (savedCutoff?.slice(0, 10) ?? '')}
-                                onClick={() => saveCutoff(cutoffDate || null)}>Save</Button>
-                            {savedCutoff && (
-                                <Button size="sm" variant="ghost" disabled={busy} onClick={() => saveCutoff(null)}>Clear</Button>
-                            )}
-                        </div>
                         <span className="text-xs text-muted-foreground">
-                            {savedCutoff ? `Booked after ${savedCutoff.slice(0, 10)}: bottom of the list, in booking order` : 'No cutoff: every booking is sorted'}
+                            {savedCutoff ? `List cutoff ${savedCutoff.slice(0, 10)}: later bookings at the bottom, in booking order` : 'No list cutoff (set it in the ceremony settings)'}
                         </span>
                         <span className="text-sm text-muted-foreground">{changedCount} differ from the current number</span>
                         {errorCount > 0 && <Badge variant="destructive">{errorCount} to fix</Badge>}
