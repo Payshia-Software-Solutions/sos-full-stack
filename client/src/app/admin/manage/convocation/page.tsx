@@ -33,7 +33,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award } from 'lucide-react';
+import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award, Hash } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { toast } from '@/hooks/use-toast';
 import { AnimatedCounter } from '@/components/ui/animated-counter';
@@ -609,6 +609,14 @@ export default function ConvocationListPage() {
                             Medals
                         </Link>
                     </Button>
+                    {ceremonyIdFilter && (
+                        <Button asChild variant="outline" className="shadow-xs">
+                            <Link href={`/admin/manage/convocation-ceremony-numbers?ceremonyId=${ceremonyIdFilter}`}>
+                                <Hash className="mr-2 h-4 w-4 text-primary" />
+                                Ceremony Numbers
+                            </Link>
+                        </Button>
+                    )}
                     {ceremonyIdFilter && (
                         <FinalizeListButton
                             convocationId={ceremonyIdFilter}
