@@ -256,6 +256,10 @@ export interface ConvocationRegistration {
     medal_name?: string | null;
     medal_color?: string | null;
     course_medals?: ConvocationCourseMedal[];
+    /** Batch codes whose medals were changed by hand (auto medals do not apply until reset). */
+    override_batches?: string[];
+    /** Student endpoint: true once the convocation's student list is finalized. */
+    list_finalized?: boolean;
 }
 
 /** A medal awarded for one specific batch/enrollment inside a convocation booking. */
@@ -265,6 +269,36 @@ export interface ConvocationCourseMedal {
     medal_type_id: string | number;
     name?: string | null;
     color?: string | null;
+    /** auto: from the batch result; manual: hand-added (merit); override: hand change of a ruled medal */
+    source?: 'auto' | 'manual' | 'override';
+}
+
+/** Auto medal rule of a convocation for one parent course; bounds inclusive. */
+export interface MedalRule {
+    medal_type_id: number;
+    min_percent: number;
+    max_percent: number;
+}
+
+export interface ConvocationMedalSettings {
+    mode: 'generate' | 'auto';
+    medals_generated_at: string | null;
+    /** keyed by parent course id */
+    rules: Record<string, MedalRule[]>;
+}
+
+export interface MedalReportRow {
+    reference_number: string;
+    ceremony_number: string | null;
+    student_number: string;
+    name_on_certificate: string | null;
+    session: string | number;
+    parent_course_name: string | null;
+    course_code: string;
+    batch_name: string | null;
+    result: number;
+    medal_name: string;
+    source: '' | 'auto' | 'manual' | 'override';
 }
 
 export interface CertificateOrder {
@@ -965,6 +999,10 @@ export interface ConvocationCeremony {
     created_by: string;
     created_at: string;
     accept_booking: string;
+    /** Set when the final student list is finalized (ceremony numbers shown to students). */
+    list_finalized_at?: string | null;
+    /** Student list cutoff: bookings registered after it go to the bottom of the list. */
+    list_cutoff_at?: string | null;
 }
 
 export interface ConvocationPackage {

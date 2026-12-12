@@ -2,13 +2,43 @@
 // controllers/CertificationCenter/CcCertificateListController.php
 
 require_once './models/CertificationCenter/CcEvaluation.php';
+require_once './models/CertificationCenter/StudentSummaryBulk.php';
 
 class CcEvaluationController
 {
     public $model;
+    private $summaryBulk;
     public function __construct($pdo)
     {
         $this->model = new CcEvaluation($pdo);
+        $this->summaryBulk = new StudentSummaryBulk($pdo);
+    }
+
+    /**
+     * Light student info (names, batches, assignment average) for many students at once.
+     * Body: { "student_numbers": ["PA32429", ...] }  (max 500)
+     */
+    public function GetStudentsSummaryBulk()
+    {
+        $data = json_decode(file_get_contents('php://input'), true);
+        $numbers = $data['student_numbers'] ?? null;
+        if (!is_array($numbers) || empty($numbers)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'student_numbers must be a non-empty array']);
+            return;
+        }
+        if (count($numbers) > 500) {
+            http_response_code(400);
+            echo json_encode(['error' => 'At most 500 student_numbers per request']);
+            return;
+        }
+        try {
+            http_response_code(200);
+            echo json_encode(['students' => (object)$this->summaryBulk->getSummaries($numbers)]);
+        } catch (PDOException $e) {
+            http_response_code(500);
+            echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+        }
     }
 
     public function GetCeylonPharmacyRecoveredCount($CourseCode, $loggedUser)
