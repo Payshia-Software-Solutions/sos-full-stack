@@ -310,6 +310,12 @@ export async function uploadPaymentSlip(prevState: any, formData: FormData) {
     const res = await fetch(`${LMS_API_URL}/payment-portal-requests`, {
       method: "POST",
       body: payload,
+      // Browser-like headers: host ModSecurity returns 406 for Node's default User-Agent.
+      // Do not set Content-Type; fetch adds the multipart boundary.
+      headers: {
+        "User-Agent": "Mozilla/5.0 (SOS-FrontWeb)",
+        Accept: "application/json",
+      },
     });
 
     const data = await res.json().catch(() => null);

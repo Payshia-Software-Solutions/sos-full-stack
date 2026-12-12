@@ -18,7 +18,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { PlusCircle, Edit, Trash2, Loader2, AlertTriangle, GraduationCap, Package, Users, Award, FileUp } from 'lucide-react';
+import { PlusCircle, Edit, Trash2, Loader2, AlertTriangle, GraduationCap, Package, Users, Award, FileUp, Medal } from 'lucide-react';
+import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
+import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +39,8 @@ const ceremonyFormSchema = z.object({
     student_seats: z.coerce.number().min(0, "Student seats cannot be negative."),
     session_2: z.coerce.number().min(0, "Session 2 seats cannot be negative."),
     accept_booking: z.boolean().default(true),
+    // Student list cutoff (YYYY-MM-DD, end of day): later bookings go to the bottom of the list. '' = none
+    list_cutoff_at: z.string().default(''),
 });
 
 type CeremonyFormValues = z.infer<typeof ceremonyFormSchema>;
@@ -58,6 +62,7 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
             student_seats: ceremony ? parseInt(ceremony.student_seats, 10) : 0,
             session_2: ceremony ? parseInt(ceremony.session_2, 10) : 0,
             accept_booking: ceremony ? String(ceremony.accept_booking) === '1' : true,
+            list_cutoff_at: ceremony?.list_cutoff_at ? ceremony.list_cutoff_at.slice(0, 10) : '',
         },
     });
     
@@ -132,6 +137,11 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
                     <Label htmlFor="refreshment_token_price">Refreshment Token Price (LKR, 0 if free)</Label>
                     <Input id="refreshment_token_price" type="number" step="10" {...form.register('refreshment_token_price')} />
                     {form.formState.errors.refreshment_token_price && <p className="text-sm text-destructive">{form.formState.errors.refreshment_token_price.message}</p>}
+                </div>
+                <div className="space-y-2">
+                    <Label htmlFor="list_cutoff_at">Student List Cutoff Date</Label>
+                    <Input id="list_cutoff_at" type="date" {...form.register('list_cutoff_at')} />
+                    <p className="text-xs text-muted-foreground">Bookings after this day go to the bottom of the final list, in booking order. Leave empty for none.</p>
                 </div>
             </div>
             <div className="md:col-span-2 flex items-center space-x-2 pt-4">
@@ -297,6 +307,13 @@ export default function ManageConvocationCeremoniesPage() {
                                                             <Package className="mr-2 h-4 w-4" /> Packages
                                                         </Link>
                                                     </Button>
+                                                    <Button asChild variant="outline" size="sm">
+                                                        <Link href={`/admin/manage/convocation-medals?ceremonyId=${c.id}`}>
+                                                            <Medal className="mr-2 h-4 w-4" /> Medals
+                                                        </Link>
+                                                    </Button>
+                                                    <FinalReportButton convocationId={String(c.id)} sessionCount={Number(c.session_count)} />
+                                                    <FinalizeListButton convocationId={String(c.id)} finalizedAt={c.list_finalized_at} />
                                                     <Button variant="outline" size="sm" onClick={() => {
                                                         setCeremonyForUpload(c);
                                                         setIsUploadDialogOpen(true);
