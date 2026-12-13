@@ -51,3 +51,11 @@ export const studentMedals = (booking: StudentPassBooking) => (booking.list_fina
 
 /** The admission PDF is available to the student only once the convocation list is finalized. */
 export const canDownloadPass = (booking: StudentPassBooking): boolean => !!booking.list_finalized;
+
+/** True once the ceremony day (held_on) has passed; no or bad date means not over. */
+export const ceremonyOver = (heldOn: string | null | undefined, now: Date = new Date()): boolean => {
+    const day = (heldOn ?? '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    return day < today;
+};
