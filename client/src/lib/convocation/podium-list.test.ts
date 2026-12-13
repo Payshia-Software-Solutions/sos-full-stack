@@ -16,7 +16,7 @@ describe('podiumRows', () => {
 
     it('shows ceremony number, name with initials, course and medal', () => {
         const [b] = studentListByCourse([row('1', 95, { ceremony_number: '3M', name_with_initials: 'A. B. Perera', medals: ['Gold Medal'] })]);
-        expect(podiumRows(b)).toEqual([[1, '3M', 'A. B. Perera', 'CPCC31', 'Gold Medal']]);
+        expect(podiumRows(b)).toEqual([[1, '3M', 'A. B. Perera', 'Course A', 'Gold Medal']]);
     });
 
     it('shows - without a ceremony number and falls back to the name on certificate', () => {
@@ -30,7 +30,7 @@ describe('podiumRows', () => {
             row('1', 70, { parent_course_name: 'Certificate Course in Pharmacy Practice', course_code: 'CPCC31' }),
         ]);
         const [cells] = podiumRows(b);
-        expect(cells[3]).toBe('CPCC35 / CPCC31');
+        expect(cells[3]).toBe('Advanced Course in Pharmacy Practice + Certificate Course in Pharmacy Practice');
         expect(String(cells[4])).toContain('Adv: Gold Medal');
     });
 

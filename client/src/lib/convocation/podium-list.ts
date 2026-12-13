@@ -11,7 +11,7 @@ export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
         i + 1,
         r.ceremony_number || '-',
         r.name_with_initials?.trim() || r.name_on_certificate || '',
-        r.certificate ? `${r.course_code} / ${r.certificate.course_code}` : r.course_code,
+        r.certificate ? `${r.parent_course_name ?? ''} + ${r.certificate.parent_course_name ?? ''}` : r.parent_course_name ?? '',
         medalText(r),
     ]);
 
