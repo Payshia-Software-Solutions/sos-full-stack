@@ -43,10 +43,10 @@ class ConvocationReportMath
     public static function studentList(array $medalRows, array $regs): array
     {
         $activeRefs = [];
-        $dateByRef = [];
+        $regByRef = [];
         foreach ($regs as $r) {
             if (self::isActive($r)) $activeRefs[(string)$r['reference_number']] = true;
-            $dateByRef[(string)$r['reference_number']] = $r['registered_at'] ?? null;
+            $regByRef[(string)$r['reference_number']] = $r;
         }
         $rows = [];
         foreach ($medalRows as $m) {
@@ -64,7 +64,9 @@ class ConvocationReportMath
                     'batch_name' => $m['batch_name'],
                     'result' => (float)$m['result'],
                     'medals' => [],
-                    'registered_at' => $dateByRef[$ref] ?? null,
+                    'registered_at' => $regByRef[$ref]['registered_at'] ?? null,
+                    'ceremony_number' => $regByRef[$ref]['ceremony_number'] ?? null,
+                    'name_with_initials' => $regByRef[$ref]['name_with_initials'] ?? null,
                 ];
             }
             if ((string)$m['medal_name'] !== '' && !in_array($m['medal_name'], $rows[$key]['medals'], true)) {

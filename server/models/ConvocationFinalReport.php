@@ -29,7 +29,9 @@ class ConvocationFinalReport
                    cr.package_id, cr.session, cr.additional_seats, cr.refreshment_tokens, cr.payment_amount,
                    cr.payment_status, cr.registration_status, cr.registered_at,
                    (SELECT u.name_on_certificate FROM user_full_details u
-                    WHERE u.username = cr.student_number ORDER BY u.id DESC LIMIT 1) AS name_on_certificate
+                    WHERE u.username = cr.student_number ORDER BY u.id DESC LIMIT 1) AS name_on_certificate,
+                   (SELECT u.name_with_initials FROM user_full_details u
+                    WHERE u.username = cr.student_number ORDER BY u.id DESC LIMIT 1) AS name_with_initials
             FROM convocation_registrations cr
             WHERE cr.convocation_id = ?
             ORDER BY cr.registration_id");

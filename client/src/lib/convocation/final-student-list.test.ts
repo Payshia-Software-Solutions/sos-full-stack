@@ -244,3 +244,30 @@ describe('cutoff date', () => {
         expect(lists.map(l => l.parent_course_name)).toEqual(['Course A']);
     });
 });
+
+describe('studentListByCourse: one row per booking', () => {
+    const lists = (l: ReturnType<typeof studentListByCourse>) => l.map(b => [b.parent_course_name, b.rows.map(r => r.reference_number)]);
+
+    it('lists a booking with several courses only in its first list', () => {
+        expect(lists(studentListByCourse([
+            row('1', 80, [], 'CPCC35', 'Advanced Course in Pharmacy Practice'),
+            row('1', 0, [], 'WS1', 'Workshop in Pharmacy Practice'),
+            row('2', 0, [], 'WS1', 'Workshop in Pharmacy Practice'),
+        ]))).toEqual([['Advanced Course in Pharmacy Practice', ['1']], ['Workshop in Pharmacy Practice', ['2']]]);
+    });
+
+    it('lists a booking with two batches of one course once', () => {
+        expect(lists(studentListByCourse([
+            row('1', 0, [], 'WS1', 'Workshop in Pharmacy Practice'),
+            row('1', 0, [], 'WS2', 'Workshop in Pharmacy Practice'),
+        ]))).toEqual([['Workshop in Pharmacy Practice', ['1']]]);
+    });
+
+    it('lists a merit booking only under Merits, even with merits in two courses', () => {
+        expect(lists(studentListByCourse([
+            row('1', 95, ['Merit Medal'], 'A1', 'Course A'),
+            row('1', 90, ['Merit Medal'], 'B1', 'Course B'),
+            row('1', 0, [], 'WS1', 'Workshop in Pharmacy Practice'),
+        ]))).toEqual([['Merits', ['1']]]);
+    });
+});
