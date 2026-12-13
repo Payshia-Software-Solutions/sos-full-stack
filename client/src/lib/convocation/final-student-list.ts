@@ -110,7 +110,7 @@ export const LATE_LIST = 'Late bookings (after cutoff)';
  * once each into a last "Late bookings" list, in booking order (registered_at, then booking id).
  * No cutoff: every booking is sorted.
  */
-export const studentListByCourse = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] => {
+const listsWithCutoff = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] => {
     if (!cutoff) return sortedLists(list);
     const isLate = (r: StudentListRow) => !!r.registered_at && r.registered_at > cutoff;
     const lists = sortedLists(list.filter(r => !isLate(r)));
@@ -128,6 +128,25 @@ export const studentListByCourse = (list: StudentListRow[], cutoff?: string | nu
     return lateRows.length
         ? [...lists, { parent_course_name: LATE_LIST, graded: true, combined: false, late: true, rows: lateRows }]
         : lists;
+};
+
+/**
+ * Each booking appears once: in the first list it falls in (Merits first, then Advanced + Certificate, ...).
+ * A booking with several courses or batches is left out of the later lists, and a list left empty is dropped.
+ * Ceremony numbers follow the first appearance, so they match this list.
+ */
+export const studentListByCourse = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] => {
+    const seen = new Set<string>();
+    return listsWithCutoff(list, cutoff)
+        .map(b => ({
+            ...b,
+            rows: b.rows.filter(r => {
+                if (seen.has(r.reference_number)) return false;
+                seen.add(r.reference_number);
+                return true;
+            }),
+        }))
+        .filter(b => b.rows.length > 0);
 };
 
 /** Rows of one session; no session given keeps every row. */

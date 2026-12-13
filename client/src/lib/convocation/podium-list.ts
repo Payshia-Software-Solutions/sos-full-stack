@@ -14,17 +14,9 @@ export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
         r.name_with_initials?.trim() || r.name_on_certificate || '',
     ]);
 
-/**
- * The student list sections, but a Merits student is read only once: under Merits.
- * Their rows are removed from the later lists, and a list left empty is dropped.
- */
-export const podiumSections = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] => {
-    const sections = studentListByCourse(list, cutoff);
-    const meritRefs = new Set(sections.filter(b => b.merits).flatMap(b => b.rows.map(r => r.reference_number)));
-    return sections
-        .map(b => (b.merits ? b : { ...b, rows: b.rows.filter(r => !meritRefs.has(r.reference_number)) }))
-        .filter(b => b.rows.length > 0);
-};
+/** The student list sections: each booking already appears once (see studentListByCourse). */
+export const podiumSections = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] =>
+    studentListByCourse(list, cutoff);
 
 /** A4 portrait PDF, one section per page, large text for reading at the podium. */
 export const buildPodiumListPdf = (r: ConvocationFinalReport, session?: number): jsPDF => {
