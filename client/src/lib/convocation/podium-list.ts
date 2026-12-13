@@ -27,9 +27,9 @@ export const podiumSections = (list: StudentListRow[], cutoff?: string | null): 
         .filter(b => b.rows.length > 0);
 };
 
-/** A4 portrait PDF, one section per page, large text for reading at the podium. */
+/** A4 landscape PDF, one section per page, large text for reading at the podium. */
 export const buildPodiumListPdf = (r: ConvocationFinalReport, session?: number): jsPDF => {
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
     const subtitle = `${r.overview.convocation_name}${session !== undefined ? ` | Session ${session}` : ''}`;
     const sections = podiumSections(forSession(r.student_list ?? [], session), r.overview.list_cutoff_at);
     if (sections.length === 0) {
