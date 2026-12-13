@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { studentCeremonyNumber, studentStatus, medalsByBatch } from './student-pass';
+import { studentCeremonyNumber, studentStatus, medalsByBatch, studentMedals, canDownloadPass } from './student-pass';
 
 describe('studentCeremonyNumber', () => {
     it('hides every number until the list is finalized', () => {
@@ -53,5 +53,21 @@ describe('medalsByBatch', () => {
                 { course_id: '2', course_code: 'B1', medal_type_id: 0, name: null },
             ],
         })).toEqual([{ course_code: 'A1', names: ['Gold Medal'] }]);
+    });
+});
+
+describe('before the list is finalized', () => {
+    const medals = [{ course_code: 'CPCC35', name: 'Gold Medal' }] as never;
+
+    it('hides medals until finalized', () => {
+        expect(studentMedals({ list_finalized: false, course_medals: medals, medal_name: 'Gold Medal' })).toEqual([]);
+        expect(studentMedals({ course_medals: medals })).toEqual([]);
+        expect(studentMedals({ list_finalized: true, course_medals: medals })).toEqual([{ course_code: 'CPCC35', names: ['Gold Medal'] }]);
+    });
+
+    it('allows the admission PDF only once finalized', () => {
+        expect(canDownloadPass({ list_finalized: false })).toBe(false);
+        expect(canDownloadPass({})).toBe(false);
+        expect(canDownloadPass({ list_finalized: true })).toBe(true);
     });
 });
