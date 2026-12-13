@@ -42,3 +42,9 @@ export const medalsByBatch = (booking: StudentPassBooking): { course_code: strin
     const names = (booking.medal_name ?? '').split(',').map(n => n.trim()).filter(Boolean);
     return names.length ? [{ course_code: '', names }] : [];
 };
+
+/** Medals a student may see: none until the convocation list is finalized. */
+export const studentMedals = (booking: StudentPassBooking) => (booking.list_finalized ? medalsByBatch(booking) : []);
+
+/** The admission PDF is available to the student only once the convocation list is finalized. */
+export const canDownloadPass = (booking: StudentPassBooking): boolean => !!booking.list_finalized;

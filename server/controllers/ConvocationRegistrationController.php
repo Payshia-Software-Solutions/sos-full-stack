@@ -1553,6 +1553,10 @@ class ConvocationRegistrationController
             } else {
                 $medalsHtml = '<span style="color: #64748b; font-size: 10px; font-style: italic;">Standard Graduand (No special academic awards assigned)</span>';
             }
+            // Medals, like the ceremony number, are shown only once the convocation list is finalized
+            if (!$listFinalized) {
+                $medalsHtml = '<span style="color: #64748b; font-size: 10px; font-style: italic;">Not Finalized</span>';
+            }
             $email = htmlspecialchars($user['e_mail'] ?? 'N/A');
 
             $vipSeatsCount = !empty($pkg['vip_seat']) ? (int)$pkg['vip_seat'] : 0;
