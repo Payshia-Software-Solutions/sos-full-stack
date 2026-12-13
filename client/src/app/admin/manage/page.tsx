@@ -1,7 +1,7 @@
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ArrowRight, UserPlus, CreditCard, ClipboardList, Truck, GraduationCap, Award, Settings, KeyRound, FileSignature, Banknote, Video, Search, UserCheck, Megaphone, UserCog, BookOpen, BarChart, Cake, Library, Percent, Briefcase, BookText, BrainCircuit, ClipboardCheck, FileCheck, Users, MessageSquare, ShieldCheck, Star, RotateCcw, Gamepad2 } from "lucide-react";
+import { ArrowRight, UserPlus, CreditCard, ClipboardList, Truck, GraduationCap, Award, Settings, KeyRound, FileSignature, Banknote, Video, Search, UserCheck, Megaphone, UserCog, BookOpen, BarChart, Cake, Library, Percent, Briefcase, BookText, BrainCircuit, ClipboardCheck, FileCheck, Users, MessageSquare, ShieldCheck, Star, RotateCcw, Gamepad2, CopyX } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState, useEffect } from 'react';
 import { cn } from "@/lib/utils";
@@ -219,6 +219,13 @@ const managementTasks: ManagementTask[] = [
     description: "Process and manage requests for certificates.",
     icon: <Award className="w-8 h-8 text-white" />,
     href: "/admin/manage/certificate-orders",
+    category: "Certificates & Convocation"
+  },
+  {
+    title: "Certificate Duplicates",
+    description: "Students with one course claimed by two bookings/orders.",
+    icon: <CopyX className="w-8 h-8 text-white" />,
+    href: "/admin/manage/certificate-duplicates",
     category: "Certificates & Convocation"
   },
    {

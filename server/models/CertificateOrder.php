@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../helpers/SchemaGuard.php';
 // models/CertificateOrder.php
 
 class CertificateOrder
@@ -23,13 +24,13 @@ class CertificateOrder
     // Read all certificate orders
     public function getAllOrders()
     {
-        $this->ensureTrackingColumnsExist();
+        schemaEnsureOnce(__FILE__, 'ensureTrackingColumnsExist', fn() => $this->ensureTrackingColumnsExist());
         $sql = "SELECT 
             o.`id`, 
             o.`created_by`, 
             o.`created_at`, 
             o.`updated_at`, 
-            o.`course_code`, 
+            o.`course_code`, o.`batch_codes`, 
             o.`mobile`, 
             o.`address_line1`, 
             o.`address_line2`, 
@@ -55,9 +56,10 @@ class CertificateOrder
             o.`print_status`
         FROM 
             `cc_certificate_order` o
-        LEFT JOIN 
-            `user_full_details` u ON o.`created_by` = u.`username`
-        ORDER BY 
+        LEFT JOIN
+            -- username is latin1, created_by is utf8mb4: convert our side so the username index is used
+            `user_full_details` u ON u.`username` = CONVERT(o.`created_by` USING latin1)
+        ORDER BY
             o.`id` DESC;
         ";
         $stmt = $this->pdo->query($sql);
@@ -71,7 +73,7 @@ class CertificateOrder
             o.`created_by`, 
             o.`created_at`, 
             o.`updated_at`, 
-            o.`course_code`, 
+            o.`course_code`, o.`batch_codes`, 
             o.`mobile`, 
             o.`address_line1`, 
             o.`address_line2`, 
@@ -113,7 +115,7 @@ class CertificateOrder
             o.`created_by`, 
             o.`created_at`, 
             o.`updated_at`, 
-            o.`course_code`, 
+            o.`course_code`, o.`batch_codes`, 
             o.`mobile`, 
             o.`address_line1`, 
             o.`address_line2`, 
@@ -149,13 +151,13 @@ class CertificateOrder
     }
 
     // Create a new certificate order
-    public function createOrder($created_by, $course_code, $mobile, $address_line1, $address_line2, $city_id, $district, $type, $payment, $package_id, $certificate_id, $certificate_status, $cod_amount, $is_active, $garlent, $scroll, $certificate_file, $payment_slip)
+    public function createOrder($created_by, $course_code, $mobile, $address_line1, $address_line2, $city_id, $district, $type, $payment, $package_id, $certificate_id, $certificate_status, $cod_amount, $is_active, $garlent, $scroll, $certificate_file, $payment_slip, $batch_codes = null)
     {
         $stmt = $this->pdo->prepare("
-            INSERT INTO cc_certificate_order (created_by, course_code, mobile, address_line1, address_line2, city_id,district, type, payment, package_id, certificate_id, certificate_status, cod_amount, is_active, garlent, scroll, certificate_file, payment_slip)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO cc_certificate_order (created_by, course_code, batch_codes, mobile, address_line1, address_line2, city_id,district, type, payment, package_id, certificate_id, certificate_status, cod_amount, is_active, garlent, scroll, certificate_file, payment_slip)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ");
-        $stmt->execute([$created_by, $course_code, $mobile, $address_line1, $address_line2, $city_id, $district, $type, $payment, $package_id, $certificate_id, $certificate_status, $cod_amount, $is_active, $garlent, $scroll, $certificate_file, $payment_slip]);
+        $stmt->execute([$created_by, $course_code, $batch_codes, $mobile, $address_line1, $address_line2, $city_id, $district, $type, $payment, $package_id, $certificate_id, $certificate_status, $cod_amount, $is_active, $garlent, $scroll, $certificate_file, $payment_slip]);
 
         $order_id = $this->pdo->lastInsertId();
         return $order_id;
@@ -222,7 +224,7 @@ class CertificateOrder
     // Update certificate order status and tracking details
     public function updateOrderStatus($orderId, $status, $trackingNumber = null, $courierService = null)
     {
-        $this->ensureTrackingColumnsExist();
+        schemaEnsureOnce(__FILE__, 'ensureTrackingColumnsExist', fn() => $this->ensureTrackingColumnsExist());
         $stmt = $this->pdo->prepare("UPDATE cc_certificate_order SET certificate_status = ?, tracking_number = ?, courier_service = ? WHERE id = ?");
         return $stmt->execute([$status, $trackingNumber, $courierService, $orderId]);
     }

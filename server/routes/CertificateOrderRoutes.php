@@ -14,6 +14,11 @@ return [
         return $certificateOrderController->getOrders();
     },
 
+    // GET duplicate certificate claims (same student + course in two bookings/orders) for the admin report
+    'GET /certificate-orders/duplicates/$' => function () use ($certificateOrderController) {
+        return $certificateOrderController->getDuplicates();
+    },
+
     // GET all certificate orders by course code
     'GET /certificate-orders/course/([A-Za-z0-9]+)/$' => function ($courseCode) use ($certificateOrderController) {
         return $certificateOrderController->getOrdersByCourseCode($courseCode);

@@ -400,6 +400,8 @@ export default function CreateConvocationBookingPage() {
     formData.append('student_number', studentData.studentInfo.username);
     // Several batches of one course share a parent id: send each course once
     formData.append('course_id', Array.from(new Set(selectedEnrollments.map(e => String(e.parent_course_id)))).join(','));
+    // The exact batch picked for each course; the server checks it against the student's enrollments
+    formData.append('batch_codes', selectedEnrollments.map(e => e.course_code).filter(Boolean).join(','));
     formData.append('package_id', selectedPackageId);
     formData.append('convocation_id', selectedCeremonyId);
     formData.append('payment_amount', String(totalPrice));

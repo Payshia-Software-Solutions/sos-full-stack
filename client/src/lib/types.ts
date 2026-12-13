@@ -232,6 +232,8 @@ export interface ConvocationRegistration {
     reference_number: string;
     student_number: string;
     course_id: string;
+    /** Batch codes (course.course_code) the booking is for, comma separated; null on old rows the backfill could not resolve */
+    batch_codes?: string | null;
     package_id: string;
     event_id: string | null;
     payment_status: string;
@@ -327,6 +329,12 @@ export interface CertificateOrder {
   scroll?: string;
   certificate_file?: string;
   payment_slip?: string | null;
+  /** Batch codes (course.course_code) the order is for, comma separated; null on old rows the backfill could not resolve */
+  batch_codes?: string | null;
+  // Returned by GET /certificate-orders (tracking columns added to cc_certificate_order)
+  status?: string;
+  tracking_number?: string | null;
+  courier_service?: string | null;
 }
 
 export interface CreateCertificateOrderPayload {

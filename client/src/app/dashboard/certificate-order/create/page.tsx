@@ -7,7 +7,8 @@ import { useQuery, useMutation } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { getStudentFullInfo } from '@/lib/actions/users';
 import { createCertificateOrder, getConvocationRegistrationsByStudent, getCertificateOrdersByStudent } from '@/lib/actions/certificates';
-import type { FullStudentData, StudentEnrollment, ConvocationRegistration, CertificateOrder } from '@/lib/types';
+import { getStudentKycStatus } from '@/lib/actions/kyc';
+import type { FullStudentData, StudentEnrollment, ConvocationRegistration, CertificateOrder, StudentDocumentVerification } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,7 +17,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from '@/hooks/use-toast';
-import { ArrowLeft, ArrowRight, CheckCircle, Award, Loader2, Home, Truck, Copy, AlertCircle, XCircle, ChevronDown, ListOrdered, PlusCircle, FileText, Sparkles, ScrollText, Check, Paperclip } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle, Award, Loader2, Home, Truck, Copy, AlertCircle, XCircle, ChevronDown, ListOrdered, PlusCircle, FileText, Sparkles, ScrollText, Check, Paperclip, ShieldAlert } from 'lucide-react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
@@ -50,7 +51,7 @@ const addressFormSchema = z.object({
 
 type AddressFormValues = z.infer<typeof addressFormSchema>;
 
-type OrderStep = 'loading' | 'selection' | 'form' | 'confirmation' | 'success' | 'error';
+type OrderStep = 'loading' | 'selection' | 'form' | 'confirmation' | 'success' | 'error' | 'kyc_required';
 
 interface City {
     id: string;
@@ -142,6 +143,23 @@ export default function CreateCertificateOrderPage() {
     enabled: !!user?.username,
   });
 
+  const { data: kycDetails, isLoading: isLoadingKyc } = useQuery<StudentDocumentVerification>({
+    queryKey: ['studentKycStatus', user?.username],
+    queryFn: () => getStudentKycStatus(user?.username || ''),
+    enabled: !!user?.username,
+  });
+
+  const userVer = (user?.verification_status || '').toLowerCase();
+  const docStatus = (kycDetails?.status || '').toLowerCase();
+  const kycUserVer = (kycDetails?.user_verification_status || '').toLowerCase();
+  const isKycVerified =
+    userVer === 'verified' ||
+    userVer === 'approved' ||
+    docStatus === 'approved' ||
+    docStatus === 'verified' ||
+    kycUserVer === 'verified' ||
+    kycUserVer === 'approved';
+
   const activeBookedCourseIds = useMemo(() => {
     if (!convocationBookings) return new Set<string>();
     const ids = new Set<string>();
@@ -164,7 +182,8 @@ export default function CreateCertificateOrderPage() {
     if (!certificateOrders) return new Set<string>();
     const ids = new Set<string>();
     certificateOrders
-      .filter(order => order.certificate_status === 'Pending' || order.certificate_status === 'Printed')
+      // Any order that was not cancelled/rejected uses up the certificate for its courses
+      .filter(order => !['cancelled', 'canceled', 'rejected'].includes((order.certificate_status || '').trim().toLowerCase()))
       .forEach(order => {
         order.course_code.split(',').forEach(id => {
           if (id.trim()) ids.add(id.trim());
@@ -183,7 +202,7 @@ export default function CreateCertificateOrderPage() {
 
   useEffect(() => {
     resetAllState();
-    const isLoading = isLoadingStudent || isLoadingBookings || isLoadingOrders;
+    const isLoading = isLoadingStudent || isLoadingBookings || isLoadingOrders || isLoadingKyc;
     if (isLoading) {
       setStep('loading');
       return;
@@ -191,6 +210,11 @@ export default function CreateCertificateOrderPage() {
     if (isError) {
       setErrorDetails({ message: error.message });
       setStep('error');
+      return;
+    }
+    // Guard: KYC must be approved before ordering a certificate
+    if (!isKycVerified) {
+      setStep('kyc_required');
       return;
     }
     if (studentData) {
@@ -226,8 +250,11 @@ export default function CreateCertificateOrderPage() {
       
       if (allEnrollments.length > 0) {
         const eligibleEnrollments = allEnrollments.filter(e => e.certificate_eligibility);
-        const availableForOrder = eligibleEnrollments.filter(e => 
-            !activeBookedCourseIds.has(e.parent_course_id)
+        // One certificate per course: skip courses booked for convocation or already ordered
+        const availableForOrder = eligibleEnrollments.filter(e =>
+            !activeBookedCourseIds.has(String(e.parent_course_id)) &&
+            !activeOrderedCourseIds.has(String(e.parent_course_id)) &&
+            !activeOrderedCourseIds.has(String(e.course_code))
         );
 
         if (availableForOrder.length === 0) {
@@ -248,7 +275,7 @@ export default function CreateCertificateOrderPage() {
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoadingStudent, isLoadingBookings, isLoadingOrders, isError, studentData, error]);
+  }, [isLoadingStudent, isLoadingBookings, isLoadingOrders, isLoadingKyc, isKycVerified, isError, studentData, error]);
 
 
   const createOrderMutation = useMutation({
@@ -345,6 +372,8 @@ export default function CreateCertificateOrderPage() {
     selectedEnrollments.forEach(enrollment => {
         formData.append("course_id[]", enrollment.parent_course_id);
     });
+    // The exact batch picked for each course; the server checks it against the student's enrollments
+    formData.append("batch_codes", selectedEnrollments.map(e => e.course_code).filter(Boolean).join(","));
 
     if (orderGarland) formData.append("garlent", "1");
     if (orderScroll) formData.append("scroll", "1");
@@ -713,6 +742,73 @@ export default function CreateCertificateOrderPage() {
             </CardFooter>
           </>
         );
+
+            case 'kyc_required': {
+                const kycStatus = docStatus || userVer || 'not_submitted';
+                return (
+                    <>
+                        <CardHeader className="text-center pb-2 pt-8">
+                            <div className="mx-auto w-16 h-16 rounded-full bg-amber-500/10 flex items-center justify-center mb-3 text-amber-600 dark:text-amber-400 border-2 border-amber-500/20">
+                                <ShieldAlert className="w-8 h-8" />
+                            </div>
+                            <CardTitle className="text-2xl font-bold">Identity Verification (KYC) Required</CardTitle>
+                            <CardDescription className="max-w-lg mx-auto text-sm mt-1">
+                                Student Document Verification (KYC) must be approved before you can order a certificate.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-6 pt-4 max-w-xl mx-auto pb-8">
+                            <div className="p-4 rounded-xl border bg-muted/30 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs uppercase font-bold text-muted-foreground tracking-wider">Your KYC Status:</span>
+                                    <Badge
+                                        variant="outline"
+                                        className={
+                                            kycStatus === 'pending'
+                                                ? "bg-amber-50 text-amber-800 border-amber-300 font-bold"
+                                                : kycStatus === 'rejected'
+                                                ? "bg-red-50 text-red-800 border-red-300 font-bold"
+                                                : "bg-muted text-muted-foreground font-bold"
+                                        }
+                                    >
+                                        {kycStatus === 'pending' ? 'Under Review' : kycStatus === 'rejected' ? 'Rejected' : 'Not Submitted'}
+                                    </Badge>
+                                </div>
+
+                                {kycStatus === 'pending' && (
+                                    <p className="text-xs text-muted-foreground leading-relaxed">
+                                        Your verification documents have been submitted and are awaiting review by our administration. Once approved, certificate ordering will unlock automatically.
+                                    </p>
+                                )}
+
+                                {kycStatus === 'rejected' && (
+                                    <div className="text-xs text-red-700 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg border border-red-200 dark:border-red-900 space-y-1">
+                                        <p className="font-semibold">Rejection Reason:</p>
+                                        <p>{kycDetails?.rejection_reason || 'Documents did not meet verification criteria. Please re-upload corrected copies.'}</p>
+                                    </div>
+                                )}
+
+                                {kycStatus !== 'pending' && kycStatus !== 'rejected' && (
+                                    <p className="text-xs text-muted-foreground leading-relaxed">
+                                        Upload your National Identity Card (NIC) and educational certificates so we can issue your official certificate in your verified name.
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                                <Button asChild className="flex-1 font-bold h-11" size="lg">
+                                    <Link href="/dashboard/kyc" className="flex items-center justify-center gap-2">
+                                        {kycStatus === 'pending' ? 'View Submitted Documents' : 'Complete KYC Verification Now'}
+                                        <ArrowRight className="w-4 h-4" />
+                                    </Link>
+                                </Button>
+                                <Button asChild variant="outline" className="h-11">
+                                    <Link href="/dashboard/certificate-order">Back to Orders</Link>
+                                </Button>
+                            </div>
+                        </CardContent>
+                    </>
+                );
+            }
 
             case 'error':
                 return (

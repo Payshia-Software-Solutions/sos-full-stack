@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../helpers/SchemaGuard.php';
 // models/PasswordResetModel.php
 
 class PasswordResetModel
@@ -8,7 +9,7 @@ class PasswordResetModel
     public function __construct($pdo)
     {
         $this->pdo = $pdo;
-        $this->ensureTableExists();
+        schemaEnsureOnce(__FILE__, 'ensureTableExists', fn() => $this->ensureTableExists());
     }
 
     /**

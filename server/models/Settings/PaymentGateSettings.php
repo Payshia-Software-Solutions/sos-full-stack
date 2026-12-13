@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../helpers/SchemaGuard.php';
 // models/Settings/PaymentGateSettings.php
 
 class PaymentGateSettings
@@ -8,7 +9,7 @@ class PaymentGateSettings
     public function __construct($pdo)
     {
         $this->pdo = $pdo;
-        $this->ensureTable();
+        schemaEnsureOnce(__FILE__, 'ensureTable', fn() => $this->ensureTable());
     }
 
     private function ensureTable()
@@ -103,9 +104,10 @@ class PaymentGateSettings
      * @param float $balance
      * @return array [is_locked => bool, settings => array]
      */
-    public function evaluateLock($balance)
+    public function evaluateLock($balance, $settings = null)
     {
-        $settings = $this->getSettings();
+        // Callers evaluating many balances in one request can pass settings fetched once
+        $settings = $settings ?? $this->getSettings();
         if (!$settings['is_active']) {
             return [
                 'is_locked' => false,
