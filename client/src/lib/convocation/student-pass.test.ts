@@ -20,9 +20,11 @@ describe('studentCeremonyNumber', () => {
 });
 
 describe('studentStatus', () => {
-    it('never shows confirmed before the list is finalized', () => {
-        expect(studentStatus({ list_finalized: false, registration_status: 'confirmed' })).toBe('pending');
-        expect(studentStatus({ list_finalized: false, registration_status: 'paid' })).toBe('pending');
+    it('shows every active booking as registered before the list is finalized', () => {
+        expect(studentStatus({ list_finalized: false, registration_status: 'confirmed' })).toBe('registered');
+        expect(studentStatus({ list_finalized: false, registration_status: 'paid' })).toBe('registered');
+        expect(studentStatus({ list_finalized: false, registration_status: 'pending' })).toBe('registered');
+        expect(studentStatus({ registration_status: 'Pending' })).toBe('registered');
         expect(studentStatus({ list_finalized: true, registration_status: 'confirmed' })).toBe('confirmed');
         expect(studentStatus({ list_finalized: false, registration_status: 'canceled' })).toBe('canceled');
     });

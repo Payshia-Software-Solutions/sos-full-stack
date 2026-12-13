@@ -21,10 +21,13 @@ const realNumber = (n?: string | null) => {
 export const studentCeremonyNumber = (booking: StudentPassBooking, importedNumber?: string | null): string | null =>
     booking.list_finalized ? realNumber(booking.ceremony_number) ?? realNumber(importedNumber) : null;
 
-/** Booking status a student sees: "confirmed" (or "paid") shows as "pending" until the list is finalized. */
+/**
+ * Booking status a student sees. Until the list is finalized every active booking shows "registered"
+ * (neither "pending" nor "confirmed"); rejected and canceled bookings keep their status.
+ */
 export const studentStatus = (booking: StudentPassBooking): string => {
     const s = (booking.registration_status ?? '').trim().toLowerCase();
-    if (!booking.list_finalized && (s === 'confirmed' || s === 'paid')) return 'pending';
+    if (!booking.list_finalized && s !== 'rejected' && s !== 'canceled') return 'registered';
     return s;
 };
 

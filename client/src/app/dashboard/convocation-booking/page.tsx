@@ -45,6 +45,7 @@ const PARENT_SEAT_RATE = 750;
 const getStatusBadge = (status: string) => {
     switch (status?.toLowerCase()) {
         case 'pending': return <Badge variant="secondary">Pending</Badge>;
+        case 'registered': return <Badge variant="outline" className="border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">Registered</Badge>;
         case 'paid':
         case 'confirmed': 
             return <Badge variant="default" className="bg-green-600">Confirmed</Badge>;
