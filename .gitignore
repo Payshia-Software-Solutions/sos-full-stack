@@ -8,3 +8,7 @@
 
 # Schema-check flags (helpers/SchemaGuard.php), per server
 server/tmp/schema-checks/
+
+# Local data backups (contain student personal data)
+server/*backup*.json
+server/created_at_before.json
