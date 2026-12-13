@@ -1,7 +1,7 @@
 "use client";
 
 import { LMS_API_URL } from "@/lib/config";
-import { canDownloadPass, studentCeremonyNumber, studentMedals, studentStatus } from '@/lib/convocation/student-pass';
+import { canDownloadPass, ceremonyOver, studentCeremonyNumber, studentMedals, studentStatus } from '@/lib/convocation/student-pass';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -45,6 +45,7 @@ const PARENT_SEAT_RATE = 750;
 const getStatusBadge = (status: string) => {
     switch (status?.toLowerCase()) {
         case 'pending': return <Badge variant="secondary">Pending</Badge>;
+        case 'registered': return <Badge variant="outline" className="border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">Registered</Badge>;
         case 'paid':
         case 'confirmed': 
             return <Badge variant="default" className="bg-green-600">Confirmed</Badge>;
@@ -143,9 +144,9 @@ const ConvocationPass = ({
     if (isInactiveBooking) {
         return null;
     }
-    // Closed ceremonies (accept_booking off) keep the record only: no ticket and no admission PDF
     const passCeremony = ceremonies?.find(c => String(c.id) === String(booking.convocation_id));
-    if (passCeremony && String(passCeremony.accept_booking) !== '1') {
+    // After the ceremony day only the booking record stays (closed bookings still get their pass)
+    if (ceremonyOver(passCeremony?.held_on)) {
         return null;
     }
     // No pass until the convocation list is finalized: numbers and awards can still change
@@ -473,8 +474,8 @@ const BookingDetailCard = ({
         return ceremonies?.find(c => String(c.id) === String(booking.convocation_id));
     }, [ceremonies, booking.convocation_id]);
 
-    // Closed ceremonies (accept_booking off) show the record only, no admission slip download
-    const isCeremonyOpen = !ceremony || String(ceremony.accept_booking) === '1';
+    // After the ceremony day: the record only, no admission slip download (closed bookings still get it)
+    const isCeremonyOpen = !ceremonyOver(ceremony?.held_on);
 
     const convocationDateDetail = useMemo(() => {
         if (!ceremony?.held_on) return null;
