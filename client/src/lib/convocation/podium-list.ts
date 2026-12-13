@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { ConvocationFinalReport } from '../actions/convocation-report';
+import type { ConvocationFinalReport, StudentListRow } from '../actions/convocation-report';
 import { forSession, medalText, studentListByCourse, type StudentListCourse } from './final-student-list';
 
 /** Podium list: the final student list order, read out at the ceremony. */
@@ -15,11 +15,23 @@ export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
         medalText(r),
     ]);
 
+/**
+ * The student list sections, but a Merits student is read only once: under Merits.
+ * Their rows are removed from the later lists, and a list left empty is dropped.
+ */
+export const podiumSections = (list: StudentListRow[], cutoff?: string | null): StudentListCourse[] => {
+    const sections = studentListByCourse(list, cutoff);
+    const meritRefs = new Set(sections.filter(b => b.merits).flatMap(b => b.rows.map(r => r.reference_number)));
+    return sections
+        .map(b => (b.merits ? b : { ...b, rows: b.rows.filter(r => !meritRefs.has(r.reference_number)) }))
+        .filter(b => b.rows.length > 0);
+};
+
 /** A4 portrait PDF, one section per page, large text for reading at the podium. */
 export const buildPodiumListPdf = (r: ConvocationFinalReport, session?: number): jsPDF => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const subtitle = `${r.overview.convocation_name}${session !== undefined ? ` | Session ${session}` : ''}`;
-    const sections = studentListByCourse(forSession(r.student_list ?? [], session), r.overview.list_cutoff_at);
+    const sections = podiumSections(forSession(r.student_list ?? [], session), r.overview.list_cutoff_at);
     if (sections.length === 0) {
         doc.setFontSize(16);
         doc.text('Podium List', 14, 18);

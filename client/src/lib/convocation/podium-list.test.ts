@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { podiumRows, buildPodiumListPdf, PODIUM_HEAD } from './podium-list';
+import { podiumRows, podiumSections, buildPodiumListPdf, PODIUM_HEAD } from './podium-list';
 import { studentListByCourse } from './final-student-list';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 import type { StudentListRow } from '../actions/convocation-report';
@@ -39,6 +39,19 @@ describe('podiumRows', () => {
         const names = studentListByCourse(list).flatMap(b => b.rows.map(r => r.reference_number));
         const podium = studentListByCourse(list).flatMap(b => podiumRows(b).map((_, i) => b.rows[i].reference_number));
         expect(podium).toEqual(names);
+    });
+});
+
+describe('podiumSections', () => {
+    it('lists a Merits student only once, under Merits', () => {
+        const sections = podiumSections([row('1', 95, { medals: ['Merit Medal'] }), row('2', 80)]);
+        expect(sections.map(b => [b.parent_course_name, b.rows.map(r => r.reference_number)]))
+            .toEqual([['Merits', ['1']], ['Course A', ['2']]]);
+    });
+
+    it('drops a course list left with only Merits students', () => {
+        const sections = podiumSections([row('1', 95, { medals: ['Merit Medal'] })]);
+        expect(sections.map(b => b.parent_course_name)).toEqual(['Merits']);
     });
 });
 
