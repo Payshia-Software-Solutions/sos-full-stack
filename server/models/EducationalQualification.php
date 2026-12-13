@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../helpers/SchemaGuard.php';
 
 class EducationalQualification
 {
@@ -7,7 +8,7 @@ class EducationalQualification
     public function __construct($pdo)
     {
         $this->pdo = $pdo;
-        $this->ensureTable();
+        schemaEnsureOnce(__FILE__, 'ensureTable', fn() => $this->ensureTable());
     }
 
     private function ensureTable()

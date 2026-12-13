@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../helpers/SchemaGuard.php';
 
 class TempLmsUser
 {
@@ -7,7 +8,7 @@ class TempLmsUser
     public function __construct($pdo)
     {
         $this->pdo = $pdo;
-        $this->ensureColumns();
+        schemaEnsureOnce(__FILE__, 'ensureColumns', fn() => $this->ensureColumns());
     }
 
     private function ensureColumns()

@@ -35,6 +35,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award, Hash } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { bookedBatchesFor } from '@/lib/batches';
 import { toast } from '@/hooks/use-toast';
 import { AnimatedCounter } from '@/components/ui/animated-counter';
 import { Progress } from "@/components/ui/progress";
@@ -414,10 +415,13 @@ export default function ConvocationListPage() {
                     const trimmedId = id.trim();
                     if (!trimmedId) return '';
                     const studentEnrollmentsList = studentFullData?.studentEnrollments ? Object.values(studentFullData.studentEnrollments) : [];
-                    const matched = studentEnrollmentsList.find(e => String(e.parent_course_id) === trimmedId || String(e.id) === trimmedId || String(e.course_code) === trimmedId);
+                    // Saved batch first; enrollment lookup only for old bookings without one
+                    const booked = bookedBatchesFor(studentEnrollmentsList, trimmedId, reg.batch_codes);
+                    const matched = booked.list[0];
                     const parentCourse = courses?.find(c => String(c.id) === trimmedId);
                     const cName = matched?.parent_course_name || parentCourse?.course_name || `ID: ${trimmedId}`;
-                    return matched?.course_code ? `${cName} (${matched.course_code})` : cName;
+                    const codes = booked.list.map(e => e.course_code).filter(Boolean).join('/');
+                    return codes ? `${cName} (${codes}${booked.ambiguous ? ' - batch not confirmed' : ''})` : cName;
                 }).filter(Boolean).join('; ');
 
                 const paidAmount = parseFloat(reg.payment_amount) || 0;
@@ -747,8 +751,9 @@ export default function ConvocationListPage() {
                                                             const trimmedId = id.trim();
                                                             if (!trimmedId) return null;
                                                             const studentEnrollmentsList = studentFullData?.studentEnrollments ? Object.values(studentFullData.studentEnrollments) : [];
-                                                            // A booked course may map to more than one batch for the same student
-                                                            const matchedList = studentEnrollmentsList.filter(e => String(e.parent_course_id) === trimmedId || String(e.id) === trimmedId || String(e.course_code) === trimmedId);
+                                                            // Saved batch (batch_codes) first; old bookings without one fall back to the student's enrollments
+                                                            const booked = bookedBatchesFor(studentEnrollmentsList, trimmedId, reg.batch_codes);
+                                                            const matchedList = booked.list;
                                                             const parentCourse = courses?.find(c => String(c.id) === trimmedId);
                                                             const savedMedals = (reg.course_medals || []).filter(cm => String(cm.course_id) === trimmedId);
                                                             // Batches known from enrollments, plus any batch that only appears in saved medals
@@ -780,8 +785,13 @@ export default function ConvocationListPage() {
                                                                     <div className="flex items-center gap-1.5 flex-wrap">
                                                                         <span className="font-semibold">• {courseName}</span>
                                                                         {batchCode && (
-                                                                            <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 h-4 bg-primary/5 text-primary border-primary/20">
+                                                                            <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 h-4 bg-primary/5 text-primary border-primary/20" title={booked.fromSaved ? 'Batch saved on this booking' : 'Batch taken from the student\'s enrollments'}>
                                                                                 {batchCode}
+                                                                            </Badge>
+                                                                        )}
+                                                                        {booked.ambiguous && bIdx === 0 && (
+                                                                            <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30" title="No batch is saved on this booking and the student has several batches of this course">
+                                                                                Batch not confirmed
                                                                             </Badge>
                                                                         )}
                                                                     </div>

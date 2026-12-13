@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../helpers/SchemaGuard.php';
 
 use Carbon\Carbon;
 
@@ -9,7 +10,7 @@ class Course
     public function __construct($pdo)
     {
         $this->pdo = $pdo;
-        $this->ensureColumns();
+        schemaEnsureOnce(__FILE__, 'ensureColumns', fn() => $this->ensureColumns());
     }
 
     private function ensureColumns()
