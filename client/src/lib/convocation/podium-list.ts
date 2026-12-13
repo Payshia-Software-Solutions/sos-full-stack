@@ -4,7 +4,7 @@ import type { ConvocationFinalReport, StudentListRow } from '../actions/convocat
 import { forSession, studentListByCourse, type StudentListCourse } from './final-student-list';
 
 /** Podium list: the final student list order, read out at the ceremony. */
-export const PODIUM_HEAD = ['#', 'Ceremony #', 'Student #', 'Name'];
+export const PODIUM_HEAD = ['#', 'Ceremony #', 'Student #', 'Name', 'Mark'];
 
 export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
     b.rows.map((r, i) => [
@@ -12,6 +12,7 @@ export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
         r.ceremony_number || '-',
         r.student_number,
         r.name_with_initials?.trim() || r.name_on_certificate || '',
+        '', // Mark: an empty box drawn in the PDF, ticked by hand
     ]);
 
 /** The student list sections: each booking already appears once (see studentListByCourse). */
@@ -47,7 +48,14 @@ export const buildPodiumListPdf = (r: ConvocationFinalReport, session?: number):
             body: podiumRows(b),
             styles: { fontSize: 12, cellPadding: 2.5 },
             headStyles: { fillColor: [15, 118, 110] },
-            columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 36, fontStyle: 'bold' }, 2: { cellWidth: 34 } },
+            columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 36, fontStyle: 'bold' }, 2: { cellWidth: 34 }, 4: { cellWidth: 18 } },
+            didDrawCell: (data) => {
+                if (data.section !== 'body' || data.column.index !== 4) return;
+                const size = 6;
+                doc.setDrawColor(0);
+                doc.setLineWidth(0.4);
+                doc.rect(data.cell.x + (data.cell.width - size) / 2, data.cell.y + (data.cell.height - size) / 2, size, size);
+            },
             margin: { left: 14, right: 14 },
         });
     });

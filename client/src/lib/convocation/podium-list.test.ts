@@ -11,12 +11,12 @@ const row = (reference_number: string, result: number, extra: Partial<StudentLis
 
 describe('podiumRows', () => {
     it('has the podium columns', () => {
-        expect(PODIUM_HEAD).toEqual(['#', 'Ceremony #', 'Student #', 'Name']);
+        expect(PODIUM_HEAD).toEqual(['#', 'Ceremony #', 'Student #', 'Name', 'Mark']);
     });
 
     it('shows ceremony number, name with initials, course and medal', () => {
         const [b] = studentListByCourse([row('1', 95, { ceremony_number: '3M', name_with_initials: 'A. B. Perera', medals: ['Gold Medal'] })]);
-        expect(podiumRows(b)).toEqual([[1, '3M', 'PA1', 'A. B. Perera']]);
+        expect(podiumRows(b)).toEqual([[1, '3M', 'PA1', 'A. B. Perera', '']]);
     });
 
     it('shows - without a ceremony number and falls back to the name on certificate', () => {
