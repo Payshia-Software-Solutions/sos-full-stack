@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { studentCeremonyNumber, studentStatus, medalsByBatch, studentMedals, canDownloadPass } from './student-pass';
+import { studentCeremonyNumber, studentStatus, medalsByBatch, studentMedals, canDownloadPass, ceremonyOver } from './student-pass';
 
 describe('studentCeremonyNumber', () => {
     it('hides every number until the list is finalized', () => {
@@ -20,9 +20,11 @@ describe('studentCeremonyNumber', () => {
 });
 
 describe('studentStatus', () => {
-    it('never shows confirmed before the list is finalized', () => {
-        expect(studentStatus({ list_finalized: false, registration_status: 'confirmed' })).toBe('pending');
-        expect(studentStatus({ list_finalized: false, registration_status: 'paid' })).toBe('pending');
+    it('shows every active booking as registered before the list is finalized', () => {
+        expect(studentStatus({ list_finalized: false, registration_status: 'confirmed' })).toBe('registered');
+        expect(studentStatus({ list_finalized: false, registration_status: 'paid' })).toBe('registered');
+        expect(studentStatus({ list_finalized: false, registration_status: 'pending' })).toBe('registered');
+        expect(studentStatus({ registration_status: 'Pending' })).toBe('registered');
         expect(studentStatus({ list_finalized: true, registration_status: 'confirmed' })).toBe('confirmed');
         expect(studentStatus({ list_finalized: false, registration_status: 'canceled' })).toBe('canceled');
     });
@@ -69,5 +71,19 @@ describe('before the list is finalized', () => {
         expect(canDownloadPass({ list_finalized: false })).toBe(false);
         expect(canDownloadPass({})).toBe(false);
         expect(canDownloadPass({ list_finalized: true })).toBe(true);
+    });
+});
+
+describe('ceremonyOver', () => {
+    const now = new Date('2026-12-13T19:00:00');
+    it('is over only after the ceremony day', () => {
+        expect(ceremonyOver('2027-01-10 00:00:00', now)).toBe(false);
+        expect(ceremonyOver('2026-12-13 00:00:00', now)).toBe(false);
+        expect(ceremonyOver('2026-12-12 00:00:00', now)).toBe(true);
+    });
+    it('is not over without a date', () => {
+        expect(ceremonyOver(null, now)).toBe(false);
+        expect(ceremonyOver('', now)).toBe(false);
+        expect(ceremonyOver('not a date', now)).toBe(false);
     });
 });
