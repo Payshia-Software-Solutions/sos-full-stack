@@ -13,20 +13,22 @@ import { getFinalReport } from '@/lib/actions/convocation-report';
 import { buildFinalReportPdf } from '@/lib/convocation/final-report-pdf';
 import { buildFinalReportWorkbook } from '@/lib/convocation/final-report-xlsx';
 import { buildStudentListPdf, buildStudentListWorkbook } from '@/lib/convocation/final-student-list';
+import { buildPodiumListPdf } from '@/lib/convocation/podium-list';
 
 /** "Final report" menu: downloads the convocation's management summary as PDF or Excel. */
 export function FinalReportButton({ convocationId, sessionCount = 1, size = 'sm' }: { convocationId: string; sessionCount?: number; size?: 'sm' | 'default' }) {
     const [busy, setBusy] = useState(false);
     const sessions = Array.from({ length: Math.max(1, Number(sessionCount) || 1) }, (_, i) => i + 1);
 
-    const download = async (format: 'pdf' | 'xlsx', kind: 'summary' | 'students' = 'summary', session?: number) => {
+    const download = async (format: 'pdf' | 'xlsx', kind: 'summary' | 'students' | 'podium' = 'summary', session?: number) => {
         setBusy(true);
         try {
             const report = await getFinalReport(convocationId);
             const name = kind === 'summary'
                 ? `convocation-final-report-${convocationId}.${format}`
-                : `convocation-student-list-${convocationId}-session-${session}.${format}`;
-            if (kind === 'students') {
+                : `convocation-${kind === 'podium' ? 'podium' : 'student'}-list-${convocationId}-session-${session}.${format}`;
+            if (kind === 'podium') buildPodiumListPdf(report, session).save(name);
+            else if (kind === 'students') {
                 if (format === 'pdf') buildStudentListPdf(report, session).save(name);
                 else XLSX.writeFile(buildStudentListWorkbook(report, session), name);
             } else if (format === 'pdf') buildFinalReportPdf(report).save(name);
@@ -56,6 +58,7 @@ export function FinalReportButton({ convocationId, sessionCount = 1, size = 'sm'
                         <DropdownMenuLabel>Student list: Session {n}</DropdownMenuLabel>
                         <DropdownMenuItem onClick={() => download('pdf', 'students', n)}><FileText className="mr-2 h-4 w-4" />PDF</DropdownMenuItem>
                         <DropdownMenuItem onClick={() => download('xlsx', 'students', n)}><FileSpreadsheet className="mr-2 h-4 w-4" />Excel</DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => download('pdf', 'podium', n)}><FileText className="mr-2 h-4 w-4" />Podium list (PDF)</DropdownMenuItem>
                     </Fragment>
                 ))}
             </DropdownMenuContent>
