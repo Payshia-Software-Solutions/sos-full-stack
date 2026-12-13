@@ -148,6 +148,31 @@ const ConvocationPass = ({
     if (passCeremony && String(passCeremony.accept_booking) !== '1') {
         return null;
     }
+    // No pass until the convocation list is finalized: numbers and awards can still change
+    if (!booking.list_finalized) {
+        return (
+            <Card className="border-dashed border-primary/30 bg-primary/5">
+                <CardContent className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
+                        <Hourglass className="h-7 w-7 text-primary" />
+                    </div>
+                    <div className="space-y-1">
+                        <h3 className="font-headline text-lg font-bold">Your convocation pass is on its way</h3>
+                        {passCeremony?.convocation_name && (
+                            <p className="text-sm font-medium text-muted-foreground">{passCeremony.convocation_name}</p>
+                        )}
+                    </div>
+                    <p className="max-w-md text-sm text-muted-foreground">
+                        We are finalizing the list of graduands. Once it is complete, your pass, ceremony number and
+                        admission slip will appear here. Your booking and payment details are below.
+                    </p>
+                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        Not Finalized
+                    </Badge>
+                </CardContent>
+            </Card>
+        );
+    }
 
     const resolvedCourses = (booking.course_id || '')
         .split(',')
