@@ -12,6 +12,8 @@ export interface StudentListRow {
     parent_course_name: string | null; course_code: string; batch_name: string | null; result: number; medals: string[];
     /** Booking date; after the convocation's list cutoff the booking goes to the bottom of the list. */
     registered_at?: string | null;
+    ceremony_number?: string | null;
+    name_with_initials?: string | null;
 }
 
 /** Management summary of one convocation, as returned by GET /convocations/{id}/final-report. */

@@ -161,3 +161,21 @@ function test_report_student_list_carries_booking_date()
     ]], $regs);
     assert_same('2026-12-01 10:00:00', $list[0]['registered_at']);
 }
+
+function test_report_student_list_carries_ceremony_number_and_initials()
+{
+    $medal = fn($ref) => [
+        'reference_number' => $ref, 'student_number' => 'PA' . $ref, 'name_on_certificate' => 'N',
+        'session' => 1, 'parent_course_name' => 'C', 'course_code' => 'X1', 'batch_name' => 'B', 'result' => 90,
+        'medal_name' => '', 'source' => '',
+    ];
+    $regs = [
+        ['reference_number' => '10', 'registration_status' => 'pending', 'ceremony_number' => '3M', 'name_with_initials' => 'A. B. Perera'],
+        ['reference_number' => '11', 'registration_status' => 'pending'],
+    ];
+    $list = ConvocationReportMath::studentList([$medal('10'), $medal('11')], $regs);
+    assert_same('3M', $list[0]['ceremony_number']);
+    assert_same('A. B. Perera', $list[0]['name_with_initials']);
+    assert_same(null, $list[1]['ceremony_number']);
+    assert_same(null, $list[1]['name_with_initials']);
+}
