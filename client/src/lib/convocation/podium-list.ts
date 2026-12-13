@@ -4,7 +4,7 @@ import type { ConvocationFinalReport, StudentListRow } from '../actions/convocat
 import { forSession, medalText, studentListByCourse, type StudentListCourse } from './final-student-list';
 
 /** Podium list: the final student list order, read out at the ceremony. */
-export const PODIUM_HEAD = ['#', 'Ceremony No', 'Student No', 'Name with Initials', 'Medal'];
+export const PODIUM_HEAD = ['#', 'Ceremony #', 'Student #', 'Name', 'Medal'];
 
 export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
     b.rows.map((r, i) => [
@@ -56,7 +56,7 @@ export const buildPodiumListPdf = (r: ConvocationFinalReport, session?: number):
             body: podiumRows(b),
             styles: { fontSize: 12, cellPadding: 2.5 },
             headStyles: { fillColor: [15, 118, 110] },
-            columnStyles: { 0: { cellWidth: 'wrap' }, 1: { cellWidth: 'wrap', fontStyle: 'bold' }, 2: { cellWidth: 'wrap' } },
+            columnStyles: { 0: { cellWidth: 14 }, 1: { cellWidth: 36, fontStyle: 'bold' }, 2: { cellWidth: 34 } },
             margin: { left: 14, right: 14 },
         });
     });

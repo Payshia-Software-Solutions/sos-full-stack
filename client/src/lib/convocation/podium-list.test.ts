@@ -11,7 +11,7 @@ const row = (reference_number: string, result: number, extra: Partial<StudentLis
 
 describe('podiumRows', () => {
     it('has the podium columns', () => {
-        expect(PODIUM_HEAD).toEqual(['#', 'Ceremony No', 'Student No', 'Name with Initials', 'Medal']);
+        expect(PODIUM_HEAD).toEqual(['#', 'Ceremony #', 'Student #', 'Name', 'Medal']);
     });
 
     it('shows ceremony number, name with initials, course and medal', () => {
