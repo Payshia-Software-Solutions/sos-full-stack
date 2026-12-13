@@ -721,3 +721,32 @@ export const downloadConvocationSlipPdf = async (registrationId: string | number
     document.body.removeChild(link);
     setTimeout(() => window.URL.revokeObjectURL(blobUrl), 200);
 };
+
+export interface CertificateDuplicateClaim {
+    type: 'booking' | 'order';
+    reference: string;
+    status: string | null;
+    payment_status: string | null;
+    created_at: string | null;
+    /** Saved batch code(s) of this course on the booking/order; null when none saved */
+    batch?: string | null;
+}
+
+export interface CertificateDuplicate {
+    student_number: string;
+    course_id: string;
+    course_name: string;
+    kind: 'booking_order' | 'order_order' | 'booking_booking';
+    needs_action: boolean;
+    claims: CertificateDuplicateClaim[];
+}
+
+/** Students whose certificate for one course is claimed by more than one booking/order. */
+export const getCertificateDuplicates = async (): Promise<CertificateDuplicate[]> => {
+    const response = await fetch(`${QA_API_BASE_URL}/certificate-orders/duplicates/`, { cache: 'no-store' });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to load certificate duplicates');
+    }
+    return data.data;
+};

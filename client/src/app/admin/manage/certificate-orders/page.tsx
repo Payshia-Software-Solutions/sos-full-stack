@@ -10,7 +10,8 @@ import {
     updateCertificateOrderStatus, 
     deleteCertificateOrder, 
     generateCertificate, 
-    getUserCertificatePrintStatus 
+    getUserCertificatePrintStatus,
+    getCertificateDuplicates
 } from '@/lib/actions/certificates';
 import { getStudentFullInfo, getStudentBalance } from '@/lib/actions/users';
 import { getParentCourses, getBatches } from '@/lib/actions/courses';
@@ -30,7 +31,7 @@ import { Badge } from '@/components/ui/badge';
 import { 
     AlertTriangle, CheckCircle, Loader2, XCircle, Search, FileDown, Phone, Home, Mail, User, 
     ListOrdered, Award, Copy, Trash2, Printer, Sparkles, ScrollText, FileText, ExternalLink, 
-    Eye, Truck, Check, Clock, PackageCheck, AlertCircle
+    Eye, Truck, Check, Clock, PackageCheck, AlertCircle, CopyX
 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -61,52 +62,34 @@ import {
 } from "@/components/ui/select";
 import { useAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
+import { parseBatchCodes } from '@/lib/batches';
 import Image from 'next/image';
 import { format } from 'date-fns';
 
 const CONTENT_PROVIDER_URL = process.env.NEXT_PUBLIC_CONTENT_PROVIDER_URL || 'https://content-provider.pharmacollege.lk';
 
-// Helper badge component for order status
-const OrderStatusBadge = ({ status }: { status?: string }) => {
+// Helper badge component for order status (readable in light and dark themes)
+const STATUS_STYLES: Record<string, { label: string; className: string; Icon: typeof Clock }> = {
+    Pending: { label: 'Pending', className: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30', Icon: Clock },
+    Processing: { label: 'Processing', className: 'bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30', Icon: Clock },
+    Generated: { label: 'Generated', className: 'bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30', Icon: PackageCheck },
+    Dispatched: { label: 'Dispatched', className: 'bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30', Icon: Truck },
+    Completed: { label: 'Completed', className: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30', Icon: Check },
+    Cancelled: { label: 'Cancelled', className: 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30', Icon: XCircle },
+};
+
+const normalizeStatus = (status?: string) => {
     const s = (status || 'Pending').trim();
-    if (s === 'Dispatched') {
-        return (
-            <Badge className="bg-orange-500/20 text-orange-400 border-orange-500/30 gap-1 font-medium">
-                <Truck className="h-3 w-3"/> Dispatched
-            </Badge>
-        );
-    }
-    if (s === 'Completed' || s === 'Delivered') {
-        return (
-            <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 gap-1 font-medium">
-                <Check className="h-3 w-3"/> Completed
-            </Badge>
-        );
-    }
-    if (s === 'Processing') {
-        return (
-            <Badge className="bg-blue-500/20 text-blue-400 border-blue-500/30 gap-1 font-medium">
-                <Clock className="h-3 w-3"/> Processing
-            </Badge>
-        );
-    }
-    if (s === 'Generated' || s === 'Printed') {
-        return (
-            <Badge className="bg-purple-500/20 text-purple-400 border-purple-500/30 gap-1 font-medium">
-                <PackageCheck className="h-3 w-3"/> Generated
-            </Badge>
-        );
-    }
-    if (s === 'Cancelled') {
-        return (
-            <Badge className="bg-red-500/20 text-red-400 border-red-500/30 gap-1 font-medium">
-                <XCircle className="h-3 w-3"/> Cancelled
-            </Badge>
-        );
-    }
+    if (s === 'Delivered') return 'Completed';
+    if (s === 'Printed') return 'Generated';
+    return STATUS_STYLES[s] ? s : 'Pending';
+};
+
+const OrderStatusBadge = ({ status }: { status?: string }) => {
+    const { label, className, Icon } = STATUS_STYLES[normalizeStatus(status)];
     return (
-        <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30 gap-1 font-medium">
-            <Clock className="h-3 w-3"/> Pending
+        <Badge variant="outline" className={cn('gap-1 font-medium whitespace-nowrap', className)}>
+            <Icon className="h-3 w-3" /> {label}
         </Badge>
     );
 };
@@ -209,6 +192,21 @@ export default function CertificateOrdersPage() {
 
         return map;
     }, [parentCourses, batches]);
+
+    // Parent course id for every batch code, to place saved batch_codes next to the right course
+    const parentIdByBatchCode = useMemo(() => {
+        const map = new Map<string, string>();
+        batches?.forEach(b => { if (b.courseCode) map.set(b.courseCode.trim(), String(b.parent_course_id)); });
+        return map;
+    }, [batches]);
+
+    /** The saved batch for one ordered course id (parent id or batch code), if any. */
+    const savedBatchFor = (courseId: string, batchCodes?: string | null) => {
+        const id = courseId.trim();
+        const saved = Array.from(parseBatchCodes(batchCodes));
+        if (saved.includes(id)) return id;
+        return saved.filter(code => parentIdByBatchCode.get(code) === id).join(' / ') || null;
+    };
 
     const uniqueCourseOptions = useMemo(() => {
         const seen = new Set<string>();
@@ -415,285 +413,353 @@ export default function CertificateOrdersPage() {
         return 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/courier-print-all-transcript-advanced';
     };
 
-    if (isLoadingOrders) return <div className="p-8 space-y-4"><Skeleton className="h-12 w-full" /><Skeleton className="h-64 w-full" /></div>;
-    if (isError) return <div className="p-8 text-red-400">Failed to load certificate orders: {(error as Error).message}</div>;
+    // Order counts per status for the summary cards (one pass over all orders)
+    const statusCounts = useMemo(() => {
+        const counts: Record<string, number> = { Pending: 0, Generated: 0, Dispatched: 0, Completed: 0 };
+        orders?.forEach(o => {
+            const s = normalizeStatus(o.certificate_status || o.status);
+            if (s in counts) counts[s]++;
+        });
+        return counts;
+    }, [orders]);
+
+    // Duplicate certificate claims that still need action (same query/cache as the duplicates page)
+    const { data: duplicates } = useQuery({
+        queryKey: ['certificateDuplicates'],
+        queryFn: getCertificateDuplicates,
+        staleTime: 1000 * 60,
+    });
+    const duplicatesNeedingAction = duplicates?.filter(d => d.needs_action).length ?? 0;
+
+    if (isLoadingOrders) {
+        return (
+            <div className="p-4 md:p-8 space-y-6">
+                <header>
+                    <h1 className="text-3xl font-headline font-semibold">Certificate Orders</h1>
+                    <p className="text-muted-foreground">Manage certificate requests, update tracking, and issue documents.</p>
+                </header>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    {[0, 1, 2, 3].map(i => <Skeleton key={i} className="h-24 w-full" />)}
+                </div>
+                <Card className="shadow-lg"><CardHeader><Skeleton className="h-8 w-1/3" /></CardHeader><CardContent><Skeleton className="h-64 w-full" /></CardContent></Card>
+            </div>
+        );
+    }
+
+    if (isError) {
+        return (
+            <div className="p-4 md:p-8 space-y-6">
+                <header><h1 className="text-3xl font-headline font-semibold text-destructive">An Error Occurred</h1></header>
+                <Card className="border-destructive">
+                    <CardHeader><CardTitle className="flex items-center gap-2"><AlertTriangle /> Failed to Load Certificate Orders</CardTitle></CardHeader>
+                    <CardContent><p>{(error as Error).message}</p></CardContent>
+                </Card>
+            </div>
+        );
+    }
+
+    const bulkEnabled = courseFilter !== 'all';
+    const rangeQuery = `${rangeFrom ? `&rangeFrom=${rangeFrom}` : ''}${rangeTo ? `&rangeTo=${rangeTo}` : ''}`;
+    const firstRow = filteredOrders.length === 0 ? 0 : (currentPage - 1) * itemsPerPage + 1;
+    const lastRow = Math.min(currentPage * itemsPerPage, filteredOrders.length);
+
+    const statCards = [
+        { key: 'Pending', label: 'Pending', Icon: Clock },
+        { key: 'Generated', label: 'Generated', Icon: PackageCheck },
+        { key: 'Dispatched', label: 'Dispatched', Icon: Truck },
+        { key: 'Completed', label: 'Completed', Icon: CheckCircle },
+    ] as const;
 
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20 text-gray-100">
+        <div className="p-4 md:p-8 space-y-6 pb-20">
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>
-                    <h1 className="text-3xl font-bold tracking-tight">Certificate Orders</h1>
-                    <p className="text-sm text-muted-foreground">Manage certificate requests, verify details, update tracking, and issue documents.</p>
+                    <h1 className="text-3xl font-headline font-semibold">Certificate Orders</h1>
+                    <p className="text-muted-foreground">Manage certificate requests, update tracking, and issue documents.</p>
                 </div>
-                <Button onClick={handleExport} disabled={isExporting || filteredOrders.length === 0} className="bg-primary hover:bg-primary-hover text-white">
-                    {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
-                    Export to CSV
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button asChild variant="outline">
+                        <Link href="/admin/manage/certificate-duplicates">
+                            <CopyX className="mr-2 h-4 w-4" /> Duplicates
+                            {duplicatesNeedingAction > 0 && (
+                                <Badge className="ml-2 h-5 px-1.5 bg-amber-500 hover:bg-amber-500 text-white" title="Duplicates that still need action">
+                                    {duplicatesNeedingAction}
+                                </Badge>
+                            )}
+                        </Link>
+                    </Button>
+                    <Button onClick={handleExport} disabled={isExporting || filteredOrders.length === 0}>
+                        {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
+                        Export CSV
+                    </Button>
+                </div>
             </header>
 
             {/* Delete Confirmation Alert */}
             <AlertDialog open={!!orderToDelete} onOpenChange={() => setOrderToDelete(null)}>
-                <AlertDialogContent className="bg-gray-900 border-gray-800 text-white">
+                <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription className="text-gray-400">
-                            This will permanently delete Certificate Order #{orderToDelete?.id}.
+                        <AlertDialogTitle>Delete this order?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This will permanently delete Certificate Order #{orderToDelete?.id}. This cannot be undone.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending} className="bg-gray-800 border-gray-700 text-white hover:bg-gray-700">Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(orderToDelete!.id)} disabled={deleteMutation.isPending} className="bg-red-600 hover:bg-red-700 text-white">
+                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                            onClick={() => deleteMutation.mutate(orderToDelete!.id)}
+                            disabled={deleteMutation.isPending}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
                             {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete Order
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
             </AlertDialog>
 
-            {/* Bulk Printing Actions Toolbar */}
-            <Card className={cn("border-primary/20 bg-primary/5 shadow-md transition-all", courseFilter === 'all' && "opacity-60")}>
-                <CardContent className="p-4 flex flex-col md:flex-row items-center justify-between gap-4">
-                    <div className="flex flex-col md:flex-row items-center gap-4">
-                        <div className="flex items-center gap-3">
-                            <div className="p-2 bg-primary/10 rounded-full">
-                                <Printer className="h-5 w-5 text-primary" />
-                            </div>
-                            <div>
-                                <p className="text-sm font-bold">Bulk Printing{courseFilter !== 'all' ? `: ${courseNameMap.get(courseFilter)}` : ''}</p>
-                                <p className="text-xs text-muted-foreground">Select a course filter to enable batch printing.</p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <div className="flex items-center gap-1.5">
-                                <Label htmlFor="rangeFrom" className="text-[10px] font-bold uppercase text-muted-foreground">From ID</Label>
-                                <Input 
-                                    id="rangeFrom" 
-                                    type="number" 
-                                    placeholder="Start ID" 
-                                    className="h-8 w-20 text-xs px-2 bg-gray-950 border-gray-800 text-white" 
-                                    value={rangeFrom} 
-                                    onChange={(e) => setRangeFrom(e.target.value)} 
-                                    disabled={courseFilter === 'all'} 
-                                />
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                                <Label htmlFor="rangeTo" className="text-[10px] font-bold uppercase text-muted-foreground">To ID</Label>
-                                <Input 
-                                    id="rangeTo" 
-                                    type="number" 
-                                    placeholder="End ID" 
-                                    className="h-8 w-20 text-xs px-2 bg-gray-950 border-gray-800 text-white" 
-                                    value={rangeTo} 
-                                    onChange={(e) => setRangeTo(e.target.value)} 
-                                    disabled={courseFilter === 'all'} 
-                                />
-                            </div>
-                        </div>
-                    </div>
-                    <div className="flex flex-wrap gap-2 w-full md:w-auto">
-                        <Button asChild variant="outline" size="sm" className="h-8 text-[11px]" disabled={courseFilter === 'all'}>
-                            <a href={courseFilter !== 'all' ? `${getBulkPrintBaseUrl()}?courseCode=${courseFilter}&tableMode=1${rangeFrom ? `&rangeFrom=${rangeFrom}` : ''}${rangeTo ? `&rangeTo=${rangeTo}` : ''}` : '#'} target="_blank" rel="noopener noreferrer">
-                                <ListOrdered className="mr-1.5 h-3 w-3 text-primary" /> List Table
-                            </a>
-                        </Button>
-                        <Button asChild variant="outline" size="sm" className="h-8 text-[11px]" disabled={courseFilter === 'all'}>
-                            <a href={courseFilter !== 'all' ? `${getBulkPrintBaseUrl()}?courseCode=${courseFilter}&tableMode=0${rangeFrom ? `&rangeFrom=${rangeFrom}` : ''}${rangeTo ? `&rangeTo=${rangeTo}` : ''}` : '#'} target="_blank" rel="noopener noreferrer">
-                                <Award className="mr-1.5 h-3 w-3 text-primary" /> Batch Certs
-                            </a>
-                        </Button>
-                        <Button asChild variant="outline" size="sm" className="h-8 text-[11px]" disabled={courseFilter === 'all'}>
-                            <a href={courseFilter !== 'all' ? `${getBulkTranscriptPrintBaseUrl(courseFilter)}?courseCode=${courseFilter}&tableMode=1${rangeFrom ? `&rangeFrom=${rangeFrom}` : ''}${rangeTo ? `&rangeTo=${rangeTo}` : ''}` : '#'} target="_blank" rel="noopener noreferrer">
-                                <ListOrdered className="mr-1.5 h-3 w-3 text-blue-400" /> Trans Table
-                            </a>
-                        </Button>
-                        <Button asChild variant="outline" size="sm" className="h-8 text-[11px]" disabled={courseFilter === 'all'}>
-                            <a href={courseFilter !== 'all' ? `${getBulkTranscriptPrintBaseUrl(courseFilter)}?courseCode=${courseFilter}&tableMode=0${rangeFrom ? `&rangeFrom=${rangeFrom}` : ''}${rangeTo ? `&rangeTo=${rangeTo}` : ''}` : '#'} target="_blank" rel="noopener noreferrer">
-                                <FileText className="mr-1.5 h-3 w-3 text-blue-400" /> Batch Trans
-                            </a>
-                        </Button>
-                        <Button asChild variant="default" size="sm" className="h-8 text-[11px]" disabled={courseFilter === 'all'}>
-                            <Link href={courseFilter !== 'all' ? `/print/certificate-address-list?courseCode=${courseFilter}${rangeFrom ? `&rangeFrom=${rangeFrom}` : ''}${rangeTo ? `&rangeTo=${rangeTo}` : ''}` : '#'} target="_blank">
-                                <Home className="mr-1.5 h-3 w-3" /> Address List
-                            </Link>
-                        </Button>
-                    </div>
-                </CardContent>
-            </Card>
+            {/* Status summary: click a card to filter */}
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {statCards.map(({ key, label, Icon }) => (
+                    <Card
+                        key={key}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setStatusFilter(statusFilter === key ? 'all' : key)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter(statusFilter === key ? 'all' : key); }}
+                        className={cn(
+                            'cursor-pointer transition-colors hover:bg-muted/40',
+                            statusFilter === key && 'border-primary ring-1 ring-primary bg-primary/5'
+                        )}
+                    >
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-sm font-medium">{label}</CardTitle>
+                            <Icon className="w-4 h-4 text-muted-foreground" />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-2xl font-bold">{statusCounts[key].toLocaleString()}</div>
+                        </CardContent>
+                    </Card>
+                ))}
+            </section>
 
             {/* Main Orders Table Card */}
-            <Card className="shadow-lg bg-gray-950 border-gray-850">
-                <CardHeader>
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+            <Card className="shadow-lg overflow-hidden">
+                <CardHeader className="border-b bg-muted/20 space-y-4">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div>
-                            <CardTitle className="text-xl">Orders ({filteredOrders.length})</CardTitle>
-                            <CardDescription className="text-xs text-muted-foreground">Fast, real-time list of all student certificate orders.</CardDescription>
+                            <CardTitle>Orders</CardTitle>
+                            <CardDescription>
+                                {filteredOrders.length.toLocaleString()} {filteredOrders.length === 1 ? 'order' : 'orders'}
+                                {statusFilter !== 'all' ? ` · ${statusFilter}` : ''}
+                                {bulkEnabled ? ` · ${courseNameMap.get(courseFilter) ?? 'Selected course'}` : ''}
+                            </CardDescription>
                         </div>
-                        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
-                            <Select value={String(itemsPerPage)} onValueChange={(val) => setItemsPerPage(Number(val))}>
-                                <SelectTrigger className="w-full sm:w-[110px] bg-gray-900 border-gray-800 text-xs">
-                                    <SelectValue placeholder="25 / page" />
-                                </SelectTrigger>
-                                <SelectContent className="bg-gray-900 border-gray-800 text-white">
-                                    <SelectItem value="10">10 / page</SelectItem>
-                                    <SelectItem value="25">25 / page</SelectItem>
-                                    <SelectItem value="50">50 / page</SelectItem>
-                                    <SelectItem value="100">100 / page</SelectItem>
-                                </SelectContent>
-                            </Select>
-
+                        <div className="grid grid-cols-1 sm:grid-cols-[minmax(240px,1fr)_150px_220px] gap-2 w-full lg:w-auto">
+                            <div className="relative">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                <Input
+                                    placeholder="Search student, name, order # or tracking"
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    className="pl-10 h-10"
+                                />
+                            </div>
                             <Select value={statusFilter} onValueChange={setStatusFilter}>
-                                <SelectTrigger className="w-full sm:w-[140px] bg-gray-900 border-gray-800 text-xs">
-                                    <SelectValue placeholder="Status" />
-                                </SelectTrigger>
-                                <SelectContent className="bg-gray-900 border-gray-800 text-white">
-                                    <SelectItem value="Pending">Pending Only</SelectItem>
+                                <SelectTrigger className="h-10"><SelectValue placeholder="Status" /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">All Statuses</SelectItem>
+                                    <SelectItem value="Pending">Pending</SelectItem>
                                     <SelectItem value="Generated">Generated</SelectItem>
                                     <SelectItem value="Dispatched">Dispatched</SelectItem>
                                     <SelectItem value="Completed">Completed</SelectItem>
-                                    <SelectItem value="all">All Statuses</SelectItem>
                                 </SelectContent>
                             </Select>
-
                             <Select value={courseFilter} onValueChange={setCourseFilter}>
-                                <SelectTrigger className="w-full sm:w-[220px] bg-gray-900 border-gray-800 text-xs">
-                                    <SelectValue placeholder="Filter by Course" />
-                                </SelectTrigger>
-                                <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                <SelectTrigger className="h-10"><SelectValue placeholder="Course" /></SelectTrigger>
+                                <SelectContent>
                                     <SelectItem value="all">All Courses</SelectItem>
                                     {uniqueCourseOptions.map((course) => (
                                         <SelectItem key={course.id} value={course.id}>{course.name}</SelectItem>
                                     ))}
                                 </SelectContent>
                             </Select>
-
-                            <div className="relative w-full sm:w-auto sm:max-w-xs">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
-                                <Input 
-                                    placeholder="Search student, order or tracking..." 
-                                    value={searchTerm} 
-                                    onChange={(e) => setSearchTerm(e.target.value)} 
-                                    className="pl-9 h-9 bg-gray-900 border-gray-800 text-xs text-white"
-                                />
-                            </div>
                         </div>
                     </div>
-                </CardHeader>
-                <CardContent>
-                    <div className="relative w-full overflow-auto border border-gray-850 rounded-lg">
-                        <Table>
-                            <TableHeader className="bg-gray-900/60">
-                                <TableRow className="border-gray-850 hover:bg-transparent">
-                                    <TableHead className="w-[90px]">Order ID</TableHead>
-                                    <TableHead>Student</TableHead>
-                                    <TableHead>Course(s)</TableHead>
-                                    <TableHead>Payment</TableHead>
-                                    <TableHead>Order Status</TableHead>
-                                    <TableHead>Courier / Tracking</TableHead>
-                                    <TableHead className="text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {paginatedOrders.map(order => (
-                                    <TableRow key={order.id} className="border-gray-850 hover:bg-gray-900/40 transition-colors">
-                                        <TableCell className="font-mono text-xs font-semibold">
-                                            #{order.id}
-                                        </TableCell>
-                                        <TableCell className="font-medium text-xs">
-                                            <strong className="text-white">{order.created_by}</strong>
-                                            <br/>
-                                            <span className="text-gray-400 text-[11px]">{order.name_on_certificate || 'N/A'}</span>
-                                        </TableCell>
-                                        <TableCell className="min-w-[180px]">
-                                            <div className="flex flex-col gap-1">
-                                                {order.course_code.split(',').map(id => (
-                                                    <Badge key={id} variant="secondary" className="justify-start h-auto py-0.5 px-2 text-[10px] font-medium border-gray-800 bg-gray-900 text-gray-300">
-                                                        {courseNameMap.get(id.trim()) || `Course ${id}`}
-                                                    </Badge>
-                                                ))}
-                                            </div>
-                                        </TableCell>
-                                        <TableCell className="font-mono text-xs text-emerald-400 font-semibold">
-                                            LKR {parseFloat(order.payment || '0').toLocaleString()}
-                                        </TableCell>
-                                        <TableCell>
-                                            <OrderStatusBadge status={order.certificate_status || order.status} />
-                                        </TableCell>
-                                        <TableCell className="text-xs">
-                                            {order.tracking_number ? (
-                                                <span className="font-mono text-primary font-bold text-[11px]">
-                                                    #{order.tracking_number}
-                                                </span>
-                                            ) : (
-                                                <span className="text-[10px] text-gray-500 italic">Not Dispatched</span>
-                                            )}
-                                        </TableCell>
-                                        <TableCell className="text-right space-x-1">
-                                            <Button 
-                                                variant="default" 
-                                                size="sm" 
-                                                onClick={() => setSelectedOrderDetails(order)}
-                                                className="h-7 text-[11px] bg-primary hover:bg-primary-hover text-white font-semibold"
-                                            >
-                                                <Eye className="h-3.5 w-3.5 mr-1" /> View Order
-                                            </Button>
-                                            <Button 
-                                                variant="outline" 
-                                                size="sm" 
-                                                asChild 
-                                                className="h-7 text-[11px] bg-gray-900 border-gray-800 text-gray-200 hover:bg-gray-800"
-                                            >
-                                                <a href={`/print/certificate-address-list?courseCode=${order.course_code.split(',')[0].trim()}&rangeFrom=${order.id}&rangeTo=${order.id}`} target="_blank" rel="noopener noreferrer">
-                                                    <Printer className="h-3.5 w-3.5 mr-1 text-primary" /> Label
-                                                </a>
-                                            </Button>
-                                            <Button 
-                                                variant="ghost" 
-                                                size="icon" 
-                                                className="h-7 w-7 text-red-400 hover:text-red-300 hover:bg-red-500/10" 
-                                                onClick={() => setOrderToDelete(order)}
-                                                title="Delete Order"
-                                            >
-                                                <Trash2 className="h-3.5 w-3.5"/>
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </div>
 
-                    {paginatedOrders.length === 0 && (
-                        <div className="text-center py-12 text-gray-500">
-                            <p className="text-sm">No certificate orders found matching the filter.</p>
+                    {/* Bulk printing: needs a course filter */}
+                    <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 rounded-lg border bg-background/60 p-3">
+                        <div className="flex flex-wrap items-center gap-3">
+                            <div className="flex items-center gap-2 text-sm font-medium">
+                                <Printer className="h-4 w-4 text-primary" /> Bulk printing
+                            </div>
+                            {bulkEnabled ? (
+                                <div className="flex items-center gap-2">
+                                    <Label htmlFor="rangeFrom" className="text-xs text-muted-foreground">Order ID</Label>
+                                    <Input id="rangeFrom" type="number" placeholder="From" className="h-8 w-24 text-xs" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} />
+                                    <span className="text-muted-foreground text-xs">to</span>
+                                    <Input id="rangeTo" type="number" placeholder="To" className="h-8 w-24 text-xs" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} aria-label="To order ID" />
+                                </div>
+                            ) : (
+                                <span className="text-xs text-muted-foreground">Choose a course above to print lists, certificates, transcripts and address labels in bulk.</span>
+                            )}
+                        </div>
+                        {bulkEnabled && (
+                            <div className="flex flex-wrap gap-2">
+                                <Button asChild variant="outline" size="sm" className="h-8">
+                                    <a href={`${getBulkPrintBaseUrl()}?courseCode=${courseFilter}&tableMode=1${rangeQuery}`} target="_blank" rel="noopener noreferrer">
+                                        <ListOrdered className="mr-1.5 h-3.5 w-3.5" /> List Table
+                                    </a>
+                                </Button>
+                                <Button asChild variant="outline" size="sm" className="h-8">
+                                    <a href={`${getBulkPrintBaseUrl()}?courseCode=${courseFilter}&tableMode=0${rangeQuery}`} target="_blank" rel="noopener noreferrer">
+                                        <Award className="mr-1.5 h-3.5 w-3.5" /> Certificates
+                                    </a>
+                                </Button>
+                                <Button asChild variant="outline" size="sm" className="h-8">
+                                    <a href={`${getBulkTranscriptPrintBaseUrl(courseFilter)}?courseCode=${courseFilter}&tableMode=1${rangeQuery}`} target="_blank" rel="noopener noreferrer">
+                                        <ListOrdered className="mr-1.5 h-3.5 w-3.5" /> Transcript Table
+                                    </a>
+                                </Button>
+                                <Button asChild variant="outline" size="sm" className="h-8">
+                                    <a href={`${getBulkTranscriptPrintBaseUrl(courseFilter)}?courseCode=${courseFilter}&tableMode=0${rangeQuery}`} target="_blank" rel="noopener noreferrer">
+                                        <FileText className="mr-1.5 h-3.5 w-3.5" /> Transcripts
+                                    </a>
+                                </Button>
+                                <Button asChild size="sm" className="h-8">
+                                    <Link href={`/print/certificate-address-list?courseCode=${courseFilter}${rangeQuery}`} target="_blank">
+                                        <Home className="mr-1.5 h-3.5 w-3.5" /> Address List
+                                    </Link>
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                </CardHeader>
+
+                <CardContent className="p-0">
+                    {paginatedOrders.length === 0 ? (
+                        <div className="text-center py-16 text-muted-foreground">
+                            <Search className="h-8 w-8 mx-auto mb-3 opacity-40" />
+                            <p className="text-sm">No certificate orders match these filters.</p>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <Table>
+                                <TableHeader className="bg-muted/30">
+                                    <TableRow className="hover:bg-transparent">
+                                        <TableHead className="w-[90px]">Order</TableHead>
+                                        <TableHead>Student</TableHead>
+                                        <TableHead>Course(s)</TableHead>
+                                        <TableHead className="text-right">Payment</TableHead>
+                                        <TableHead>Status</TableHead>
+                                        <TableHead>Tracking</TableHead>
+                                        <TableHead className="text-right">Actions</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {paginatedOrders.map(order => (
+                                        <TableRow key={order.id} className="transition-colors hover:bg-muted/30">
+                                            <TableCell className="font-mono text-xs font-semibold">
+                                                #{order.id}
+                                                {order.created_at && (
+                                                    <div className="font-sans font-normal text-[11px] text-muted-foreground mt-0.5">
+                                                        {format(new Date(order.created_at), 'dd MMM yyyy')}
+                                                    </div>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="font-mono text-xs font-semibold">{order.created_by}</div>
+                                                <div className="text-xs text-muted-foreground max-w-[220px] truncate" title={order.name_on_certificate || undefined}>
+                                                    {order.name_on_certificate || 'Name not set'}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="min-w-[200px]">
+                                                <div className="flex flex-wrap gap-1">
+                                                    {order.course_code.split(',').map(id => {
+                                                        const batchCode = savedBatchFor(id, order.batch_codes);
+                                                        return (
+                                                            <Badge key={id} variant="outline" className="font-normal text-[11px] gap-1.5">
+                                                                {courseNameMap.get(id.trim()) || `Course ${id}`}
+                                                                {batchCode && (
+                                                                    <span className="font-mono text-[10px] text-primary" title="Batch saved on this order">{batchCode}</span>
+                                                                )}
+                                                            </Badge>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="text-right font-mono text-xs whitespace-nowrap">
+                                                {parseFloat(order.payment || '0') > 0
+                                                    ? `LKR ${parseFloat(order.payment || '0').toLocaleString()}`
+                                                    : <span className="text-muted-foreground">Free</span>}
+                                            </TableCell>
+                                            <TableCell>
+                                                <OrderStatusBadge status={order.certificate_status || order.status} />
+                                            </TableCell>
+                                            <TableCell className="text-xs">
+                                                {order.tracking_number ? (
+                                                    <div>
+                                                        <div className="font-mono font-semibold">{order.tracking_number}</div>
+                                                        {order.courier_service && <div className="text-muted-foreground text-[11px]">{order.courier_service}</div>}
+                                                    </div>
+                                                ) : (
+                                                    <span className="text-muted-foreground">—</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <Button size="sm" className="h-8" onClick={() => setSelectedOrderDetails(order)}>
+                                                        <Eye className="h-3.5 w-3.5 mr-1.5" /> View
+                                                    </Button>
+                                                    <Button variant="outline" size="icon" asChild className="h-8 w-8" title="Print delivery label">
+                                                        <a href={`/print/certificate-address-list?courseCode=${order.course_code.split(',')[0].trim()}&rangeFrom=${order.id}&rangeTo=${order.id}`} target="_blank" rel="noopener noreferrer" aria-label="Print delivery label">
+                                                            <Printer className="h-3.5 w-3.5" />
+                                                        </a>
+                                                    </Button>
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                                        onClick={() => setOrderToDelete(order)}
+                                                        title="Delete order"
+                                                        aria-label="Delete order"
+                                                    >
+                                                        <Trash2 className="h-3.5 w-3.5" />
+                                                    </Button>
+                                                </div>
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
                         </div>
                     )}
                 </CardContent>
 
-                {totalPages > 1 && (
-                    <CardFooter className="flex items-center justify-between border-t border-gray-850 pt-4">
-                        <span className="text-xs text-gray-400 font-mono">
-                            Page {currentPage} of {totalPages} ({filteredOrders.length} records)
-                        </span>
-                        <div className="flex items-center space-x-2">
-                            <Button 
-                                variant="outline" 
-                                size="sm" 
-                                onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} 
-                                disabled={currentPage === 1}
-                                className="h-8 text-xs bg-gray-900 border-gray-800 text-white"
-                            >
-                                Previous
-                            </Button>
-                            <Button 
-                                variant="outline" 
-                                size="sm" 
-                                onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} 
-                                disabled={currentPage === totalPages}
-                                className="h-8 text-xs bg-gray-900 border-gray-800 text-white"
-                            >
-                                Next
-                            </Button>
+                {filteredOrders.length > 0 && (
+                    <CardFooter className="flex flex-col-reverse sm:flex-row items-center justify-between gap-3 border-t pt-4">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <span>Showing {firstRow}–{lastRow} of {filteredOrders.length.toLocaleString()}</span>
+                            <Select value={String(itemsPerPage)} onValueChange={(val) => setItemsPerPage(Number(val))}>
+                                <SelectTrigger className="h-8 w-[110px] text-xs"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="10">10 / page</SelectItem>
+                                    <SelectItem value="25">25 / page</SelectItem>
+                                    <SelectItem value="50">50 / page</SelectItem>
+                                    <SelectItem value="100">100 / page</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
+                        {totalPages > 1 && (
+                            <div className="flex items-center gap-2">
+                                <Button variant="outline" size="sm" className="h-8" onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={currentPage === 1}>
+                                    Previous
+                                </Button>
+                                <span className="text-xs text-muted-foreground tabular-nums">Page {currentPage} of {totalPages}</span>
+                                <Button variant="outline" size="sm" className="h-8" onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={currentPage === totalPages}>
+                                    Next
+                                </Button>
+                            </div>
+                        )}
                     </CardFooter>
                 )}
             </Card>
@@ -701,7 +767,7 @@ export default function CertificateOrdersPage() {
             {/* SINGLE COMPREHENSIVE VIEW ORDER MODAL DIALOG */}
             {selectedOrderDetails && (
                 <Dialog open={!!selectedOrderDetails} onOpenChange={(open) => !open && setSelectedOrderDetails(null)}>
-                    <DialogContent className="sm:max-w-[780px] bg-gray-950 border-gray-850 text-white shadow-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogContent className="sm:max-w-[780px] shadow-2xl max-h-[90vh] overflow-y-auto">
                         <DialogHeader>
                             <DialogTitle className="text-lg font-bold flex items-center justify-between">
                                 <span className="flex items-center gap-2">
@@ -709,46 +775,46 @@ export default function CertificateOrdersPage() {
                                 </span>
                                 <OrderStatusBadge status={selectedOrderDetails.certificate_status || selectedOrderDetails.status} />
                             </DialogTitle>
-                            <DialogDescription className="text-xs text-gray-400">
+                            <DialogDescription className="text-xs text-muted-foreground">
                                 Student Details, Courier Tracking, and Document Generation
                             </DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-5 py-2">
                             {/* SECTION 1: Student & Shipping Info */}
-                            <Card className="bg-gray-900/70 border-gray-800 text-white">
-                                <CardHeader className="py-3 px-4 border-b border-gray-800">
-                                    <CardTitle className="text-xs uppercase tracking-wider font-bold text-gray-400 flex items-center gap-1.5">
+                            <Card className="bg-muted/20">
+                                <CardHeader className="py-3 px-4 border-b">
+                                    <CardTitle className="text-xs uppercase tracking-wider font-bold text-muted-foreground flex items-center gap-1.5">
                                         <User className="h-3.5 w-3.5 text-primary"/> Student & Delivery Address
                                     </CardTitle>
                                 </CardHeader>
                                 <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                                     <div className="space-y-1.5">
                                         <div>
-                                            <span className="text-gray-400">Candidate Name:</span>
-                                            <p className="font-bold text-sm text-white">{selectedOrderDetails.name_on_certificate || 'N/A'}</p>
+                                            <span className="text-muted-foreground">Candidate Name:</span>
+                                            <p className="font-bold text-sm">{selectedOrderDetails.name_on_certificate || 'N/A'}</p>
                                         </div>
                                         <div>
-                                            <span className="text-gray-400">Student Index / Username:</span>
+                                            <span className="text-muted-foreground">Student Index / Username:</span>
                                             <p className="font-mono text-primary font-bold">{selectedOrderDetails.created_by}</p>
                                         </div>
                                         <div>
-                                            <span className="text-gray-400">Contact Telephone:</span>
-                                            <p className="font-mono text-gray-200">{selectedOrderDetails.mobile} {selectedOrderDetails.telephone_1 ? `/ ${selectedOrderDetails.telephone_1}` : ''}</p>
+                                            <span className="text-muted-foreground">Contact Telephone:</span>
+                                            <p className="font-mono text-foreground">{selectedOrderDetails.mobile} {selectedOrderDetails.telephone_1 ? `/ ${selectedOrderDetails.telephone_1}` : ''}</p>
                                         </div>
                                     </div>
-                                    <div className="space-y-1.5 bg-gray-950 p-3 rounded-md border border-gray-850">
-                                        <span className="text-gray-400 font-bold uppercase text-[10px] flex items-center gap-1">
+                                    <div className="space-y-1.5 bg-muted/40 p-3 rounded-md border">
+                                        <span className="text-muted-foreground font-bold uppercase text-[10px] flex items-center gap-1">
                                             <Home className="h-3 w-3 text-primary"/> Shipping Address:
                                         </span>
-                                        <p className="font-medium text-gray-300 leading-relaxed">
+                                        <p className="font-medium text-foreground/90 leading-relaxed">
                                             {selectedOrderDetails.address_line1}
                                             {selectedOrderDetails.address_line2 && <><br/>{selectedOrderDetails.address_line2}</>}
                                             <br/>
-                                            <span className="text-white font-semibold">{selectedOrderDetails.city_id}, {selectedOrderDetails.district}</span>
+                                            <span className="text-foreground font-semibold">{selectedOrderDetails.city_id}, {selectedOrderDetails.district}</span>
                                         </p>
                                         <div className="pt-2 flex justify-end">
-                                            <Button asChild variant="outline" size="sm" className="h-7 text-xs bg-gray-900 border-gray-800 text-white hover:bg-gray-800">
+                                            <Button asChild variant="outline" size="sm" className="h-7 text-xs">
                                                 <a href={`/print/certificate-address-list?courseCode=${selectedOrderDetails.course_code.split(',')[0].trim()}&rangeFrom=${selectedOrderDetails.id}&rangeTo=${selectedOrderDetails.id}`} target="_blank" rel="noopener noreferrer">
                                                     <Printer className="h-3.5 w-3.5 mr-1.5 text-primary"/> Print Delivery Label
                                                 </a>
@@ -759,14 +825,14 @@ export default function CertificateOrdersPage() {
                             </Card>
 
                             {/* SECTION 2: Order Status & Courier Tracking Update */}
-                            <Card className="bg-gray-900/70 border-gray-800 text-white">
-                                <CardHeader className="py-3 px-4 border-b border-gray-800">
-                                    <CardTitle className="text-xs uppercase tracking-wider font-bold text-gray-400 flex items-center justify-between">
+                            <Card className="bg-muted/20">
+                                <CardHeader className="py-3 px-4 border-b">
+                                    <CardTitle className="text-xs uppercase tracking-wider font-bold text-muted-foreground flex items-center justify-between">
                                         <span className="flex items-center gap-1.5">
                                             <Truck className="h-3.5 w-3.5 text-orange-400"/> Courier & Status Management
                                         </span>
                                         {editStatus === 'Dispatched' && (
-                                            <span className="text-[10px] text-amber-400 font-normal">
+                                            <span className="text-[10px] text-amber-700 dark:text-amber-400 font-normal">
                                                 * Tracking No. Required
                                             </span>
                                         )}
@@ -775,12 +841,12 @@ export default function CertificateOrdersPage() {
                                 <CardContent className="p-4 space-y-4">
                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                         <div className="space-y-1">
-                                            <Label className="text-[11px] text-gray-400">Order Status</Label>
+                                            <Label className="text-[11px] text-muted-foreground">Order Status</Label>
                                             <Select value={editStatus} onValueChange={setEditStatus}>
-                                                <SelectTrigger className="h-8 bg-gray-950 border-gray-800 text-xs text-white">
+                                                <SelectTrigger className="h-8 text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
-                                                <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                                <SelectContent>
                                                     <SelectItem value="Pending">Pending</SelectItem>
                                                     <SelectItem value="Generated">Generated</SelectItem>
                                                     <SelectItem value="Dispatched">Dispatched</SelectItem>
@@ -790,11 +856,11 @@ export default function CertificateOrdersPage() {
                                         </div>
 
                                         <div className="space-y-1">
-                                            <Label className="text-[11px] text-gray-400">Tracking Number {editStatus === 'Dispatched' && <span className="text-red-400">*</span>}</Label>
+                                            <Label className="text-[11px] text-muted-foreground">Tracking Number {editStatus === 'Dispatched' && <span className="text-destructive">*</span>}</Label>
                                             <Input 
                                                 value={editTrackingNumber} 
                                                 onChange={(e) => setEditTrackingNumber(e.target.value)}
-                                                className="h-8 bg-gray-950 border-gray-800 text-xs font-mono text-white"
+                                                className="h-8 text-xs font-mono"
                                                 placeholder="e.g. WAYBILL-982347"
                                             />
                                         </div>
@@ -805,7 +871,7 @@ export default function CertificateOrdersPage() {
                                             onClick={handleSaveStatus} 
                                             disabled={updateStatusMutation.isPending}
                                             size="sm"
-                                            className="h-8 text-xs bg-orange-600 hover:bg-orange-700 text-white font-semibold px-4"
+                                            className="h-8 text-xs font-semibold px-4"
                                         >
                                             {updateStatusMutation.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/>}
                                             Update Order Status & Tracking
@@ -815,9 +881,9 @@ export default function CertificateOrdersPage() {
                             </Card>
 
                             {/* SECTION 3: Document Issuance & Vector Printing */}
-                            <Card className="bg-gray-900/70 border-gray-800 text-white">
-                                <CardHeader className="py-3 px-4 border-b border-gray-800">
-                                    <CardTitle className="text-xs uppercase tracking-wider font-bold text-gray-400 flex items-center gap-1.5">
+                            <Card className="bg-muted/20">
+                                <CardHeader className="py-3 px-4 border-b">
+                                    <CardTitle className="text-xs uppercase tracking-wider font-bold text-muted-foreground flex items-center gap-1.5">
                                         <Award className="h-3.5 w-3.5 text-primary"/> Document Issuance & Printing
                                     </CardTitle>
                                 </CardHeader>
@@ -848,30 +914,30 @@ export default function CertificateOrdersPage() {
                                         const hasDueBalance = courseBalance > 0;
 
                                         return (
-                                            <div key={cId} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-gray-950 border border-gray-850 rounded-md">
+                                            <div key={cId} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 p-3 bg-background border rounded-md">
                                                 <div>
                                                     <div className="flex flex-wrap items-center gap-2">
-                                                        <p className="font-bold text-xs text-white">{courseName}</p>
+                                                        <p className="font-bold text-xs">{courseName}</p>
                                                         {genDoc?.certificate_id && (
-                                                            <Badge variant="outline" className="text-[10px] font-mono bg-purple-500/15 text-purple-400 border-purple-500/30 font-bold py-0 px-2">
+                                                            <Badge variant="outline" className="text-[10px] font-mono bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30 font-bold py-0 px-2">
                                                                 Cert ID: #{genDoc.certificate_id}
                                                             </Badge>
                                                         )}
                                                         {isLoadingModalStudent ? (
-                                                            <Badge variant="outline" className="text-[10px] font-mono bg-gray-800 text-gray-400 py-0 px-2 animate-pulse">
+                                                            <Badge variant="outline" className="text-[10px] font-mono bg-muted text-muted-foreground py-0 px-2 animate-pulse">
                                                                 Checking Balance...
                                                             </Badge>
                                                         ) : hasDueBalance ? (
-                                                            <Badge variant="destructive" className="text-[10px] font-mono bg-red-500/20 text-red-400 border-red-500/30 font-bold py-0 px-2 flex items-center gap-1">
+                                                            <Badge variant="destructive" className="text-[10px] font-mono bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30 font-bold py-0 px-2 flex items-center gap-1">
                                                                 <AlertCircle className="h-3 w-3" /> Due: LKR {courseBalance.toLocaleString()}
                                                             </Badge>
                                                         ) : (
-                                                            <Badge variant="outline" className="text-[10px] font-mono bg-emerald-500/15 text-emerald-400 border-emerald-500/30 font-bold py-0 px-2 flex items-center gap-1">
+                                                            <Badge variant="outline" className="text-[10px] font-mono bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-bold py-0 px-2 flex items-center gap-1">
                                                                 <CheckCircle className="h-3 w-3" /> Paid (LKR 0 Due)
                                                             </Badge>
                                                         )}
                                                     </div>
-                                                    <p className="text-[10px] text-gray-400 font-mono mt-0.5">Course Code / ID: {cId}</p>
+                                                    <p className="text-[10px] text-muted-foreground font-mono mt-0.5">Course Code / ID: {cId}</p>
                                                 </div>
 
                                                 <div className="flex flex-wrap items-center gap-2">
@@ -900,10 +966,10 @@ export default function CertificateOrdersPage() {
                                                         <Button 
                                                             size="sm"
                                                             disabled={true}
-                                                            className="h-7 text-[11px] bg-red-950/60 border border-red-800/80 text-red-300 font-semibold cursor-not-allowed opacity-80"
+                                                            className="h-7 text-[11px] bg-destructive/10 border border-destructive/40 text-destructive font-semibold cursor-not-allowed opacity-80"
                                                             title={`Cannot generate certificate: Student has an outstanding balance of LKR ${courseBalance.toLocaleString()}`}
                                                         >
-                                                            <AlertTriangle className="h-3 w-3 mr-1 text-red-400"/>
+                                                            <AlertTriangle className="h-3 w-3 mr-1"/>
                                                             Payment Due (LKR {courseBalance.toLocaleString()})
                                                         </Button>
                                                     ) : (
@@ -930,7 +996,7 @@ export default function CertificateOrdersPage() {
                                                                     source: "Manual Generation"
                                                                 });
                                                             }}
-                                                            className="h-7 text-[11px] bg-primary hover:bg-primary-hover text-white font-semibold"
+                                                            className="h-7 text-[11px] font-semibold"
                                                         >
                                                             {generateCertMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1"/> : <Sparkles className="h-3 w-3 mr-1"/>}
                                                             Generate Certificate Record
@@ -945,17 +1011,17 @@ export default function CertificateOrdersPage() {
 
                             {/* SECTION 4: Payment Verification Slip */}
                             {selectedOrderDetails.payment_slip && (
-                                <Card className="bg-gray-900/70 border-gray-800 text-white">
-                                    <CardHeader className="py-3 px-4 border-b border-gray-800">
-                                        <CardTitle className="text-xs uppercase tracking-wider font-bold text-gray-400 flex items-center justify-between">
+                                <Card className="bg-muted/20">
+                                    <CardHeader className="py-3 px-4 border-b">
+                                        <CardTitle className="text-xs uppercase tracking-wider font-bold text-muted-foreground flex items-center justify-between">
                                             <span>Payment Receipt Document</span>
-                                            <span className="font-mono text-emerald-400 font-bold text-sm">
+                                            <span className="font-mono text-emerald-700 dark:text-emerald-400 font-bold text-sm">
                                                 LKR {parseFloat(selectedOrderDetails.payment || '0').toLocaleString()}
                                             </span>
                                         </CardTitle>
                                     </CardHeader>
                                     <CardContent className="p-4">
-                                        <div className="relative aspect-[16/9] w-full max-w-sm rounded-lg overflow-hidden border border-gray-800 bg-gray-950 mx-auto">
+                                        <div className="relative aspect-[16/9] w-full max-w-sm rounded-lg overflow-hidden border bg-muted mx-auto">
                                             <Image 
                                                 src={`${CONTENT_PROVIDER_URL}/content-provider/uploads/certificate-payment-slips/${selectedOrderDetails.payment_slip}`} 
                                                 alt="Payment Slip" 
@@ -968,7 +1034,7 @@ export default function CertificateOrdersPage() {
                                                 rel="noopener noreferrer" 
                                                 className="absolute bottom-2 right-2"
                                             >
-                                                <Button size="sm" variant="secondary" className="h-7 text-[11px] bg-gray-900/90 text-white hover:bg-gray-800">
+                                                <Button size="sm" variant="secondary" className="h-7 text-[11px]">
                                                     <ExternalLink className="h-3 w-3 mr-1"/> View Full Image
                                                 </Button>
                                             </a>

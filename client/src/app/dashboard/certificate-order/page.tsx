@@ -4,14 +4,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { getCertificateOrdersByStudent } from '@/lib/actions/certificates';
+import { getStudentKycStatus } from '@/lib/actions/kyc';
 import { LMS_API_URL } from '@/lib/config';
-import type { CertificateOrder } from '@/lib/types';
+import type { CertificateOrder, StudentDocumentVerification } from '@/lib/types';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { AlertCircle, ListOrdered, PlusCircle, ArrowLeft, Printer } from 'lucide-react';
+import { AlertCircle, ListOrdered, PlusCircle, ArrowLeft, Printer, ShieldAlert } from 'lucide-react';
 import { format } from 'date-fns';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -34,7 +35,22 @@ export default function CertificateOrderHistoryPage() {
         queryFn: () => getCertificateOrdersByStudent(user!.username!),
         enabled: !!user?.username,
     });
-    
+
+    const { data: kycDetails } = useQuery<StudentDocumentVerification>({
+        queryKey: ['studentKycStatus', user?.username],
+        queryFn: () => getStudentKycStatus(user?.username || ''),
+        enabled: !!user?.username,
+    });
+
+    const isKycVerified = [
+        user?.verification_status,
+        kycDetails?.status,
+        kycDetails?.user_verification_status,
+    ].some(s => {
+        const v = (s || '').toLowerCase();
+        return v === 'verified' || v === 'approved';
+    });
+
     return (
         <div className="p-4 md:p-8 space-y-8 pb-20">
             <header className="flex flex-col md:flex-row justify-between md:items-start gap-4">
@@ -45,10 +61,13 @@ export default function CertificateOrderHistoryPage() {
                     <h1 className="text-3xl font-headline font-semibold">Certificate Orders</h1>
                     <p className="text-muted-foreground">View your order history or create a new request.</p>
                 </div>
-                <Button asChild className="mt-2">
-                    <Link href="/dashboard/certificate-order/create">
-                        <PlusCircle className="mr-2 h-4 w-4" />
-                        Create New Order
+                <Button asChild className="mt-2" variant={isKycVerified ? "default" : "secondary"}>
+                    <Link href={isKycVerified ? "/dashboard/certificate-order/create" : "/dashboard/kyc"}>
+                        {isKycVerified ? (
+                            <><PlusCircle className="mr-2 h-4 w-4" /> Create New Order</>
+                        ) : (
+                            <><ShieldAlert className="mr-2 h-4 w-4" /> Complete KYC to Order</>
+                        )}
                     </Link>
                 </Button>
             </header>
