@@ -144,7 +144,7 @@ const headFor = (b: StudentListCourse) => (b.merits || b.late ? HEAD_MERITS : b.
 /** Column indexes holding a result %, for the Excel number format. */
 const resultCols = (b: StudentListCourse) => (b.merits || b.late ? [6] : b.combined ? [5, 8] : b.graded ? [5] : []);
 
-const medalText = (r: StudentListEntry) => (r.certificate
+export const medalText = (r: StudentListEntry) => (r.certificate
     ? [...r.medals.map(m => `Adv: ${m}`), ...r.certificate.medals.map(m => `Cert: ${m}`)].join(', ')
     : r.medals.join(', '));
 
