@@ -56,7 +56,7 @@ export const buildPodiumListPdf = (r: ConvocationFinalReport, session?: number):
             body: podiumRows(b),
             styles: { fontSize: 12, cellPadding: 2.5 },
             headStyles: { fillColor: [15, 118, 110] },
-            columnStyles: { 0: { cellWidth: 12 }, 1: { cellWidth: 28, fontStyle: 'bold' }, 2: { cellWidth: 30 } },
+            columnStyles: { 0: { cellWidth: 'wrap' }, 1: { cellWidth: 'wrap', fontStyle: 'bold' }, 2: { cellWidth: 'wrap' } },
             margin: { left: 14, right: 14 },
         });
     });
