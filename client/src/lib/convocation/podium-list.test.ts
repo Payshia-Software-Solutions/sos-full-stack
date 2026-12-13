@@ -11,12 +11,12 @@ const row = (reference_number: string, result: number, extra: Partial<StudentLis
 
 describe('podiumRows', () => {
     it('has the podium columns', () => {
-        expect(PODIUM_HEAD).toEqual(['#', 'Ceremony No', 'Student No', 'Name with Initials', 'Course', 'Medal']);
+        expect(PODIUM_HEAD).toEqual(['#', 'Ceremony No', 'Student No', 'Name with Initials', 'Medal']);
     });
 
     it('shows ceremony number, name with initials, course and medal', () => {
         const [b] = studentListByCourse([row('1', 95, { ceremony_number: '3M', name_with_initials: 'A. B. Perera', medals: ['Gold Medal'] })]);
-        expect(podiumRows(b)).toEqual([[1, '3M', 'PA1', 'A. B. Perera', 'Course A', 'Gold Medal']]);
+        expect(podiumRows(b)).toEqual([[1, '3M', 'PA1', 'A. B. Perera', 'Gold Medal']]);
     });
 
     it('shows - without a ceremony number and falls back to the name on certificate', () => {
@@ -24,14 +24,14 @@ describe('podiumRows', () => {
         expect(podiumRows(b)[0].slice(1, 4)).toEqual(['-', 'PA1', 'Full Name']);
     });
 
-    it('shows both batches for an Advanced + Certificate booking', () => {
+    it('shows both medals for an Advanced + Certificate booking', () => {
         const [b] = studentListByCourse([
             row('1', 80, { parent_course_name: 'Advanced Course in Pharmacy Practice', course_code: 'CPCC35', medals: ['Gold Medal'] }),
             row('1', 70, { parent_course_name: 'Certificate Course in Pharmacy Practice', course_code: 'CPCC31' }),
         ]);
         const [cells] = podiumRows(b);
-        expect(cells[4]).toBe('Advanced Course in Pharmacy Practice + Certificate Course in Pharmacy Practice');
-        expect(String(cells[5])).toContain('Adv: Gold Medal');
+        expect(cells).toHaveLength(5);
+        expect(String(cells[4])).toContain('Adv: Gold Medal');
     });
 
     it('keeps the student list order', () => {
