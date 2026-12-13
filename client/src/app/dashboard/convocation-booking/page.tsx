@@ -144,11 +144,7 @@ const ConvocationPass = ({
     if (isInactiveBooking) {
         return null;
     }
-    // Closed ceremonies (accept_booking off) keep the record only: no ticket and no admission PDF
     const passCeremony = ceremonies?.find(c => String(c.id) === String(booking.convocation_id));
-    if (passCeremony && String(passCeremony.accept_booking) !== '1') {
-        return null;
-    }
     // No pass until the convocation list is finalized: numbers and awards can still change
     if (!booking.list_finalized) {
         return (
@@ -173,6 +169,10 @@ const ConvocationPass = ({
                 </CardContent>
             </Card>
         );
+    }
+    // Closed ceremonies (accept_booking off) keep the record only: no ticket and no admission PDF
+    if (passCeremony && String(passCeremony.accept_booking) !== '1') {
+        return null;
     }
 
     const resolvedCourses = (booking.course_id || '')
