@@ -1,10 +1,10 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { ConvocationFinalReport, StudentListRow } from '../actions/convocation-report';
-import { forSession, medalText, studentListByCourse, type StudentListCourse } from './final-student-list';
+import { forSession, studentListByCourse, type StudentListCourse } from './final-student-list';
 
 /** Podium list: the final student list order, read out at the ceremony. */
-export const PODIUM_HEAD = ['#', 'Ceremony #', 'Student #', 'Name', 'Medal'];
+export const PODIUM_HEAD = ['#', 'Ceremony #', 'Student #', 'Name'];
 
 export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
     b.rows.map((r, i) => [
@@ -12,7 +12,6 @@ export const podiumRows = (b: StudentListCourse): (string | number)[][] =>
         r.ceremony_number || '-',
         r.student_number,
         r.name_with_initials?.trim() || r.name_on_certificate || '',
-        medalText(r),
     ]);
 
 /**
