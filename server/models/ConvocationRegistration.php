@@ -622,10 +622,70 @@ GROUP BY cr.registration_id;
     ");
         return $stmt->execute([$course_id, $reference_number]);
     }
+    /**
+     * Active bookings of one convocation with the student's latest profile names.
+     * One row per booking; skips the medal joins the full list does.
+     */
+    /** The convocation held last (latest held_on, then highest id), or null if none. */
+    public function getLatestConvocationId()
+    {
+        $id = $this->pdo->query("SELECT id FROM convocations ORDER BY held_on DESC, id DESC LIMIT 1")->fetchColumn();
+        return $id === false ? null : (int) $id;
+    }
+
+    public function getNamesByConvocationId($convocationId)
+    {
+        // Two indexed queries joined in PHP, O(bookings + profiles).
+        // A SQL join on username cannot use idx_ufd_username: user_full_details.username is
+        // latin1 and convocation_registrations.student_number is utf8mb4, so MySQL scanned
+        // every profile for every booking and hit max_statement_time.
+        $stmt = $this->pdo->prepare("
+            SELECT registration_id, reference_number, student_number, convocation_id
+            FROM convocation_registrations
+            WHERE convocation_id = ?
+              AND registration_status NOT IN ('rejected', 'canceled', 'Rejected', 'Canceled')
+            ORDER BY student_number
+        ");
+        $stmt->execute([$convocationId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if (!$rows) {
+            return [];
+        }
+
+        $usernames = array_values(array_unique(array_column($rows, 'student_number')));
+        $profiles = [];
+        // Bound string values convert to the column's charset, so the username index is used.
+        foreach (array_chunk($usernames, 1000) as $chunk) {
+            $in = implode(',', array_fill(0, count($chunk), '?'));
+            $p = $this->pdo->prepare("
+                SELECT id, username, name_on_certificate, name_with_initials, telephone_1
+                FROM user_full_details
+                WHERE username IN ($in)
+            ");
+            $p->execute($chunk);
+            foreach ($p->fetchAll(PDO::FETCH_ASSOC) as $u) {
+                $key = strtoupper($u['username']);
+                // Keep the latest profile row per student.
+                if (!isset($profiles[$key]) || (int) $u['id'] > (int) $profiles[$key]['id']) {
+                    $profiles[$key] = $u;
+                }
+            }
+        }
+
+        foreach ($rows as &$row) {
+            $u = $profiles[strtoupper($row['student_number'])] ?? null;
+            $row['name_on_certificate'] = $u['name_on_certificate'] ?? null;
+            $row['name_with_initials'] = $u['name_with_initials'] ?? null;
+            $row['telephone_1'] = $u['telephone_1'] ?? null;
+        }
+        unset($row);
+        return $rows;
+    }
+
     public function getRegistrationsByConvocationId($convocationId)
     {
         $stmt = $this->pdo->prepare("
-            SELECT cr.*, u.name_on_certificate, u.telephone_1, 
+            SELECT cr.*, u.name_on_certificate, u.name_with_initials, u.telephone_1, 
                    GROUP_CONCAT(cmt.name ORDER BY cmt.id SEPARATOR ', ') AS medal_name, 
                    GROUP_CONCAT(cmt.color ORDER BY cmt.id SEPARATOR ', ') AS medal_color 
             FROM convocation_registrations cr

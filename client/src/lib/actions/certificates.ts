@@ -51,6 +51,28 @@ export const getConvocationRegistrations = async (ceremonyId?: string): Promise<
     return response.json();
 }
 
+/** Lean list for the name-edits page: names and phone per active booking of one convocation. */
+export type ConvocationNameRow = Pick<ConvocationRegistration, 'registration_id' | 'reference_number' | 'student_number' | 'convocation_id' | 'name_on_certificate' | 'name_with_initials' | 'telephone_1'>;
+
+export const getConvocationNameRows = async (ceremonyId: string): Promise<ConvocationNameRow[]> => {
+    const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/convocation/${ceremonyId}/names`);
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to fetch convocation names' }));
+        throw new Error(errorData.message || errorData.error || `Request failed with status ${response.status}`);
+    }
+    return response.json();
+}
+
+/** The convocation held last and its name list, in one request. */
+export const getLatestConvocationNameRows = async (): Promise<{ convocation_id: number | null; rows: ConvocationNameRow[] }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/convocation/latest/names`);
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to fetch convocation names' }));
+        throw new Error(errorData.message || errorData.error || `Request failed with status ${response.status}`);
+    }
+    return response.json();
+}
+
 export const getConvocationRegistrationsByStudent = async (studentNumber: string): Promise<ConvocationRegistration[]> => {
     const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/get-records-student-number/${studentNumber}`);
     if (response.status === 404) {
