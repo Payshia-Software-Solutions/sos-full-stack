@@ -213,7 +213,8 @@ export interface TempUser {
 
 export interface UpdateCertificateNamePayload {
   student_number: string;
-  name_on_certificate: string;
+  name_on_certificate?: string;
+  name_with_initials?: string;
   updated_by: string;
 }
 
@@ -253,6 +254,7 @@ export interface ConvocationRegistration {
     advanced_id: string;
     convocation_id: string;
     name_on_certificate: string;
+    name_with_initials?: string | null;
     telephone_1?: string;
     medal_type_id?: string | number | null;
     medal_name?: string | null;
