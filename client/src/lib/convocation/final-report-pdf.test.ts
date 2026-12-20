@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFinalReportPdf, pdfCell } from './final-report-pdf';
+import { buildFinalReportPdf, pdfCell, paymentSummary, paymentTypeOf } from './final-report-pdf';
 import { reportFixture, emptyReportFixture } from './final-report.fixture';
 
 describe('buildFinalReportPdf', () => {
@@ -9,6 +9,25 @@ describe('buildFinalReportPdf', () => {
 
     it('builds for a convocation with no bookings', () => {
         expect(() => buildFinalReportPdf(emptyReportFixture)).not.toThrow();
+    });
+});
+
+describe('payment summary', () => {
+    it('classifies by amounts', () => {
+        expect(paymentTypeOf({ paid: 9000, due: 0 })).toBe('Fully paid');
+        expect(paymentTypeOf({ paid: 5000, due: 4000 })).toBe('Partially paid');
+        expect(paymentTypeOf({ paid: 0, due: 9000 })).toBe('Not paid');
+    });
+
+    it('groups active bookings and totals match', () => {
+        const s = paymentSummary(reportFixture);
+        const active = reportFixture.bookings_detail.filter(b => b.active);
+        expect(s.groups.reduce((a, g) => a + g.rows.length, 0)).toBe(active.length);
+        expect(s.paid).toBeCloseTo(active.reduce((a, b) => a + b.paid, 0));
+    });
+
+    it('prints the payment summary page', () => {
+        expect(buildFinalReportPdf(reportFixture).output()).toContain('Payment Summary');
     });
 });
 

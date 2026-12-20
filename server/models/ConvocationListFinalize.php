@@ -116,7 +116,28 @@ class ConvocationListFinalize
     /** Set or clear the student list cutoff. */
     public function setCutoff(int $convocationId, ?string $cutoff): void
     {
+        // The final list order and the ceremony numbers come from the cutoff: once the list is
+        // finalized or numbers are assigned, the cutoff cannot change
+        $row = $this->convocation($convocationId);
+        if ($row && ($row['list_cutoff_at'] ?? null) !== $cutoff) {
+            if (self::isFinalized($row)) {
+                throw new ListCutoffLockedException('The student list is finalized, so the cutoff date cannot be changed. Un-finalize the list first.');
+            }
+            if ($this->assignedNumberCount($convocationId) > 0) {
+                throw new ListCutoffLockedException('Ceremony numbers are already assigned, so the cutoff date cannot be changed. Clear the ceremony numbers first.');
+            }
+        }
         $this->pdo->prepare("UPDATE `convocations` SET `list_cutoff_at` = ? WHERE `id` = ?")->execute([$cutoff, $convocationId]);
+    }
+
+    /** Active bookings of the convocation that already have a ceremony number. */
+    public function assignedNumberCount(int $convocationId): int
+    {
+        $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM `convocation_registrations`
+            WHERE `convocation_id` = ? AND COALESCE(`ceremony_number`, '') <> ''
+              AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
+        $stmt->execute([$convocationId]);
+        return (int) $stmt->fetchColumn();
     }
 
     /** Convocation row (SELECT *), or null. */
@@ -207,4 +228,9 @@ class ConvocationListFinalize
     {
         $this->pdo->prepare("UPDATE `convocations` SET `list_finalized_at` = NULL WHERE `id` = ?")->execute([$convocationId]);
     }
+}
+
+/** Thrown when the cutoff of a finalized list is changed. */
+class ListCutoffLockedException extends DomainException
+{
 }

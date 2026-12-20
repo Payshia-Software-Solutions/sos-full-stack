@@ -65,6 +65,8 @@ class Convocation
 
     public function updateConvocation($id, $data)
     {
+        // Cutoff first: if it is refused (finalized list, bad date) nothing else is saved
+        $this->saveListCutoff((int)$id, $data);
         $stmt = $this->pdo->prepare("UPDATE `convocations` SET `convocation_name` = ?, `held_on` = ?, `session_count` = ?, `parent_seats` = ?, `parent_seat_price` = ?, `refreshment_tokens` = ?, `refreshment_token_price` = ?, `student_seats` = ?, `session_2` = ?, `created_by` = ?, `created_at` = ?, `accept_booking` = ? WHERE `id` = ?");
         $stmt->execute([
             $data['convocation_name'],
@@ -81,7 +83,6 @@ class Convocation
             $data['accept_booking'],
             $id
         ]);
-        $this->saveListCutoff((int)$id, $data);
     }
 
     public function deleteConvocation($id)

@@ -140,8 +140,10 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
                 </div>
                 <div className="space-y-2">
                     <Label htmlFor="list_cutoff_at">Student List Cutoff Date</Label>
-                    <Input id="list_cutoff_at" type="date" {...form.register('list_cutoff_at')} />
-                    <p className="text-xs text-muted-foreground">Bookings after this day go to the bottom of the final list, in booking order. Leave empty for none.</p>
+                    <Input id="list_cutoff_at" type="date" readOnly={!!ceremony?.list_finalized_at} className={ceremony?.list_finalized_at ? "opacity-60 cursor-not-allowed" : undefined} {...form.register('list_cutoff_at')} />
+                    {ceremony?.list_finalized_at
+                        ? <p className="text-xs text-amber-600 dark:text-amber-400">The student list is finalized, so the cutoff is locked. Un-finalize the list to change it.</p>
+                        : <p className="text-xs text-muted-foreground">Bookings after this day go to the bottom of the final list, in booking order. Leave empty for none.</p>}
                 </div>
             </div>
             <div className="md:col-span-2 flex items-center space-x-2 pt-4">
