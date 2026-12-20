@@ -44,7 +44,17 @@ class ConvocationController
         $data = json_decode(file_get_contents("php://input"), true);
         $data['created_at'] = date('Y-m-d H:i:s');
 
-        $this->model->updateConvocation($id, $data);
+        try {
+            $this->model->updateConvocation($id, $data);
+        } catch (ListCutoffLockedException $e) {
+            http_response_code(409);
+            echo json_encode(['error' => $e->getMessage(), 'message' => $e->getMessage()]);
+            return;
+        } catch (InvalidArgumentException $e) {
+            http_response_code(422);
+            echo json_encode(['error' => $e->getMessage(), 'message' => $e->getMessage()]);
+            return;
+        }
         echo json_encode(["message" => "Convocation updated successfully"]);
     }
 

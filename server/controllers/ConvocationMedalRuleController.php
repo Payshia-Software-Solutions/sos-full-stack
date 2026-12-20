@@ -205,6 +205,8 @@ class ConvocationMedalRuleController
             }
             $finalizer->setCutoff((int)$convocationId, $cutoff);
             $this->json(200, ['list_cutoff_at' => $cutoff]);
+        } catch (ListCutoffLockedException $e) {
+            $this->json(409, ['error' => $e->getMessage()]);
         } catch (Throwable $e) {
             $this->json(500, ['error' => 'Database error: ' . $e->getMessage()]);
         }
