@@ -234,7 +234,7 @@ export default function ConvocationListPage() {
 
     const registrationStats = useMemo(() => {
         if (!registrations || !packages) {
-            return { totalBookings: 0, pendingPayments: 0, confirmedPayments: 0, additionalSeats: 0, refreshmentTokens: 0, totalVerified: 0, totalDue: 0 };
+            return { totalBookings: 0, pendingPayments: 0, confirmedPayments: 0, additionalSeats: 0, refreshmentTokens: 0, totalVerified: 0, totalDue: 0, dueCount: 0, partialCount: 0, partialDue: 0 };
         }
         
         const activeRegs = registrations.filter(r => 
@@ -250,13 +250,21 @@ export default function ConvocationListPage() {
 
         let totalVerified = 0;
         let totalDue = 0;
+        let dueCount = 0;
+        let partialCount = 0;
+        let partialDue = 0;
 
         activeRegs.forEach(reg => {
             const dueAmount = calculateTotalPayable(reg);
             const paidAmount = parseFloat(reg.payment_amount) || 0;
 
             totalVerified += paidAmount;
-            totalDue += Math.max(0, dueAmount - paidAmount);
+            const balance = Math.max(0, dueAmount - paidAmount);
+            totalDue += balance;
+            if (balance > 0.005) {
+                dueCount++;
+                if (paidAmount > 0) { partialCount++; partialDue += balance; }
+            }
         });
 
         return {
@@ -266,7 +274,10 @@ export default function ConvocationListPage() {
             additionalSeats: activeRegs.reduce((acc, reg) => acc + (parseInt(reg.additional_seats, 10) || 0), 0),
             refreshmentTokens: activeRegs.reduce((acc, reg) => acc + (parseInt(reg.refreshment_tokens || '0', 10) || 0), 0),
             totalVerified,
-            totalDue
+            totalDue,
+            dueCount,
+            partialCount,
+            partialDue
         };
     }, [registrations, packages, ceremonies]);
 
@@ -291,7 +302,14 @@ export default function ConvocationListPage() {
                 (reg.name_on_certificate?.toLowerCase() || '').includes(lowercasedSearch) ||
                 (reg.reference_number?.toLowerCase() || '').includes(lowercasedSearch);
             
-            const matchesStatus = statusFilter === 'all' || (reg.payment_status?.toLowerCase() || '') === statusFilter.toLowerCase();
+            // 'due' and 'partial' use the same balance rule as the Due Balance card (active bookings only)
+            const regPaid = parseFloat(reg.payment_amount) || 0;
+            const regBalance = (reg.dueAmount || 0) - regPaid;
+            const regActive = !['rejected', 'canceled'].includes(reg.registration_status?.toLowerCase() || '');
+            const matchesStatus = statusFilter === 'all'
+                || (statusFilter === 'due' && regActive && regBalance > 0.005)
+                || (statusFilter === 'partial' && regActive && regBalance > 0.005 && regPaid > 0)
+                || (reg.payment_status?.toLowerCase() || '') === statusFilter.toLowerCase();
             const matchesCourse = courseFilter === 'all' || (reg.course_id || '').split(',').some(id => {
                 const trimmedId = id.trim();
                 const parentCourse = courses?.find(c => String(c.id) === trimmedId);
@@ -678,14 +696,29 @@ export default function ConvocationListPage() {
                         <span className="text-lg font-bold text-primary">LKR {registrationStats.totalVerified.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                     </div>
                 </Card>
-                <Card className="col-span-2 p-4 bg-destructive/5 border-destructive/20">
+                <Card
+                    role="button"
+                    tabIndex={0}
+                    title="Show bookings with a balance due"
+                    onClick={() => setStatusFilter(statusFilter === 'due' ? 'all' : 'due')}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStatusFilter(statusFilter === 'due' ? 'all' : 'due'); } }}
+                    className={cn("col-span-2 p-4 bg-destructive/5 border-destructive/20 cursor-pointer transition-colors hover:bg-destructive/10", statusFilter === 'due' && "ring-2 ring-destructive/50")}
+                >
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Wallet className="h-4 w-4 text-destructive" />
                             <span className="text-xs font-bold text-destructive">Due Balance</span>
+                            <span className="text-[11px] text-muted-foreground">{registrationStats.dueCount} bookings</span>
                         </div>
                         <span className="text-lg font-bold text-destructive">LKR {registrationStats.totalDue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                     </div>
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setStatusFilter(statusFilter === 'partial' ? 'all' : 'partial'); }}
+                        className={cn("mt-1 text-[11px] text-muted-foreground hover:text-destructive hover:underline", statusFilter === 'partial' && "text-destructive font-semibold")}
+                    >
+                        Partially paid: {registrationStats.partialCount} · LKR {registrationStats.partialDue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    </button>
                 </Card>
             </section>
             
@@ -696,7 +729,7 @@ export default function ConvocationListPage() {
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input placeholder="Search student info..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10 h-10"/>
                         </div>
-                        <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="h-10"><SelectValue placeholder="Status" /></SelectTrigger><SelectContent><SelectItem value="all">All Statuses</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="rejected">Rejected</SelectItem></SelectContent></Select>
+                        <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="h-10"><SelectValue placeholder="Status" /></SelectTrigger><SelectContent><SelectItem value="all">All Statuses</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="partial">Partially Paid</SelectItem><SelectItem value="due">Has Balance Due</SelectItem><SelectItem value="rejected">Rejected</SelectItem></SelectContent></Select>
                         <Select value={sessionFilter} onValueChange={setSessionFilter}><SelectTrigger className="h-10"><SelectValue placeholder="Session" /></SelectTrigger><SelectContent><SelectItem value="all">All Sessions</SelectItem><SelectItem value="1">Session 1</SelectItem><SelectItem value="2">Session 2</SelectItem></SelectContent></Select>
                         <Select value={courseFilter} onValueChange={setCourseFilter} disabled={isLoadingCourses}><SelectTrigger className="h-10"><SelectValue placeholder="Course" /></SelectTrigger><SelectContent><SelectItem value="all">All Courses</SelectItem>{courses?.map(c => <SelectItem key={String(c.id)} value={String(c.id)}>{c.course_name}</SelectItem>)}</SelectContent></Select>
                          <Select value={packageFilter} onValueChange={setPackageFilter} disabled={isLoadingPackages}><SelectTrigger className="h-10"><SelectValue placeholder="Package" /></SelectTrigger><SelectContent><SelectItem value="all">All Packages</SelectItem>{packages?.filter(p => !ceremonyIdFilter || String(p.convocation_id) === String(ceremonyIdFilter)).sort((a, b) => (parseFloat(a.price) || 0) - (parseFloat(b.price) || 0)).map(p => <SelectItem key={String(p.package_id)} value={String(p.package_id)}>{p.package_name}</SelectItem>)}</SelectContent></Select>
