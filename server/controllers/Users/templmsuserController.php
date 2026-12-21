@@ -160,6 +160,23 @@ class TempLmsUserController
     }
 
     // Get users by approval status
+    // GET /temp-users-report/activations?start_date=YYYY-MM-DD&end_date=YYYY-MM-DD
+    public function getActivationReport()
+    {
+        // Accepts YYYY-MM-DD or YYYY-MM-DDTHH:MM(:SS). A date alone means the whole day.
+        $parse = function ($d, $isEnd) {
+            if (!is_string($d) || !preg_match('/^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(:\d{2})?)?$/', $d, $m)) return null;
+            if (empty($m[2])) return $m[1] . ($isEnd ? " 23:59:59" : " 00:00:00");
+            return $m[1] . " " . $m[2] . (!empty($m[3]) ? $m[3] : ($isEnd ? ":59" : ":00"));
+        };
+        $start = $parse($_GET["start_date"] ?? null, false);
+        $end = $parse($_GET["end_date"] ?? null, true);
+        $rows = $this->model->getActivationReport($start, $end);
+        $total = array_sum(array_map(fn($r) => (int) $r["total"], $rows));
+        header("Content-Type: application/json");
+        echo json_encode(["start_date" => $start, "end_date" => $end, "total" => $total, "rows" => $rows]);
+    }
+
     public function getUsersByApprovalStatus($status)
     {
         $status = str_replace('_', ' ', $status);

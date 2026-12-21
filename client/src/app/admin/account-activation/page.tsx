@@ -15,6 +15,7 @@ import { Loader2, AlertTriangle, Search, ChevronLeft, ChevronRight, Download } f
 import { LMS_API_URL } from "@/lib/config";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { UserActionDialog } from "@/components/admin/UserActionDialog";
+import { ActivationReport } from "@/components/admin/ActivationReport";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function AccountActivationPage() {
@@ -296,9 +297,10 @@ export default function AccountActivationPage() {
       </div>
 
       <Tabs defaultValue="pending" className="w-full">
-        <TabsList className="grid w-full grid-cols-2 md:w-[400px]">
+        <TabsList className="grid w-full grid-cols-3 md:w-[560px]">
           <TabsTrigger value="pending">Pending Registrations</TabsTrigger>
           <TabsTrigger value="approved">Recent Activations</TabsTrigger>
+          <TabsTrigger value="report">Report</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pending" className="mt-6">
@@ -594,6 +596,9 @@ export default function AccountActivationPage() {
               )}
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="report" className="mt-6">
+          <ActivationReport />
         </TabsContent>
       </Tabs>
 
