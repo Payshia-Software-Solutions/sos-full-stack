@@ -69,7 +69,16 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
     const mutation = useMutation({
         mutationFn: (data: CeremonyFormValues) => {
             if (!user?.username) throw new Error("User not authenticated");
-            const payload = { ...data, created_by: user.username, created_at: new Date().toISOString() };
+            // Send the cutoff only when it changed: the form shows the date part only, and resending an
+            // unchanged cutoff would be refused once ceremony numbers are assigned
+            const savedCutoff = ceremony?.list_cutoff_at ? ceremony.list_cutoff_at.slice(0, 10) : '';
+            const { list_cutoff_at, ...rest } = data;
+            const payload = {
+                ...rest,
+                ...(list_cutoff_at !== savedCutoff ? { list_cutoff_at } : {}),
+                created_by: user.username,
+                created_at: new Date().toISOString(),
+            };
 
             if (ceremony?.id) {
                 return updateConvocationCeremony(ceremony.id, payload);
@@ -270,6 +279,8 @@ export default function ManageConvocationCeremoniesPage() {
                                     <TableRow>
                                         <TableHead>Event Name</TableHead>
                                         <TableHead>Date</TableHead>
+                                        <TableHead>List Cutoff</TableHead>
+                                        <TableHead>Finalized</TableHead>
                                         <TableHead>Sessions</TableHead>
                                         <TableHead>Student Seats</TableHead>
                                         <TableHead>Parent Seat Price</TableHead>
@@ -284,6 +295,21 @@ export default function ManageConvocationCeremoniesPage() {
                                             <TableRow key={c.id}>
                                                 <TableCell className="font-medium">{c.convocation_name}</TableCell>
                                                 <TableCell>{format(new Date(c.held_on), 'PPP')}</TableCell>
+                                                <TableCell>
+                                                    {c.list_cutoff_at ? (
+                                                        <div className="flex flex-col">
+                                                            <span>{format(new Date(c.list_cutoff_at.replace(' ', 'T')), 'PPP')}</span>
+                                                        </div>
+                                                    ) : <span className="text-muted-foreground">Not set</span>}
+                                                </TableCell>
+                                                <TableCell>
+                                                    {c.list_finalized_at ? (
+                                                        <div className="flex flex-col">
+                                                            <span>{format(new Date(c.list_finalized_at.replace(' ', 'T')), 'PPP')}</span>
+                                                            <span className="text-xs text-muted-foreground">{format(new Date(c.list_finalized_at.replace(' ', 'T')), 'p')}</span>
+                                                        </div>
+                                                    ) : <span className="text-muted-foreground">Not finalized</span>}
+                                                </TableCell>
                                                 <TableCell>{c.session_count}</TableCell>
                                                 <TableCell>{c.student_seats}</TableCell>
                                                 <TableCell>LKR {Number(c.parent_seat_price || 750).toLocaleString()}</TableCell>
@@ -329,7 +355,7 @@ export default function ManageConvocationCeremoniesPage() {
                                         ))
                                     ) : (
                                         <TableRow>
-                                            <TableCell colSpan={8} className="text-center h-24">No ceremonies found.</TableCell>
+                                            <TableCell colSpan={10} className="text-center h-24">No ceremonies found.</TableCell>
                                         </TableRow>
                                     )}
                                 </TableBody>

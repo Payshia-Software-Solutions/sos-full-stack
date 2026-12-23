@@ -16,6 +16,8 @@ export interface CeremonyRow {
     student_number: string;
     name: string;
     batch: string;
+    /** Each batch of the booking with its own result and grade (Advanced first, then Certificate). */
+    batches: { code: string; result: number | null; grade: string }[];
     result: number | null;
     grade: string;
     payment_status: string;
@@ -50,7 +52,7 @@ export const buildCeremonyRows = (r: ConvocationFinalReport): CeremonyRow[] => {
             seen.add(ref);
             sessionRows.push({
                 session, list, reference_number: ref, student_number: b.student_number,
-                name: b.name_on_certificate ?? '', batch: '', result: null, grade: '',
+                name: b.name_on_certificate ?? '', batch: '', batches: [], result: null, grade: '',
                 payment_status: b.payment_status, current: (b.ceremony_number ?? '').trim(), ...extra,
             });
         };
@@ -59,6 +61,11 @@ export const buildCeremonyRows = (r: ConvocationFinalReport): CeremonyRow[] => {
                 const graded = !/workshop/i.test(row.parent_course_name ?? '');
                 add(String(row.reference_number), list.parent_course_name, {
                     batch: row.certificate ? `${row.course_code} / ${row.certificate.course_code}` : row.course_code,
+                    batches: [row, ...(row.certificate ? [row.certificate] : [])].map(c => ({
+                        code: c.course_code,
+                        result: graded ? c.result : null,
+                        grade: graded ? gradeFor(c.result) : '-',
+                    })),
                     result: graded ? row.result : null,
                     grade: graded ? gradeFor(row.result) : '-',
                 });

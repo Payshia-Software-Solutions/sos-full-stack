@@ -121,7 +121,8 @@ class ConvocationAutoMedals
                 $ins->execute([$row['registration_id'], $row['course_id'], $row['course_code'], $row['medal_type_id']]);
             }
             $this->syncUnionColumn($regIds);
-            $this->pdo->prepare("UPDATE `convocations` SET `medals_generated_at` = NOW() WHERE `id` = ?")->execute([$convocationId]);
+            // PHP time (Asia/Colombo), not the DB NOW(): the DB clock runs on UTC
+            $this->pdo->prepare("UPDATE `convocations` SET `medals_generated_at` = ? WHERE `id` = ?")->execute([date('Y-m-d H:i:s'), $convocationId]);
             $this->pdo->commit();
         } catch (Exception $e) {
             $this->pdo->rollBack();
