@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Eraser, Hash, Loader2, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeft, Eraser, Hash, Info, Loader2, RotateCcw, Search } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -132,7 +133,10 @@ export default function ConvocationCeremonyNumbersPage() {
                         </Link>
                     </Button>
                     <div>
-                        <h1 className="text-2xl font-bold">Ceremony Numbers</h1>
+                        <div className="flex items-center gap-2">
+                            <h1 className="text-2xl font-bold">Ceremony Numbers</h1>
+                            <ListOrderInfo />
+                        </div>
                         <p className="text-muted-foreground text-sm">
                             {ceremony?.convocation_name ?? 'Convocation'}: numbers in the final student list order. Edit if needed, then assign and confirm.
                         </p>
@@ -216,7 +220,20 @@ export default function ConvocationCeremonyNumbersPage() {
                                             <TableCell className="font-mono">#{r.reference_number}</TableCell>
                                             <TableCell className="font-mono">{r.student_number}</TableCell>
                                             <TableCell>{r.name}</TableCell>
-                                            <TableCell className="font-mono text-xs">{r.batch}</TableCell>
+                                            <TableCell className="text-xs">
+                                                {r.batches.length ? (
+                                                    <div className="space-y-0.5">
+                                                        {r.batches.map(b => (
+                                                            <div key={b.code} className="flex items-center gap-2 whitespace-nowrap">
+                                                                <span className="font-mono">{b.code}</span>
+                                                                {b.result !== null && (
+                                                                    <span className="text-muted-foreground">{b.result.toFixed(2)} · <span className="font-semibold text-foreground">{b.grade}</span></span>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : <span className="text-muted-foreground">-</span>}
+                                            </TableCell>
                                             <TableCell className="text-right">{r.result === null ? '-' : r.result.toFixed(2)}</TableCell>
                                             <TableCell>{r.grade}</TableCell>
                                             <TableCell className="capitalize text-xs">{r.payment_status}</TableCell>
@@ -296,5 +313,47 @@ export default function ConvocationCeremonyNumbersPage() {
                 </AlertDialogContent>
             </AlertDialog>
         </div>
+    );
+}
+
+/** The i button: how the ceremony number order is built. Same rules as the final student list. */
+function ListOrderInfo() {
+    const steps: [string, string][] = [
+        ['Per session', 'Each session is numbered on its own: session 1 gets 1M, 2M, … and session 2 gets 1E, 2E, …'],
+        ['Merits first', 'Students with a merit medal in any course, highest result first.'],
+        ['Advanced + Certificate', 'Students booked for both. Ranked by the Advanced result.'],
+        ['Then each course', 'Advanced, then Certificate, then the other courses. Workshops are not graded and go by booking id.'],
+        ['Inside a list', 'Grade by grade (A+ first). Same grade: the earlier booking id comes first, not the higher %.'],
+        ['Late bookings', 'If a list cutoff is set, bookings made after it come after everyone else, in booking time order.'],
+        ['Not in the list', 'Active bookings with no matching enrollment come last, by booking id.'],
+    ];
+    return (
+        <Dialog>
+            <DialogTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full" aria-label="How the list is generated" title="How the list is generated">
+                    <Info className="h-4 w-4" />
+                </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>How the list is generated</DialogTitle>
+                    <DialogDescription>Same order as the final student list PDF. Each booking appears once, in the first list it fits.</DialogDescription>
+                </DialogHeader>
+                <ol className="space-y-3">
+                    {steps.map(([title, text], i) => (
+                        <li key={title} className="flex gap-3">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">{i + 1}</span>
+                            <div>
+                                <p className="text-sm font-semibold">{title}</p>
+                                <p className="text-sm text-muted-foreground">{text}</p>
+                            </div>
+                        </li>
+                    ))}
+                </ol>
+                <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
+                    Use list order puts these numbers back. Keep current numbers keeps the numbers already given and adds new bookings at the end.
+                </p>
+            </DialogContent>
+        </Dialog>
     );
 }

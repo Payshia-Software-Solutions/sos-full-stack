@@ -17,6 +17,8 @@ type CeremonyFormData = {
     session_2: number;
     accept_booking: boolean;
     created_by: string;
+    /** YYYY-MM-DD (end of that day) or '' to clear. Leave out to keep the saved cutoff as it is. */
+    list_cutoff_at?: string;
 };
 
 
@@ -194,6 +196,7 @@ export const createConvocationCeremony = async (data: CeremonyFormData): Promise
         created_by: data.created_by,
         created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
         accept_booking: data.accept_booking ? '1' : '0',
+        ...(data.list_cutoff_at !== undefined ? { list_cutoff_at: data.list_cutoff_at } : {}),
     };
     
     const response = await fetch(`${QA_API_BASE_URL}/convocations`, {
@@ -221,6 +224,7 @@ export const updateConvocationCeremony = async (id: string, data: CeremonyFormDa
         session_2: String(data.session_2),
         created_by: data.created_by,
         accept_booking: data.accept_booking ? '1' : '0',
+        ...(data.list_cutoff_at !== undefined ? { list_cutoff_at: data.list_cutoff_at } : {}),
     };
     
     const response = await fetch(`${QA_API_BASE_URL}/convocations/${id}`, {
@@ -727,11 +731,13 @@ export const getConvocationSlipDownloadUrl = (registrationId: string | number): 
     return `${QA_API_BASE_URL}/convocation-registrations/download-slip/${registrationId}/`;
 };
 
-export const downloadConvocationSlipPdf = async (registrationId: string | number, filename?: string): Promise<void> => {
-    const url = getConvocationSlipDownloadUrl(registrationId);
+/** forStudent: the server refuses the PDF while a finalized booking still has a balance due (admins pass false). */
+export const downloadConvocationSlipPdf = async (registrationId: string | number, filename?: string, forStudent = false): Promise<void> => {
+    const url = getConvocationSlipDownloadUrl(registrationId) + (forStudent ? '?for=student' : '');
     const response = await fetch(url);
     if (!response.ok) {
-        throw new Error('Failed to generate Convocation Admission PDF.');
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.message || 'Failed to generate Convocation Admission PDF.');
     }
     const blob = await response.blob();
     const blobUrl = window.URL.createObjectURL(blob);

@@ -891,10 +891,11 @@ class ConvocationRegistrationController
             $recent = $this->pdo->prepare("
                 SELECT transaction_id FROM transcation_payments
                 WHERE student_number = ? AND reference_key = ? AND payment_amount = ? AND record_status = 'Active'
-                  AND created_at >= (NOW() - INTERVAL 2 MINUTE)
+                  AND created_at >= ?
                 LIMIT 1
             ");
-            $recent->execute([$student_number, 'covocation-payment-' . $convocation_id, $paymentAmount]);
+            // created_at is saved in PHP time (Asia/Colombo); the DB NOW() is UTC, so compare with PHP time
+            $recent->execute([$student_number, 'covocation-payment-' . $convocation_id, $paymentAmount, date('Y-m-d H:i:s', time() - 120)]);
             if ($dup = $recent->fetchColumn()) {
                 http_response_code(409);
                 echo json_encode([
@@ -1517,6 +1518,17 @@ class ConvocationRegistrationController
             $totalPayable = $pkgPrice + $additionalSeatsSubtotal + $tokensSubtotal;
             $paidAmount = (float)($registration['payment_amount'] ?? 0);
             $dueBalance = max(0, $totalPayable - $paidAmount);
+
+            // Students get no admission PDF while a finalized booking still has a balance due (admins can still download)
+            $payStatus = strtolower(trim((string)($registration['payment_status'] ?? '')));
+            if (($_GET['for'] ?? '') === 'student' && $ceremony && ConvocationListFinalize::isFinalized($ceremony)
+                && $dueBalance > 0.005 && !in_array($payStatus, ['paid', 'confirmed'], true)) {
+                http_response_code(402);
+                header('Content-Type: application/json');
+                $msg = 'Payment pending: LKR ' . number_format($dueBalance, 2) . ' balance due. Pay the balance to download your admission slip.';
+                echo json_encode(['error' => $msg, 'message' => $msg, 'due_balance' => $dueBalance]);
+                return;
+            }
 
             // Course names
             $courseNames = [];
