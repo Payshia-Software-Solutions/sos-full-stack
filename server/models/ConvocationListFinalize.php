@@ -219,7 +219,8 @@ class ConvocationListFinalize
     /** Convocation-level flag only: students see ceremony numbers and confirmed status. Bookings are not changed. */
     public function finalize(int $convocationId): ?string
     {
-        $this->pdo->prepare("UPDATE `convocations` SET `list_finalized_at` = NOW() WHERE `id` = ?")->execute([$convocationId]);
+        // PHP time (Asia/Colombo, set in index.php), not the DB NOW(): the DB clock runs on UTC
+        $this->pdo->prepare("UPDATE `convocations` SET `list_finalized_at` = ? WHERE `id` = ?")->execute([date('Y-m-d H:i:s'), $convocationId]);
         return $this->convocation($convocationId)['list_finalized_at'] ?? null;
     }
 

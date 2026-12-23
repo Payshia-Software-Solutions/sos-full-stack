@@ -16,6 +16,7 @@ return [
     'PUT /temp-users/{id}' => [$tempLmsUserController, 'updateUser'],
     'DELETE /temp-users/{id}' => [$tempLmsUserController, 'deleteUser'],
     'GET /temp-users/count' => [$tempLmsUserController, 'countUsers'],
+    'GET /temp-users-report/activations' => [$tempLmsUserController, 'getActivationReport'],
     'GET /temp-users/status/{status}' => [$tempLmsUserController, 'getUsersByApprovalStatus'],
     'GET /temp-users/course/{course}' => [$tempLmsUserController, 'getUsersByCourse'],
     'POST /temp-users/{id}/activate' => [$tempLmsUserController, 'activateUser'],

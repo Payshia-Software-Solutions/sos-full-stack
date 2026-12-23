@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { Loader2, Edit2, Save, X } from "lucide-react";
 import { LMS_API_URL } from "@/lib/config";
+import { useAuth } from "@/contexts/AuthContext";
 
 export function UserActionDialog({ user, courses, onSuccess }: { user: any, courses: any[], onSuccess: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -22,6 +23,7 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
   const [loadingEnrollments, setLoadingEnrollments] = useState(false);
   const [activationError, setActivationError] = useState<string | null>(null);
   const { toast } = useToast();
+  const { user: adminUser } = useAuth();
 
   const fetchEnrollments = async () => {
     if (!user.index_number) return;
@@ -131,7 +133,7 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
       const res = await fetch(`${LMS_API_URL}/temp-users/${user.id}/activate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentBatch: selectedCourse }),
+        body: JSON.stringify({ studentBatch: selectedCourse, activatedBy: adminUser?.name || adminUser?.username || 'Admin' }),
       });
       const data = await res.json();
       if (res.ok) {

@@ -52,6 +52,8 @@ const getStatusBadge = (status: string) => {
         case 'rejected':
         case 'canceled':
             return <Badge variant="destructive">Rejected</Badge>;
+        case 'payment-pending':
+            return <Badge variant="outline" className="border-destructive/40 text-destructive">Payment Pending</Badge>;
         default: return <Badge variant="outline">{status}</Badge>;
     }
 }
@@ -116,7 +118,8 @@ const ConvocationPass = ({
             setIsDownloadingPass(true);
             await downloadConvocationSlipPdf(
                 booking.registration_id, 
-                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`
+                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`,
+                true
             );
         } catch (e) {
             console.error(e);
@@ -145,6 +148,15 @@ const ConvocationPass = ({
         return null;
     }
     const passCeremony = ceremonies?.find(c => String(c.id) === String(booking.convocation_id));
+    // Finalized but not fully paid: no pass, number or PDF until the balance is paid
+    const passPkg = allPackages.find(p => String(p.package_id) === String(booking.package_id));
+    const passSeatRate = passCeremony?.parent_seat_price ? (parseFloat(passCeremony.parent_seat_price) || PARENT_SEAT_RATE) : PARENT_SEAT_RATE;
+    const passTokenRate = passCeremony?.refreshment_token_price ? (parseFloat(passCeremony.refreshment_token_price) || 0) : 0;
+    const passPayable = (passPkg ? parseFloat(passPkg.price) || 0 : 0)
+        + (parseInt(booking.additional_seats, 10) || 0) * passSeatRate
+        + (parseInt(booking.refreshment_tokens || '0', 10) || 0) * passTokenRate;
+    const passDue = Math.max(0, passPayable - (parseFloat(booking.payment_amount) || 0));
+    const passPaid = passDue <= 0.005 || booking.payment_status === 'paid' || booking.payment_status === 'confirmed';
     // After the ceremony day only the booking record stays (closed bookings still get their pass)
     if (ceremonyOver(passCeremony?.held_on)) {
         return null;
@@ -170,6 +182,30 @@ const ConvocationPass = ({
                     <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                         Not Finalized
                     </Badge>
+                </CardContent>
+            </Card>
+        );
+    }
+
+    if (!passPaid) {
+        return (
+            <Card className="border-dashed border-destructive/40 bg-destructive/5">
+                <CardContent className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
+                        <Wallet className="h-7 w-7 text-destructive" />
+                    </div>
+                    <div className="space-y-1">
+                        <h3 className="font-headline text-lg font-bold">Payment pending</h3>
+                        {passCeremony?.convocation_name && (
+                            <p className="text-sm font-medium text-muted-foreground">{passCeremony.convocation_name}</p>
+                        )}
+                    </div>
+                    <p className="text-3xl font-bold text-destructive">LKR {passDue.toLocaleString()}</p>
+                    <p className="max-w-md text-sm text-muted-foreground">
+                        Your booking is not fully paid, so your pass, ceremony number and admission slip are on hold.
+                        Pay the balance and upload the slip below. Once the payment is verified, they will appear here.
+                    </p>
+                    <Badge variant="outline" className="border-destructive/40 text-destructive">Balance due</Badge>
                 </CardContent>
             </Card>
         );
@@ -414,7 +450,8 @@ const BookingDetailCard = ({
             setIsDownloadingDetail(true);
             await downloadConvocationSlipPdf(
                 booking.registration_id, 
-                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`
+                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`,
+                true
             );
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Download Failed', description: e.message || 'Could not download PDF' });
@@ -583,7 +620,12 @@ const BookingDetailCard = ({
                                 {isDownloadingDetail ? 'Downloading...' : 'Admission Slip'}
                             </Button>
                         )}
-                        {getStatusBadge(studentStatus(booking))}
+                        {getStatusBadge(
+                            // Finalized but not fully paid: never "Confirmed" until the balance is paid
+                            booking.list_finalized && !isFullyPaid && !['rejected', 'canceled'].includes(studentStatus(booking))
+                                ? 'payment-pending'
+                                : studentStatus(booking)
+                        )}
                         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform duration-200", isExpanded ? "rotate-180" : "")} />
                     </div>
                 </div>

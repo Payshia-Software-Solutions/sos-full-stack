@@ -323,5 +323,24 @@ class TempLmsUser
         $stmt->execute(['id' => $id]);
         return $stmt->rowCount();
     }
+    // Activation counts per admin (activated_by), optionally within an activated_at datetime range (Y-m-d H:i:s)
+    public function getActivationReport($startDate = null, $endDate = null)
+    {
+        $where = ["aprroved_status = 'Approved'"];
+        $params = [];
+        if ($startDate) { $where[] = "activated_at >= :start_date"; $params["start_date"] = $startDate; }
+        if ($endDate) { $where[] = "activated_at <= :end_date"; $params["end_date"] = $endDate; }
+        $sql = "SELECT COALESCE(NULLIF(TRIM(activated_by), ''), 'Not recorded') AS activated_by,
+                       COUNT(*) AS total,
+                       MIN(activated_at) AS first_activation,
+                       MAX(activated_at) AS last_activation
+                FROM temp_lms_user
+                WHERE " . implode(" AND ", $where) . "
+                GROUP BY 1
+                ORDER BY total DESC";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 }
 ?>
