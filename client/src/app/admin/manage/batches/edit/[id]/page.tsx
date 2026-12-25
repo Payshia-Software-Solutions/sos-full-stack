@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
@@ -34,6 +34,7 @@ const batchFormSchema = z.object({
     course_img: z.string().optional(),
     criteria_list: z.string().optional(),
     whatsapp_link: z.string().optional(),
+    completion_date: z.string().optional(),
     allowed_schedules: z.string().optional(),
     allowed_qualifications: z.string().optional(),
 });
@@ -89,13 +90,17 @@ export default function EditBatchPage() {
             course_img: '',
             criteria_list: '',
             whatsapp_link: '',
+            completion_date: '',
             allowed_schedules: '',
             allowed_qualifications: '',
         }
     });
 
+    // Fill the form once per batch. Refetches (e.g. on window focus) must not wipe what the user is editing.
+    const filledBatchIdRef = useRef<string | null>(null);
     useEffect(() => {
-        if (batch) {
+        if (batch && filledBatchIdRef.current !== String(batch.id)) {
+            filledBatchIdRef.current = String(batch.id);
             form.reset({
                 ...batch,
                 parent_course_id: batch.parent_course_id ? String(batch.parent_course_id) : '',
@@ -108,6 +113,7 @@ export default function EditBatchPage() {
                 criteria_list: batch.criteria_list ? String(batch.criteria_list) : '',
                 enroll_key: batch.enroll_key || '',
                 whatsapp_link: batch.whatsapp_link || '',
+                completion_date: batch.completion_date ? String(batch.completion_date).slice(0, 10) : '',
                 allowed_schedules: batch.allowed_schedules ? String(batch.allowed_schedules) : '',
                 allowed_qualifications: batch.allowed_qualifications ? String(batch.allowed_qualifications) : '',
             });
@@ -128,6 +134,12 @@ export default function EditBatchPage() {
 
     const onSubmit = (data: BatchFormValues) => {
         updateMutation.mutate(data);
+    };
+
+    // Say why nothing was saved instead of failing silently
+    const onInvalid = (errors: Record<string, any>) => {
+        const fields = Object.entries(errors).map(([k, e]) => e?.message || k).join(', ');
+        toast({ variant: 'destructive', title: 'Not saved', description: `Please fix: ${fields}` });
     };
 
     if (isLoadingBatches) {
@@ -161,7 +173,7 @@ export default function EditBatchPage() {
                 </div>
             </div>
 
-            <form onSubmit={form.handleSubmit(onSubmit)}>
+            <form onSubmit={form.handleSubmit(onSubmit, onInvalid)}>
                 <Card className="shadow-lg">
                     <CardHeader>
                         <CardTitle>Batch Details</CardTitle>
@@ -172,7 +184,10 @@ export default function EditBatchPage() {
                             <div className="space-y-2">
                                 <Label htmlFor="parent_course_id">Parent Course*</Label>
                                 <Select
-                                    onValueChange={(val) => form.setValue('parent_course_id', val, { shouldValidate: true })}
+                                    // Radix Select calls onValueChange('') when the value is not in the options yet
+                                    // (parent courses still loading); ignore it so the saved parent is kept.
+                                    key={parentCourses ? 'parents-loaded' : 'parents-loading'}
+                                    onValueChange={(val) => { if (val) form.setValue('parent_course_id', val, { shouldValidate: true, shouldDirty: true }); }}
                                     value={form.watch('parent_course_id')}
                                     disabled={isLoadingParentCourses}
                                 >
@@ -245,6 +260,12 @@ export default function EditBatchPage() {
                             <div className="space-y-2 md:col-span-2">
                                 <Label htmlFor="whatsapp_link">WhatsApp Group Link</Label>
                                 <Input id="whatsapp_link" {...form.register('whatsapp_link')} placeholder="https://chat.whatsapp.com/..." />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="completion_date">Certificate Completion Date</Label>
+                                <Input id="completion_date" type="date" {...form.register('completion_date')} />
+                                <p className="text-xs text-muted-foreground">Printed as {"{{COMPLETED_DATE}}"} on this batch's certificates and transcripts. Leave empty to use the certificate issue date.</p>
                             </div>
                         </div>
 
