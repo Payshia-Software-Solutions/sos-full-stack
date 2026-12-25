@@ -442,6 +442,24 @@ export const getCertificatePrintStatusForStudents = async (studentNumbers: strin
     return results;
 };
 
+export type MarkPrintedItem =
+    | { type: 'Certificate'; certificate_id: string }
+    | { type: 'Transcript'; student_number: string; course_code: string };
+
+// Mark many certificates / transcripts as printed in one request.
+export const markDocumentsPrinted = async (items: MarkPrintedItem[], printBy?: string): Promise<{ success: boolean; failed: number }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, print_by: printBy || 'Admin' }),
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: `Failed to update print status. Status: ${response.status}` }));
+        throw new Error(errorData.error || 'Failed to update print status');
+    }
+    return response.json();
+};
+
 export const markTranscriptPrinted = async (studentNumber: string, courseCode: string, printBy?: string): Promise<{ success: boolean; certificate_id: string; created: boolean }> => {
     const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
         method: 'POST',
