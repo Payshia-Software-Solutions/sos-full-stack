@@ -122,6 +122,76 @@ class UserCertificatePrintStatus
         }
     }
 
+    // Fetch records (with parent_course_id) for many students in one query
+    public function getRecordsByStudentNumbers(array $studentNumbers)
+    {
+        $studentNumbers = array_values(array_unique(array_filter(array_map('trim', $studentNumbers), 'strlen')));
+        if (empty($studentNumbers)) {
+            return [];
+        }
+        try {
+            $rows = [];
+            foreach (array_chunk($studentNumbers, 500) as $chunk) {
+                $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+                $stmt = $this->pdo->prepare("
+                    SELECT u.id, u.student_number, u.certificate_id, u.print_date, u.print_status,
+                           u.print_by, u.type, u.course_code, c.parent_course_id
+                    FROM user_certificate_print_status u
+                    LEFT JOIN course c ON u.course_code = c.course_code
+                    WHERE u.student_number IN ($placeholders)
+                ");
+                $stmt->execute($chunk);
+                $rows = array_merge($rows, $stmt->fetchAll(PDO::FETCH_ASSOC));
+            }
+            return $rows;
+        } catch (PDOException $e) {
+            return ['error' => $e->getMessage()];
+        }
+    }
+
+    // Mark a certificate as printed (print_date is kept: it is the issue date shown on the certificate)
+    public function markPrinted($certificateId, $printBy)
+    {
+        try {
+            $stmt = $this->pdo->prepare("UPDATE user_certificate_print_status SET print_status = '1', print_by = :print_by WHERE certificate_id = :certificate_id");
+            $stmt->execute(['print_by' => $printBy, 'certificate_id' => $certificateId]);
+            return $stmt->rowCount();
+        } catch (PDOException $e) {
+            return ['error' => $e->getMessage()];
+        }
+    }
+
+    // Mark a transcript as printed for a student + course. Creates the Transcript record (CTR id) if missing.
+    public function markTranscriptPrinted($studentNumber, $courseCode, $printBy)
+    {
+        try {
+            // getByStudentNumberCourseCodeAndType returns a list of rows (fetchAll) or ['error' => ...]
+            $rows = $this->getByStudentNumberCourseCodeAndType($studentNumber, $courseCode, 'Transcript');
+            if (isset($rows['error'])) {
+                return ['error' => $rows['error']];
+            }
+            $existing = is_array($rows) && !empty($rows) ? $rows[0] : null;
+            if ($existing) {
+                $stmt = $this->pdo->prepare("UPDATE user_certificate_print_status SET print_status = '1', print_by = :print_by WHERE id = :id");
+                $stmt->execute(['print_by' => $printBy, 'id' => $existing['id']]);
+                return ['certificate_id' => $existing['certificate_id'], 'created' => false];
+            }
+
+            require_once __DIR__ . '/../UserCertificatePrintStatusNew.php';
+            $newModel = new UserCertificatePrintStatusNew($this->pdo);
+            $certificateId = $newModel->createStatus([
+                'student_number' => $studentNumber,
+                'course_code' => $courseCode,
+                'type' => 'Transcript',
+                'print_status' => '1',
+                'print_by' => $printBy,
+            ]);
+            return ['certificate_id' => $certificateId, 'created' => true];
+        } catch (Exception $e) {
+            return ['error' => $e->getMessage()];
+        }
+    }
+
     // Delete a record
     public function deleteRecord($id)
     {
