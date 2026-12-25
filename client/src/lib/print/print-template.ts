@@ -87,3 +87,13 @@ export const fetchPrintTemplate = async (courseCode: string, docType: string): P
             }
         };
 };
+
+// Batch completion date (course.completion_date, "YYYY-MM-DD") as printed for {{COMPLETED_DATE}},
+// e.g. "December 20, 2026". Empty when not set, so the certificate falls back to its issue date.
+export const formatCompletionDate = (value?: string | null): string => {
+    const m = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return '';
+    const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const month = months[Number(m[2]) - 1];
+    return month ? `${month} ${Number(m[3])}, ${m[1]}` : '';
+};

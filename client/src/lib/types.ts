@@ -97,6 +97,8 @@ export interface StaffMember {
 
 export interface Batch {
   id: string;
+  /** Completion date printed on certificates / transcripts of this batch (YYYY-MM-DD) */
+  completion_date?: string | null;
   name: string;
   parent_course_id: string;
   courseCode: string;
@@ -608,6 +610,7 @@ export interface ApiCourse {
     mini_description: string;
     start_date?: string;
     end_date?: string;
+    completion_date?: string | null;
     whatsapp_link?: string | null;
   criteria_list?: string | null;
   allowed_schedules?: string | null;

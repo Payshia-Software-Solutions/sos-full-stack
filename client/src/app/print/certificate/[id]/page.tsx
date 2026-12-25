@@ -10,7 +10,7 @@ import { getCertificatePrintStatusById, markCertificatePrinted, markTranscriptPr
 import type { UserFullDetails, ParentCourse, UserCertificatePrintStatus, ApiCourse, StudentEnrollmentInfo } from '@/lib/types';
 import { CertificateLayout } from '@/components/print/CertificateLayout';
 import { resolveEnrollment, computeGrade } from '@/lib/print/certificate-grade';
-import { fetchPrintTemplate } from '@/lib/print/print-template';
+import { fetchPrintTemplate, formatCompletionDate } from '@/lib/print/print-template';
 import { Button } from '@/components/ui/button';
 import { Printer, Loader2, AlertTriangle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -93,7 +93,7 @@ export default function PrintCertificatePage() {
     });
 
     // Step 5: Fetch batch details when course_code is a batch code (e.g. CPCC31) to resolve parent course
-    const { data: batchData } = useQuery<ApiCourse>({
+    const { data: batchData, isLoading: isLoadingBatch } = useQuery<ApiCourse>({
         queryKey: ['batchDataForCert', effectiveCertData.course_code],
         queryFn: async () => {
             try {
@@ -217,7 +217,8 @@ export default function PrintCertificatePage() {
     };
 
     useEffect(() => {
-        if (!isEmbedded || autoPrintedRef.current || isDocumentLoading || !templateData) return;
+        // Wait for the batch too: its completion date is printed on the document
+        if (!isEmbedded || autoPrintedRef.current || isDocumentLoading || !templateData || isLoadingBatch) return;
         if (isIneligible) {
             autoPrintedRef.current = true;
             notifyParent({ status: 'error', error: gradeError || 'Student is not eligible for a certificate.' });
@@ -240,7 +241,7 @@ export default function PrintCertificatePage() {
             setTimeout(handlePrint, 300);
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isEmbedded, isDocumentLoading, templateData, isIneligible, studentData, studentFullInfo]);
+    }, [isEmbedded, isDocumentLoading, templateData, isLoadingBatch, isIneligible, studentData, studentFullInfo]);
 
     if (isDocumentLoading) {
         return (
@@ -288,6 +289,7 @@ export default function PrintCertificatePage() {
                         template={templateData?.success ? templateData.template : null}
                         grade={finalGrade || 'N/A'}
                         duration={courseData?.course_duration || ''}
+                        completedDate={formatCompletionDate(batchData?.completion_date) || undefined}
                     />
                 </div>
             </main>

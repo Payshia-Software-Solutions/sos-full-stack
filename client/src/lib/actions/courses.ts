@@ -44,6 +44,7 @@ export const getBatches = async (): Promise<Batch[]> => {
         mini_description: courseDetails.mini_description,
         criteria_list: courseDetails.criteria_list,
         whatsapp_link: courseDetails.whatsapp_link,
+        completion_date: courseDetails.completion_date ?? null,
     }));
 };
 
@@ -96,6 +97,8 @@ export const updateBatch = async (id: string, batchData: Partial<Omit<Batch, 'id
         whatsapp_link: batchData.whatsapp_link,
         allowed_schedules: (batchData as any).allowed_schedules,
         allowed_qualifications: (batchData as any).allowed_qualifications,
+        // Only sent when the form has it, so the server keeps the stored date otherwise
+        ...(batchData.completion_date !== undefined ? { completion_date: batchData.completion_date || null } : {}),
     };
     const response = await fetch(`${QA_API_BASE_URL}/course/${id}`, {
         method: 'PUT',

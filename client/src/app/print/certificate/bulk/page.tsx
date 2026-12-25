@@ -11,10 +11,10 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { getStudentPrintInfo } from '@/lib/actions/users';
-import { getParentCourses } from '@/lib/actions/courses';
+import { getBatchByCode, getParentCourses } from '@/lib/actions/courses';
 import { markDocumentsPrinted, type MarkPrintedItem } from '@/lib/actions/certificates';
 import { resolveEnrollment, computeGrade } from '@/lib/print/certificate-grade';
-import { fetchPrintTemplate } from '@/lib/print/print-template';
+import { fetchPrintTemplate, formatCompletionDate } from '@/lib/print/print-template';
 import { CertificateLayout } from '@/components/print/CertificateLayout';
 import type { ParentCourse } from '@/lib/types';
 import { BULK_PRINT_STORAGE_PREFIX, type BulkPrintJob } from '@/lib/print/bulk-print-job';
@@ -56,6 +56,8 @@ function BulkPrintContent() {
     const [skipped, setSkipped] = useState<SkippedDoc[]>([]);
     const [checkRows, setCheckRows] = useState<CheckRow[]>([]);
     const [loadedCount, setLoadedCount] = useState(0);
+    // batch code -> formatted completion date (course.completion_date)
+    const [completionByBatch, setCompletionByBatch] = useState<Record<string, string>>({});
     const [isPreparing, setIsPreparing] = useState(true);
     const [isMarking, setIsMarking] = useState(false);
     const [markedDone, setMarkedDone] = useState(false);
@@ -105,6 +107,17 @@ function BulkPrintContent() {
         let next = 0;
         let done = 0;
 
+        // Completion dates of the batches in this job (one request per batch)
+        const batchCodes = Array.from(new Set(job.items.map(it => it.batchCode).filter(Boolean)));
+        const completionLoad = Promise.all(batchCodes.map(async code => {
+            try {
+                const batch = await getBatchByCode(code);
+                return [code, formatCompletionDate(batch?.completion_date)] as const;
+            } catch {
+                return [code, ''] as const;
+            }
+        })).then(entries => setCompletionByBatch(Object.fromEntries(entries)));
+
         const worker = async () => {
             while (next < job.items.length) {
                 const item = job.items[next++];
@@ -144,7 +157,7 @@ function BulkPrintContent() {
             }
         };
 
-        Promise.all(Array.from({ length: Math.min(LOAD_CONCURRENCY, job.items.length) }, worker)).then(() => {
+        Promise.all([completionLoad, ...Array.from({ length: Math.min(LOAD_CONCURRENCY, job.items.length) }, worker)]).then(() => {
             // Keep the list order the admin chose
             const order = new Map(job.items.map((it, i) => [it.certificateId + it.studentNumber, i]));
             const key = (d: { item: BulkPrintJob['items'][number] }) => order.get(d.item.certificateId + d.item.studentNumber) ?? 0;
@@ -302,6 +315,7 @@ function BulkPrintContent() {
                                 template={templateData?.success ? templateData.template : null}
                                 grade={d.grade}
                                 duration={courseData?.course_duration || ''}
+                                completedDate={completionByBatch[d.item.batchCode] || undefined}
                             />
                         </div>
                     ))}
