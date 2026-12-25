@@ -395,6 +395,66 @@ export const updateCertificateOrderStatus = async (payload: UpdateCertificateOrd
     return response.json();
 };
 
+export const markCertificatePrinted = async (certificateId: string, printBy?: string): Promise<{ success: boolean; updated: number }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ certificate_id: certificateId, print_by: printBy || 'Admin' }),
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: `Failed to update print status. Status: ${response.status}` }));
+        throw new Error(errorData.error || 'Failed to update print status');
+    }
+    return response.json();
+};
+
+export const getCertificatePrintStatusForStudents = async (studentNumbers: string[], fallbackConcurrency = 6): Promise<UserCertificatePrintStatus[]> => {
+    if (studentNumbers.length === 0) return [];
+    try {
+        const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/by-students/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_numbers: studentNumbers }),
+        });
+        if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) return data;
+        }
+    } catch (e) {
+        // fall through to the per-student fallback
+    }
+
+    // Fallback for servers without the batch endpoint: per-student requests, a few at a time.
+    const results: UserCertificatePrintStatus[] = [];
+    let next = 0;
+    const worker = async () => {
+        while (next < studentNumbers.length) {
+            const sn = studentNumbers[next++];
+            try {
+                const { certificateStatus } = await getUserCertificatePrintStatus(sn);
+                results.push(...(certificateStatus || []));
+            } catch (e) {
+                console.error(`Failed to load certificate status for ${sn}`, e);
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(fallbackConcurrency, studentNumbers.length) }, worker));
+    return results;
+};
+
+export const markTranscriptPrinted = async (studentNumber: string, courseCode: string, printBy?: string): Promise<{ success: boolean; certificate_id: string; created: boolean }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'Transcript', student_number: studentNumber, course_code: courseCode, print_by: printBy || 'Admin' }),
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: `Failed to update transcript print status. Status: ${response.status}` }));
+        throw new Error(errorData.error || 'Failed to update transcript print status');
+    }
+    return response.json();
+};
+
 export const getUserCertificatePrintStatus = async (studentNumber: string, courseCode?: string): Promise<{ certificateStatus: UserCertificatePrintStatus[] }> => {
     let url = `${QA_API_BASE_URL}/user_certificate_print_status?studentNumber=${studentNumber}`;
     if (courseCode) {

@@ -75,6 +75,29 @@ export const getStaffMembers = async (): Promise<StaffMember[]> => {
     return apiStaffList.map(mapApiStaffToStaffMember);
 };
 
+// Lean student info for certificate / transcript printing: only the enrollment(s) for the given
+// course codes (batch or parent course code). Same shape as getStudentFullInfo's
+// studentInfo + studentEnrollments. Falls back to the full endpoint if the server lacks it.
+export const getStudentPrintInfo = async (studentNumber: string, courseCodes: string[]): Promise<any> => {
+    const formattedUser = studentNumber.trim().toUpperCase();
+    const codes = courseCodes.map(c => c.trim()).filter(Boolean);
+    if (codes.length > 0) {
+        try {
+            const response = await fetch(
+                `${QA_API_BASE_URL}/get-student-print-info/?loggedUser=${encodeURIComponent(formattedUser)}&courseCodes=${encodeURIComponent(codes.join(','))}`,
+                { cache: 'no-store' }
+            );
+            if (response.ok) {
+                const data = await response.json();
+                if (data?.studentInfo && data?.studentEnrollments) return data;
+            }
+        } catch (e) {
+            // fall back to the full endpoint below
+        }
+    }
+    return getStudentFullInfo(studentNumber);
+};
+
 export const getStudentFullInfo = async (studentNumber: string): Promise<any> => {
     let formattedUser = studentNumber.trim();
     if (formattedUser.toLowerCase() === 'admin') {

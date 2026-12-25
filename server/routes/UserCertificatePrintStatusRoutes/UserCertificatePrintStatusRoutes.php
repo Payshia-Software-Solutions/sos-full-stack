@@ -30,6 +30,12 @@ return [
     // Get a record by ID
     'GET /user_certificate_print_status/{id}/' => [$userCertificatePrintStatusController, 'getRecordById'],
 
+    // Records for many students in one call
+    'POST /user_certificate_print_status/by-students/' => [$userCertificatePrintStatusController, 'getRecordsByStudentNumbers'],
+
+    // Mark a certificate as printed
+    'POST /user_certificate_print_status/mark-printed/' => [$userCertificatePrintStatusController, 'markPrinted'],
+
     // Create a new record
     'POST /user_certificate_print_status/' => [$userCertificatePrintStatusController, 'createRecord'],
 

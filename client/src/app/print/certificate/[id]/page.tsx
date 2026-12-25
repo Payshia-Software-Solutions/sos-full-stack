@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { getStudentDetailsByUsername, getStudentEnrollments, getStudentFullInfo } from '@/lib/actions/users';
+import { getStudentDetailsByUsername, getStudentEnrollments, getStudentPrintInfo } from '@/lib/actions/users';
 import { getBatchByCode, getParentCourseById, getParentCourses } from '@/lib/actions/courses';
-import { getCertificatePrintStatusById, getCertificateTemplate } from '@/lib/actions/certificates';
+import { getCertificatePrintStatusById, getCertificateTemplate, markCertificatePrinted, markTranscriptPrinted } from '@/lib/actions/certificates';
 import type { UserFullDetails, ParentCourse, UserCertificatePrintStatus, ApiCourse, StudentEnrollmentInfo } from '@/lib/types';
 import { CertificateLayout } from '@/components/print/CertificateLayout';
 import { Button } from '@/components/ui/button';
@@ -100,11 +100,13 @@ export default function PrintCertificatePage() {
         enabled: !!effectiveCertData.student_number,
     });
 
-    // Step 3.6: Fetch student full info (including assignment grades and certificate eligibility)
+    // Step 3.6: Fetch student print info (assignment grades and certificate eligibility) for this course only.
+    // Uses the course_code param (parent course code) when given, so it does not wait for the certificate record.
+    const printInfoCourseCodes = courseCodeParam ? [courseCodeParam] : [effectiveCertData.course_code].filter(Boolean);
     const { data: studentFullInfo, isLoading: isLoadingFullInfo } = useQuery({
-        queryKey: ['studentFullInfoForPrint', effectiveCertData.student_number],
-        queryFn: () => getStudentFullInfo(effectiveCertData.student_number),
-        enabled: !!effectiveCertData.student_number,
+        queryKey: ['studentPrintInfo', effectiveCertData.student_number, printInfoCourseCodes.join(',')],
+        queryFn: () => getStudentPrintInfo(effectiveCertData.student_number, printInfoCourseCodes),
+        enabled: !!effectiveCertData.student_number && (!!courseCodeParam || !isLoadingCert),
     });
 
     // Step 4: Fetch all parent courses for fast in-memory course resolution.
@@ -306,11 +308,64 @@ export default function PrintCertificatePage() {
         }
     }, [effectiveCertData, docTypeParam]);
 
+    const isDocumentLoading = isLoadingCert || (isLoadingFullInfo && !studentFullInfo);
+
+    // ?embed=1: page is loaded in a hidden iframe by the admin list; print automatically and report back.
+    const isEmbedded = searchParams.get('embed') === '1';
+    const printByParam = searchParams.get('print_by') || undefined;
+    const isIneligible = matchedEnrollment?.certificate_eligibility === false;
+    const autoPrintedRef = useRef(false);
+
+    const notifyParent = (payload: Record<string, unknown>) => {
+        if (isEmbedded && window.parent !== window) {
+            window.parent.postMessage({ source: 'certificate-print', certificateId: effectiveCertData.certificate_id, ...payload }, window.location.origin);
+        }
+    };
+
     const handlePrint = () => {
+        const onAfterPrint = async () => {
+            window.removeEventListener('afterprint', onAfterPrint);
+            try {
+                if (docTypeParam === 'Transcript') {
+                    // Transcript has its own record (CTR id) per student + course; created on first print.
+                    await markTranscriptPrinted(effectiveCertData.student_number, effectiveCertData.course_code, printByParam);
+                } else {
+                    await markCertificatePrinted(effectiveCertData.certificate_id, printByParam);
+                }
+                notifyParent({ status: 'printed' });
+            } catch (e) {
+                notifyParent({ status: 'error', error: (e as Error).message });
+            }
+        };
+        window.addEventListener('afterprint', onAfterPrint);
         window.print();
     };
 
-    const isDocumentLoading = isLoadingCert || (isLoadingFullInfo && !studentFullInfo);
+    useEffect(() => {
+        if (!isEmbedded || autoPrintedRef.current || isDocumentLoading || !templateData) return;
+        if (isIneligible) {
+            autoPrintedRef.current = true;
+            notifyParent({ status: 'error', error: gradeError || 'Student is not eligible for a certificate.' });
+            return;
+        }
+        if (!studentData && !studentFullInfo) return;
+        autoPrintedRef.current = true;
+        // Wait for images (background, signature, QR) before opening the print dialog.
+        // Lazy images never load in a hidden iframe, so force eager loading and cap the wait.
+        const images = Array.from(document.images);
+        images.forEach(img => { img.loading = 'eager'; });
+        const pending = images.filter(img => !img.complete);
+        const allLoaded = Promise.all(pending.map(img => new Promise(res => {
+            img.addEventListener('load', res, { once: true });
+            img.addEventListener('error', res, { once: true });
+        })));
+        const maxWait = new Promise(res => setTimeout(res, 8000));
+        Promise.race([allLoaded, maxWait]).then(() => {
+            notifyParent({ status: 'ready' });
+            setTimeout(handlePrint, 300);
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isEmbedded, isDocumentLoading, templateData, isIneligible, studentData, studentFullInfo]);
 
     if (isDocumentLoading) {
         return (
@@ -331,7 +386,7 @@ export default function PrintCertificatePage() {
     return (
         <div className="bg-gray-200 print:bg-white">
             <div className="fixed top-4 right-4 z-50 no-print flex items-center gap-2">
-                <Button onClick={handlePrint} disabled={isDocumentLoading || matchedEnrollment?.certificate_eligibility === false}>
+                <Button onClick={handlePrint} disabled={isDocumentLoading || isIneligible}>
                     <Printer className="mr-2 h-4 w-4" />
                     Print {docTypeParam}
                 </Button>
