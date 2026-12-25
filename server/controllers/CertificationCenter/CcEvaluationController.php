@@ -133,4 +133,26 @@ class CcEvaluationController
             'paymentGateSettings' => $this->model->getPaymentGateSettings(),
         ]);
     }
+
+    // Lean version of GetStudentFullDetails for certificate / transcript printing:
+    // only the enrollment(s) matching $courseCodes, and only the metrics their criteria need.
+    // Same response shape (studentInfo, studentEnrollments) so the print page reads it unchanged.
+    public function GetStudentPrintInfo($loggedUser, array $courseCodes)
+    {
+        $studentInfo = $this->model->GetLmsStudentsByUserName($loggedUser);
+        $studentEnrollments = $this->model->getUserEnrollmentsFullDetails($loggedUser, $courseCodes);
+
+        if (isset($studentEnrollments['error'])) {
+            http_response_code(500);
+            echo json_encode(['error' => $studentEnrollments['error']]);
+            return;
+        }
+
+        http_response_code(200);
+        echo json_encode([
+            'title' => 'Student Print Information',
+            'studentInfo' => $studentInfo,
+            'studentEnrollments' => $studentEnrollments,
+        ]);
+    }
 }

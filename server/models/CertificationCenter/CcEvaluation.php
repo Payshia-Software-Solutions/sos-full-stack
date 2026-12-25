@@ -694,9 +694,15 @@ ORDER BY
         }
     }
 
-    public function getUserEnrollmentsFullDetails($userName)
+    /**
+     * @param array|null $onlyCourseCodes Lean mode (print-info): keep only enrollments whose batch code or
+     *        parent course code is in this list, and compute only the metrics their criteria need.
+     *        Eligibility, grade lock and grades use exactly the same logic as the full version.
+     */
+    public function getUserEnrollmentsFullDetails($userName, $onlyCourseCodes = null)
     {
         $ArrayResult = [];
+        $lean = is_array($onlyCourseCodes);
         try {
             $studentData = $this->GetLmsStudentsByUserName($userName);
             if (!$studentData) return [];
@@ -713,7 +719,8 @@ ORDER BY
                     c.`course_fee` AS `course_fee`,
                     c.`registration_fee` AS `registration_fee`,
                     c.`course_duration` AS `course_duration`,
-                    p.`course_name` AS `parent_course_name`
+                    p.`course_name` AS `parent_course_name`,
+                    p.`course_code` AS `parent_course_code`
                 FROM 
                     `student_course` AS sc
                 INNER JOIN 
@@ -731,8 +738,27 @@ ORDER BY
             $stmt->execute([$studentId]);
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+            if ($lean) {
+                $wanted = array_filter(array_map(fn($c) => strtoupper(trim((string) $c)), $onlyCourseCodes), 'strlen');
+                $matched = array_values(array_filter($rows, fn($r) =>
+                    in_array(strtoupper((string) $r['course_code']), $wanted, true) ||
+                    in_array(strtoupper((string) ($r['parent_course_code'] ?? '')), $wanted, true)
+                ));
+                // No match: keep every enrollment so the caller's fallback behaves as before
+                if (!empty($matched)) $rows = $matched;
+            }
+
+            // Criteria ids needed by the kept enrollments (lean mode skips metrics nobody needs)
+            $neededCriteria = [];
+            foreach ($rows as $r) {
+                if (!empty($r['criteria_list'])) {
+                    foreach (array_map('trim', explode(',', $r['criteria_list'])) as $cid) $neededCriteria[(int) $cid] = true;
+                }
+            }
+            $needs = fn(array $ids) => !$lean || count(array_intersect_key($neededCriteria, array_flip($ids))) > 0;
+
             // Course-independent data: fetch once, not once per enrollment
-            $hunterProgress = $rows ? $this->HunterProgress($userName) : null;
+            $hunterProgress = ($rows && $needs([1])) ? $this->HunterProgress($userName) : null;
             $paymentRecords = $rows ? $this->getStudentPaymentDetails($userName) : [];
             $studentEnrollments = $rows ? $this->getUserEnrollments($userName) : [];
             $courseList = $rows ? $this->getLmsBatches() : [];
@@ -755,13 +781,13 @@ ORDER BY
             }
 
             foreach ($rows as $row) {
-                $recoveredPatients = $this->GetRecoveredPatientsByCourse($row['course_code'], $userName);
-                $hunterProProgress =  $this->getHunterProProgress($row['course_code'], $userName);
+                $recoveredPatients = $needs([2, 8]) ? $this->GetRecoveredPatientsByCourse($row['course_code'], $userName) : null;
+                $hunterProProgress = $needs([7]) ? $this->getHunterProProgress($row['course_code'], $userName) : null;
                 $assignmentGrades = $this->calculateAssignmentsGrades($row['course_code'], $userName);
-                $deliveryOrders = $this->getRecordByIndexNumberAndCourse($userName, $row['course_code']);
-                $certificateRecords = $this->certificatePrintStatus->getRecordsByStudentNumberCourseCode($userName, $row['course_code']);
+                $deliveryOrders = $lean ? [] : $this->getRecordByIndexNumberAndCourse($userName, $row['course_code']);
+                $certificateRecords = $lean ? [] : $this->certificatePrintStatus->getRecordsByStudentNumberCourseCode($userName, $row['course_code']);
                 $studentBalance = $this->GetStudentBalanceCourseCode($userName, $row['course_code'], $paymentRecords, $studentEnrollments, $courseList);
-                $mediMindProgress = $this->GetMediMindProgress($row['course_code'], $userName);
+                $mediMindProgress = $needs([9]) ? $this->GetMediMindProgress($row['course_code'], $userName) : null;
 
                 // Append the data to the course details
                 $row['ceylon_pharmacy'] = $recoveredPatients;
