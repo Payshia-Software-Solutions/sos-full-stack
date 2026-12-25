@@ -33,13 +33,14 @@ import {
     GraduationCap,
     PlayCircle,
     FileText,
-    List,
     FileCheck,
-    CheckCircle2
+    CheckCircle2,
+    ListChecks
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
+import { saveBulkPrintJob, type BulkPrintJobItem } from '@/lib/print/bulk-print-job';
 
 const ITEMS_PER_PAGE = 25;
 const BULK_CONCURRENCY = 4;
@@ -391,7 +392,7 @@ export default function ConvocationCertificateGenPage() {
                 setPrintFrameReady(true);
             } else if (event.data.status === 'printed') {
                 toast({ title: 'Printed', description: `${printJob.label} marked as printed.` });
-                refreshStudent(printJob.studentNumber);
+                if (printJob.key.startsWith('bulk-')) refreshStatus(); else refreshStudent(printJob.studentNumber);
                 closePrintJob();
             } else {
                 setPrintFrameReady(true);
@@ -400,8 +401,9 @@ export default function ConvocationCertificateGenPage() {
         };
         window.addEventListener('message', onMessage);
         return () => window.removeEventListener('message', onMessage);
-    }, [printJob, refreshStudent, closePrintJob]);
+    }, [printJob, refreshStudent, refreshStatus, closePrintJob]);
 
+    const isBulkJob = !!printJob?.key.startsWith('bulk-');
     const printFrameSrc = printJob
         ? `${printJob.url}${printJob.url.includes('?') ? '&' : '?'}embed=1&print_by=${encodeURIComponent(user?.username || 'Admin')}`
         : '';
@@ -457,29 +459,49 @@ export default function ConvocationCertificateGenPage() {
         filteredRegs.filter(r => stateByReg.get(r.registration_id) === 'not_generated').length,
     [filteredRegs, stateByReg]);
 
-    // Bulk print URL logic for Certificates
-    const getBulkPrintUrl = (mode: number) => {
-        const baseUrl = selectedCourseId === '2'
-            ? 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/print-all-advanced-course.php'
-            : selectedCourseId === '7'
-            ? 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/english-certificate'
-            : selectedCourseId === '3'
-            ? 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/workshop-certificate.php'
-            : 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/print-all-certificates-course.php';
+    // Bulk print (in SOS): one course at a time, uses the same print page logic per student.
+    const [bulkOnlyNotPrinted, setBulkOnlyNotPrinted] = useState(true);
+    const bulkPrintDisabled = selectedCourseId === 'all' || !isAllStatusReady;
 
-        return `${baseUrl}?courseCode=${selectedCourseId}&showSession=${selectedSession}&tableMode=${mode}`;
+    const bulkPrintItems = useMemo(() => {
+        const build = (docType: DocType): BulkPrintJobItem[] => {
+            if (selectedCourseId === 'all' || !isAllStatusReady) return [];
+            const out: BulkPrintJobItem[] = [];
+            filteredRegs.forEach(r => {
+                if (!courseIdsOf(r).includes(String(selectedCourseId))) return;
+                const records = allRecordsByStudent.get(r.student_number);
+                const cert = findDoc(records, String(selectedCourseId), 'Certificate');
+                if (!cert) return;
+                if (bulkOnlyNotPrinted && isPrinted(findDoc(records, String(selectedCourseId), docType))) return;
+                out.push({ certificateId: cert.certificate_id, studentNumber: r.student_number, batchCode: cert.course_code, issueDate: cert.print_date });
+            });
+            return out;
+        };
+        return { Certificate: build('Certificate'), Transcript: build('Transcript') };
+    }, [filteredRegs, allRecordsByStudent, selectedCourseId, isAllStatusReady, bulkOnlyNotPrinted]);
+
+    const startBulkPrint = (docType: DocType, mode: 'documents' | 'table' = 'documents') => {
+        const items = bulkPrintItems[docType];
+        if (items.length === 0) return;
+        const jobId = saveBulkPrintJob({
+            docType,
+            mode,
+            courseName: courseNameMap.get(String(selectedCourseId)) || '',
+            parentCourseId: String(selectedCourseId),
+            parentCourseCode: courseCodeMap.get(String(selectedCourseId)) || '',
+            printBy: user?.username || 'Admin',
+            items,
+        });
+        handlePrint({
+            key: `bulk-${jobId}`,
+            certificateId: `bulk:${jobId}`,
+            url: `/print/certificate/bulk?job=${jobId}`,
+            label: mode === 'table'
+                ? `${docType} verification table (${items.length})`
+                : `${items.length} ${docType === 'Transcript' ? 'transcripts' : 'certificates'}`,
+            studentNumber: courseNameMap.get(String(selectedCourseId)) || '',
+        });
     };
-
-    // Bulk print URL logic for Transcripts
-    const getBulkTranscriptPrintUrl = (mode: number) => {
-        const baseUrl = selectedCourseId === '2'
-            ? 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/print-all-transcript-advanced.php'
-            : 'https://admin.pharmacollege.lk/assets/content/lms-management/certification/print-view/print-all-transcript.php';
-
-        return `${baseUrl}?courseCode=${selectedCourseId}&showSession=${selectedSession}&tableMode=${mode}`;
-    };
-
-    const bulkPrintDisabled = selectedCourseId === 'all' || selectedSession === 'all';
 
     const rangeStart = filteredRegs.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1;
     const rangeEnd = Math.min(currentPage * ITEMS_PER_PAGE, filteredRegs.length);
@@ -634,26 +656,26 @@ export default function ConvocationCertificateGenPage() {
                         })}
                     </div>
 
-                    {/* Legacy bulk print (admin.pharmacollege.lk) */}
+                    {/* Bulk print in SOS: pick a course, then print every listed student in one go */}
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-xs font-semibold text-muted-foreground mr-1">Bulk print:</span>
-                        {[
-                            { label: 'Cert table', href: getBulkPrintUrl(1), icon: List },
-                            { label: 'Certificates', href: getBulkPrintUrl(0), icon: Printer },
-                            { label: 'Trans table', href: getBulkTranscriptPrintUrl(1), icon: List },
-                            { label: 'Transcripts', href: getBulkTranscriptPrintUrl(0), icon: Printer },
-                        ].map(b => bulkPrintDisabled ? (
-                            <Button key={b.label} size="sm" variant="outline" className="h-7 text-xs" disabled>
-                                <b.icon className="h-3 w-3 mr-1.5" />{b.label}
-                            </Button>
-                        ) : (
-                            <Button key={b.label} asChild size="sm" variant="outline" className="h-7 text-xs">
-                                <a href={b.href} target="_blank" rel="noopener noreferrer">
-                                    <b.icon className="h-3 w-3 mr-1.5" />{b.label}
-                                </a>
-                            </Button>
-                        ))}
-                        {bulkPrintDisabled && <span className="text-[11px] italic text-muted-foreground">Select a course and a session to enable.</span>}
+                        <Button size="sm" variant="outline" className="h-7 text-xs" title="Check list before printing certificates (does not change print status)" disabled={bulkPrintDisabled || bulkPrintItems.Certificate.length === 0 || !!activeJobKey} onClick={() => startBulkPrint('Certificate', 'table')}>
+                            <ListChecks className="h-3 w-3 mr-1.5" />Cert table
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={bulkPrintDisabled || bulkPrintItems.Certificate.length === 0 || !!activeJobKey} onClick={() => startBulkPrint('Certificate')}>
+                            <FileCheck className="h-3 w-3 mr-1.5" />Certificates{!bulkPrintDisabled && ` (${bulkPrintItems.Certificate.length})`}
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" title="Check list before printing transcripts (does not change print status)" disabled={bulkPrintDisabled || bulkPrintItems.Transcript.length === 0 || !!activeJobKey} onClick={() => startBulkPrint('Transcript', 'table')}>
+                            <ListChecks className="h-3 w-3 mr-1.5" />Trans table
+                        </Button>
+                        <Button size="sm" variant="outline" className="h-7 text-xs" disabled={bulkPrintDisabled || bulkPrintItems.Transcript.length === 0 || !!activeJobKey} onClick={() => startBulkPrint('Transcript')}>
+                            <FileText className="h-3 w-3 mr-1.5" />Transcripts{!bulkPrintDisabled && ` (${bulkPrintItems.Transcript.length})`}
+                        </Button>
+                        <label className="flex items-center gap-1.5 text-xs text-muted-foreground ml-1 cursor-pointer select-none">
+                            <input type="checkbox" className="h-3.5 w-3.5 accent-primary" checked={bulkOnlyNotPrinted} onChange={e => setBulkOnlyNotPrinted(e.target.checked)} />
+                            Only not printed
+                        </label>
+                        {selectedCourseId === 'all' && <span className="text-[11px] italic text-muted-foreground">Select a course to enable. Session and search filters apply too.</span>}
                     </div>
                 </>
             )}
@@ -740,6 +762,10 @@ export default function ConvocationCertificateGenPage() {
                         <DialogDescription className="text-xs">
                             {printFrameError
                                 ? printFrameError
+                                : isBulkJob && printJob?.label.includes('verification table')
+                                ? 'Verification list only. Printing it does not change print status.'
+                                : isBulkJob
+                                ? 'Students without eligibility, payment or results are skipped. Click Print when ready; all printed ones are marked as printed.'
                                 : printFrameReady
                                 ? 'Print dialog opened. It will be marked as printed when you finish.'
                                 : 'Loading student records and grade…'}
@@ -749,7 +775,7 @@ export default function ConvocationCertificateGenPage() {
                         {printJob && (
                             <iframe key={printJob.key} src={printFrameSrc} className="w-full h-full border-0 bg-white" title="Print preview" />
                         )}
-                        {!printFrameReady && (
+                        {!printFrameReady && !isBulkJob && (
                             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm">
                                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
                                 <p className="text-sm text-muted-foreground">Preparing document…</p>
