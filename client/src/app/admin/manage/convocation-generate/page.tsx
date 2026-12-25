@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect, useCallback, useDeferredValue, memo } from 'react';
+import { Fragment, useState, useMemo, useEffect, useCallback, useDeferredValue, memo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
     getConvocationCeremonies,
@@ -10,6 +10,8 @@ import {
     getCertificatePrintStatusForStudents
 } from '@/lib/actions/certificates';
 import { getParentCourses } from '@/lib/actions/courses';
+import { getFinalReport } from '@/lib/actions/convocation-report';
+import { buildCeremonyRows, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
 import type {
     ConvocationCeremony,
     ConvocationRegistration,
@@ -23,6 +25,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/hooks/use-toast';
 import {
     Award,
@@ -42,7 +45,6 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Progress } from '@/components/ui/progress';
 import { saveBulkPrintJob, type BulkPrintJobItem } from '@/lib/print/bulk-print-job';
 
-const ITEMS_PER_PAGE = 25;
 const BULK_CONCURRENCY = 4;
 
 type PrintStatusFilter = 'all' | 'not_generated' | 'not_printed' | 'printed';
@@ -91,7 +93,7 @@ const DocChip = ({
     const Icon = kind === 'cert' ? FileCheck : FileText;
     return (
         <div
-            className={`inline-flex items-center h-7 rounded-md border pl-2 pr-0.5 gap-1.5 text-[11px] transition-colors ${
+            className={`inline-flex items-center h-6 rounded border pl-1.5 pr-0 gap-1 text-[10px] whitespace-nowrap transition-colors ${
                 printed
                     ? 'border-green-600/40 bg-green-600/10 text-green-700 dark:text-green-400'
                     : 'border-border bg-muted/40 text-foreground'
@@ -102,11 +104,11 @@ const DocChip = ({
             <span className="font-mono font-semibold">{doc?.certificate_id || fallbackLabel}</span>
             {printed
                 ? <CheckCircle2 className="h-3.5 w-3.5 text-green-600 dark:text-green-400" />
-                : <span className="text-[9px] font-bold uppercase text-amber-600 dark:text-amber-400">Not printed</span>}
+                : <span className="h-1.5 w-1.5 rounded-full bg-amber-500" title="Not printed" />}
             <Button
                 size="icon"
                 variant="ghost"
-                className="h-6 w-6 ml-0.5"
+                className="h-6 w-6"
                 title={printed ? 'Print again' : 'Print'}
                 disabled={disabled}
                 onClick={onPrint}
@@ -146,67 +148,77 @@ const BookingCertificateControl = memo(function BookingCertificateControl({
         onError: (err: Error) => toast({ variant: 'destructive', title: 'Generation Failed', description: err.message })
     });
 
-    if (isLoadingStatus) return <div className="flex gap-2"><Skeleton className="h-7 w-36" /><Skeleton className="h-7 w-36" /></div>;
+    if (isLoadingStatus) return <Skeleton className="h-6 w-64" />;
 
     const courseIds = courseIdsOf(registration);
     const allGenerated = courseIds.every(id => !!findDoc(records, id, 'Certificate'));
     const studentNumber = registration.student_number;
 
-    return (
-        <div className="flex flex-col gap-2">
-            {courseIds.map(id => {
-                const cert = findDoc(records, id, 'Certificate');
-                const transcript = findDoc(records, id, 'Transcript');
-                const parentCourseCode = courseCodeMap.get(id) || '';
-                const buildUrl = (docType: DocType) => cert
-                    ? `/print/certificate/${cert.certificate_id}?doc_type=${docType}&student_number=${encodeURIComponent(studentNumber)}${parentCourseCode ? `&course_code=${encodeURIComponent(parentCourseCode)}` : ''}`
-                    : '#';
-                const certKey = cert ? `${cert.certificate_id}-C` : '';
-                const transKey = cert ? `${cert.certificate_id}-T` : '';
+    // Short course label: "Certificate Course in Pharmacy Practice" -> "Certificate"
+    const shortName = (id: string) => {
+        const name = courseNameMap.get(id) || `Course ${id}`;
+        return name.replace(/\s+in\s+pharmacy\s+practice$/i, '').replace(/\s+course$/i, '');
+    };
 
-                return (
-                    <div key={id} className="flex flex-col xl:flex-row xl:items-center gap-1.5 xl:gap-3">
-                        <span className="text-[10px] font-semibold text-muted-foreground uppercase xl:w-56 truncate" title={courseNameMap.get(id)}>
-                            {courseNameMap.get(id) || `Course ID: ${id}`}
-                        </span>
-                        {cert ? (
-                            <div className="flex flex-wrap items-center gap-2">
-                                <DocChip
-                                    kind="cert"
-                                    doc={cert}
-                                    fallbackLabel="Certificate"
-                                    busy={activeJobKey === certKey}
-                                    disabled={!!activeJobKey}
-                                    onPrint={() => onPrint({ key: certKey, certificateId: cert.certificate_id, url: buildUrl('Certificate'), label: `Certificate ${cert.certificate_id}`, studentNumber })}
-                                />
-                                <DocChip
-                                    kind="trans"
-                                    doc={transcript}
-                                    fallbackLabel="Transcript"
-                                    busy={activeJobKey === transKey}
-                                    disabled={!!activeJobKey}
-                                    onPrint={() => onPrint({ key: transKey, certificateId: cert.certificate_id, url: buildUrl('Transcript'), label: 'Transcript', studentNumber })}
-                                />
-                            </div>
-                        ) : (
-                            <span className="inline-flex items-center h-7 rounded-md border border-dashed px-2 text-[10px] font-bold uppercase text-muted-foreground">
-                                Not generated
+    // One compact line per course: label, certificate chip, transcript chip; Generate sits at the end
+    return (
+        <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-1 min-w-0">
+                {courseIds.map(id => {
+                    const cert = findDoc(records, id, 'Certificate');
+                    const transcript = findDoc(records, id, 'Transcript');
+                    const parentCourseCode = courseCodeMap.get(id) || '';
+                    const buildUrl = (docType: DocType) => cert
+                        ? `/print/certificate/${cert.certificate_id}?doc_type=${docType}&student_number=${encodeURIComponent(studentNumber)}${parentCourseCode ? `&course_code=${encodeURIComponent(parentCourseCode)}` : ''}`
+                        : '#';
+                    const certKey = cert ? `${cert.certificate_id}-C` : '';
+                    const transKey = cert ? `${cert.certificate_id}-T` : '';
+
+                    return (
+                        <div key={id} className="flex items-center gap-1.5">
+                            <span className="w-20 shrink-0 truncate text-[10px] font-semibold uppercase text-muted-foreground" title={courseNameMap.get(id)}>
+                                {shortName(id)}
                             </span>
-                        )}
-                    </div>
-                );
-            })}
-            
+                            {cert ? (
+                                <>
+                                    <DocChip
+                                        kind="cert"
+                                        doc={cert}
+                                        fallbackLabel="Certificate"
+                                        busy={activeJobKey === certKey}
+                                        disabled={!!activeJobKey}
+                                        onPrint={() => onPrint({ key: certKey, certificateId: cert.certificate_id, url: buildUrl('Certificate'), label: `Certificate ${cert.certificate_id}`, studentNumber })}
+                                    />
+                                    <DocChip
+                                        kind="trans"
+                                        doc={transcript}
+                                        fallbackLabel="Transcript"
+                                        busy={activeJobKey === transKey}
+                                        disabled={!!activeJobKey}
+                                        onPrint={() => onPrint({ key: transKey, certificateId: cert.certificate_id, url: buildUrl('Transcript'), label: 'Transcript', studentNumber })}
+                                    />
+                                </>
+                            ) : (
+                                <span className="inline-flex items-center h-6 rounded border border-dashed px-1.5 text-[9px] font-bold uppercase text-muted-foreground whitespace-nowrap">
+                                    Not generated
+                                </span>
+                            )}
+                        </div>
+                    );
+                })}
+            </div>
+
             {!allGenerated && (
-                <Button 
-                    size="sm" 
+                <Button
+                    size="sm"
                     variant="outline"
-                    className="h-7 w-fit text-[11px] font-semibold border-primary/50 text-primary hover:bg-primary/10" 
+                    className="h-6 px-2 shrink-0 text-[10px] font-semibold border-primary/50 text-primary hover:bg-primary/10"
                     onClick={() => generateMutation.mutate()}
                     disabled={generateMutation.isPending}
+                    title="Generate the missing certificates of this booking"
                 >
-                    {generateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1.5" /> : <Award className="h-3 w-3 mr-1.5" />}
-                    Generate certificates
+                    {generateMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin mr-1" /> : <Award className="h-3 w-3 mr-1" />}
+                    Generate
                 </Button>
             )}
         </div>
@@ -217,12 +229,12 @@ export default function ConvocationCertificateGenPage() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
     const [selectedCeremonyId, setSelectedCeremonyId] = useState('');
-    const [selectedSession, setSelectedSession] = useState('all');
+    // Always one session at a time, like the Ceremony Numbers page
+    const [selectedSession, setSelectedSession] = useState('');
     const [selectedCourseId, setSelectedCourseId] = useState('all');
     const [printFilter, setPrintFilter] = useState<PrintStatusFilter>('all');
     const [searchTerm, setSearchTerm] = useState('');
     const deferredSearch = useDeferredValue(searchTerm);
-    const [currentPage, setCurrentPage] = useState(1);
     const [rawDataReg, setRawDataReg] = useState<ConvocationRegistration | null>(null);
     const [activeJobKey, setActiveJobKey] = useState<string | null>(null);
 
@@ -234,10 +246,6 @@ export default function ConvocationCertificateGenPage() {
     const [bulkTotalCount, setBulkTotalCount] = useState(0);
     const [bulkProcessingDetails, setBulkProcessingDetails] = useState('');
     const [bulkEtah, setBulkEtah] = useState<string | null>(null);
-
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [selectedCeremonyId, selectedSession, selectedCourseId, printFilter, deferredSearch]);
 
     const { data: ceremonies, isLoading: isLoadingCeremonies } = useQuery<ConvocationCeremony[]>({
         queryKey: ['convocationCeremonies'],
@@ -258,10 +266,51 @@ export default function ConvocationCertificateGenPage() {
         staleTime: Infinity,
     });
 
-    // Active bookings only (rejected / canceled are never issued).
-    const activeRegs = useMemo(() => (registrations || []).filter(r =>
-        r.registration_status !== 'Rejected' && r.registration_status !== 'Canceled'
-    ), [registrations]);
+    // Final student list order (same as the Ceremony Numbers page: session, then Merits,
+    // Advanced + Certificate, each course, late bookings). Loads in the background.
+    const { data: finalReport, isLoading: isLoadingOrder } = useQuery({
+        queryKey: ['convocationFinalReport', selectedCeremonyId],
+        queryFn: () => getFinalReport(selectedCeremonyId),
+        enabled: !!selectedCeremonyId,
+        staleTime: 5 * 60 * 1000,
+        refetchOnWindowFocus: false,
+    });
+    const listOrder = useMemo(() => {
+        const map = new Map<string, { index: number; position: number; list: string; number: string; row: CeremonyRow }>();
+        if (!finalReport) return map;
+        const perSession = new Map<number, number>();
+        buildCeremonyRows(finalReport).forEach((r, index) => {
+            // Position in its session list (1-based), same as the # column of the Ceremony Numbers page
+            const position = (perSession.get(r.session) ?? 0) + 1;
+            perSession.set(r.session, position);
+            map.set(String(r.reference_number), { index, position, list: r.list, number: r.current || r.suggested, row: r });
+        });
+        return map;
+    }, [finalReport]);
+
+    // Active bookings only (rejected / canceled are never issued), in final student list order.
+    // Bookings missing from the list keep their original order at the end.
+    const activeRegs = useMemo(() => {
+        const list = (registrations || []).filter(r =>
+            r.registration_status !== 'Rejected' && r.registration_status !== 'Canceled'
+        );
+        if (listOrder.size === 0) return list;
+        const pos = (r: ConvocationRegistration) => listOrder.get(String(r.reference_number))?.index ?? Number.MAX_SAFE_INTEGER;
+        return list.map((r, i) => ({ r, i })).sort((a, b) => (pos(a.r) - pos(b.r)) || (a.i - b.i)).map(x => x.r);
+    }, [registrations, listOrder]);
+
+    const sessionCounts = useMemo(() => {
+        const map = new Map<string, number>();
+        activeRegs.forEach(r => map.set(String(r.session), (map.get(String(r.session)) ?? 0) + 1));
+        return Array.from(map.entries()).sort((a, b) => Number(a[0]) - Number(b[0]));
+    }, [activeRegs]);
+
+    // Pick the first session when a ceremony loads (or the chosen one has no bookings)
+    useEffect(() => {
+        if (sessionCounts.length && !sessionCounts.some(([s]) => s === selectedSession)) {
+            setSelectedSession(sessionCounts[0][0]);
+        }
+    }, [sessionCounts, selectedSession]);
 
     const studentNumbers = useMemo(() =>
         Array.from(new Set(activeRegs.map(r => r.student_number))).sort(),
@@ -316,12 +365,13 @@ export default function ConvocationCertificateGenPage() {
             const matchesSearch = !lower ||
                 r.student_number.toLowerCase().includes(lower) ||
                 (r.reference_number || '').toLowerCase().includes(lower) ||
-                (r.name_on_certificate || '').toLowerCase().includes(lower);
-            const matchesSession = selectedSession === 'all' || String(r.session) === String(selectedSession);
+                (r.name_on_certificate || '').toLowerCase().includes(lower) ||
+                (listOrder.get(String(r.reference_number))?.number || '').toLowerCase().includes(lower);
+            const matchesSession = String(r.session) === String(selectedSession);
             const matchesCourse = selectedCourseId === 'all' || courseIdsOf(r).includes(String(selectedCourseId));
             return matchesSearch && matchesSession && matchesCourse;
         });
-    }, [activeRegs, deferredSearch, selectedSession, selectedCourseId]);
+    }, [activeRegs, deferredSearch, selectedSession, selectedCourseId, listOrder]);
 
     const stateByReg = useMemo(() => {
         const map = new Map<string, Exclude<PrintStatusFilter, 'all'>>();
@@ -340,9 +390,8 @@ export default function ConvocationCertificateGenPage() {
         printFilter === 'all' || !isAllStatusReady ? baseFilteredRegs : baseFilteredRegs.filter(r => stateByReg.get(r.registration_id) === printFilter),
     [baseFilteredRegs, stateByReg, printFilter, isAllStatusReady]);
 
-    const paginatedRegs = useMemo(() =>
-        filteredRegs.slice((currentPage - 1) * ITEMS_PER_PAGE, currentPage * ITEMS_PER_PAGE),
-    [filteredRegs, currentPage]);
+    // Whole session in one list, like the Ceremony Numbers page (no pages)
+    const paginatedRegs = filteredRegs;
 
     // Visible page status: loads first so rows show quickly while the full set is still loading.
     const pageStudentNumbers = useMemo(() =>
@@ -361,7 +410,6 @@ export default function ConvocationCertificateGenPage() {
     const recordsByStudent = isAllStatusReady ? allRecordsByStudent : pageRecordsByStudent;
     const isLoadingStatus = !isAllStatusReady && isLoadingPageStatus;
 
-    const totalPages = Math.ceil(filteredRegs.length / ITEMS_PER_PAGE);
 
     // Print inside a preview modal on the same page (no new window).
     // The print page (?embed=1) loads, posts 'ready', opens the print dialog, marks the document
@@ -503,8 +551,6 @@ export default function ConvocationCertificateGenPage() {
         });
     };
 
-    const rangeStart = filteredRegs.length === 0 ? 0 : (currentPage - 1) * ITEMS_PER_PAGE + 1;
-    const rangeEnd = Math.min(currentPage * ITEMS_PER_PAGE, filteredRegs.length);
 
     const statTiles: { key: PrintStatusFilter; label: string; value: number | null; tone: string }[] = [
         { key: 'all', label: 'Total', value: baseFilteredRegs.length, tone: 'text-foreground' },
@@ -579,7 +625,7 @@ export default function ConvocationCertificateGenPage() {
             {/* Filter toolbar */}
             <Card className="shadow-sm">
                 <CardContent className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-3 items-end">
-                    <div className="space-y-1.5 xl:col-span-4">
+                    <div className="space-y-1.5 xl:col-span-3">
                         <Label className="text-xs">Ceremony</Label>
                         <Select value={selectedCeremonyId} onValueChange={setSelectedCeremonyId}>
                             <SelectTrigger>
@@ -592,16 +638,21 @@ export default function ConvocationCertificateGenPage() {
                             </SelectContent>
                         </Select>
                     </div>
-                    <div className="space-y-1.5 xl:col-span-2">
+                    <div className="space-y-1.5 xl:col-span-3">
                         <Label className="text-xs">Session</Label>
-                        <Select value={selectedSession} onValueChange={setSelectedSession}>
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All sessions</SelectItem>
-                                <SelectItem value="1">Session 1</SelectItem>
-                                <SelectItem value="2">Session 2</SelectItem>
-                            </SelectContent>
-                        </Select>
+                        {sessionCounts.length > 0 ? (
+                            <Tabs value={selectedSession} onValueChange={setSelectedSession}>
+                                <TabsList className="h-10 w-full">
+                                    {sessionCounts.map(([s, n]) => (
+                                        <TabsTrigger key={s} value={s} className="flex-1">Session {s} ({n})</TabsTrigger>
+                                    ))}
+                                </TabsList>
+                            </Tabs>
+                        ) : (
+                            <div className="h-10 rounded-md border border-dashed flex items-center px-3 text-sm text-muted-foreground">
+                                {selectedCeremonyId ? 'Loading…' : 'Choose a ceremony'}
+                            </div>
+                        )}
                     </div>
                     <div className="space-y-1.5 xl:col-span-3">
                         <Label className="text-xs">Course</Label>
@@ -682,28 +733,69 @@ export default function ConvocationCertificateGenPage() {
 
             <Card className="shadow-sm overflow-hidden">
                 <CardContent className="p-0">
-                    {isLoadingRegs ? (
-                        <div className="p-6 space-y-3">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
+                    {isLoadingRegs || (selectedCeremonyId && isLoadingOrder) ? (
+                        <div className="p-6 space-y-3">
+                            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading the final list…</p>
+                            {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+                        </div>
                     ) : selectedCeremonyId ? (
                         <div className="w-full overflow-x-auto">
-                            <Table>
-                                <TableHeader className="bg-muted/30">
+                            {/* Same columns and order as the Ceremony Numbers page, plus certificate / transcript issuing */}
+                            <Table className="text-sm [&_th]:whitespace-nowrap [&_th]:h-9 [&_td]:py-1.5">
+                                <TableHeader>
                                     <TableRow>
-                                        <TableHead className="min-w-[220px]">Student</TableHead>
-                                        <TableHead className="w-[70px] text-center">Session</TableHead>
+                                        <TableHead className="w-12">#</TableHead>
+                                        <TableHead>Booking ID</TableHead>
+                                        <TableHead>Student ID</TableHead>
+                                        <TableHead>Name on Certificate</TableHead>
+                                        <TableHead>Batch</TableHead>
+                                        <TableHead className="text-right">Result %</TableHead>
+                                        <TableHead>Grade</TableHead>
+                                        <TableHead>Payment</TableHead>
+                                        <TableHead>Ceremony No.</TableHead>
                                         <TableHead>Certificates &amp; Transcripts</TableHead>
-                                        <TableHead className="w-[50px]" />
+                                        <TableHead className="w-10" />
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {paginatedRegs.length > 0 ? paginatedRegs.map(reg => (
-                                        <TableRow key={reg.registration_id} className="align-top">
-                                            <TableCell className="py-3">
-                                                <p className="font-mono font-bold text-sm">{reg.student_number}</p>
-                                                <p className="text-xs text-muted-foreground">{reg.name_on_certificate || 'N/A'}</p>
+                                    {paginatedRegs.length > 0 ? paginatedRegs.map((reg, i) => {
+                                        const info = listOrder.get(String(reg.reference_number));
+                                        const row = info?.row;
+                                        // List header (Merits, Advanced + Certificate, a course…) like the Ceremony Numbers page
+                                        const list = info?.list || '';
+                                        const prevList = i > 0 ? listOrder.get(String(paginatedRegs[i - 1].reference_number))?.list || '' : null;
+                                        const showHeader = !!list && list !== prevList;
+                                        return (
+                                        <Fragment key={reg.registration_id}>
+                                        {showHeader && (
+                                            <TableRow className="bg-muted/50 hover:bg-muted/50">
+                                                <TableCell colSpan={11} className="py-1.5 font-semibold text-primary">{list}</TableCell>
+                                            </TableRow>
+                                        )}
+                                        <TableRow>
+                                            <TableCell className="text-muted-foreground">{info?.position ?? '-'}</TableCell>
+                                            <TableCell className="font-mono">#{reg.reference_number}</TableCell>
+                                            <TableCell className="font-mono">{reg.student_number}</TableCell>
+                                            <TableCell>{row?.name || reg.name_on_certificate || 'N/A'}</TableCell>
+                                            <TableCell className="text-xs">
+                                                {row?.batches.length ? (
+                                                    <div className="space-y-0.5">
+                                                        {row.batches.map(b => (
+                                                            <div key={b.code} className="flex items-center gap-2 whitespace-nowrap">
+                                                                <span className="font-mono">{b.code}</span>
+                                                                {b.result !== null && (
+                                                                    <span className="text-muted-foreground">{b.result.toFixed(2)} · <span className="font-semibold text-foreground">{b.grade}</span></span>
+                                                                )}
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : <span className="text-muted-foreground">-</span>}
                                             </TableCell>
-                                            <TableCell className="py-3 text-center"><Badge variant="outline">{reg.session}</Badge></TableCell>
-                                            <TableCell className="py-3">
+                                            <TableCell className="text-right">{row?.result == null ? '-' : row.result.toFixed(2)}</TableCell>
+                                            <TableCell>{row?.grade || '-'}</TableCell>
+                                            <TableCell className="capitalize text-xs">{row?.payment_status || '-'}</TableCell>
+                                            <TableCell className="font-mono">{info?.number || <span className="text-muted-foreground">-</span>}</TableCell>
+                                            <TableCell>
                                                 <BookingCertificateControl 
                                                     registration={reg}
                                                     records={recordsByStudent.get(reg.student_number)}
@@ -715,14 +807,16 @@ export default function ConvocationCertificateGenPage() {
                                                     onGenerated={refreshStudent}
                                                 />
                                             </TableCell>
-                                            <TableCell className="py-3 text-right">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" title="Raw booking data" onClick={() => setRawDataReg(reg)}>
+                                            <TableCell className="text-right">
+                                                <Button variant="ghost" size="icon" className="h-7 w-7" title="Raw booking data" onClick={() => setRawDataReg(reg)}>
                                                     <Database className="h-4 w-4 opacity-50" />
                                                 </Button>
                                             </TableCell>
                                         </TableRow>
-                                    )) : (
-                                        <TableRow><TableCell colSpan={4} className="text-center h-32 text-muted-foreground">No matching registrations found.</TableCell></TableRow>
+                                        </Fragment>
+                                        );
+                                    }) : (
+                                        <TableRow><TableCell colSpan={11} className="text-center h-32 text-muted-foreground">No matching registrations found.</TableCell></TableRow>
                                     )}
                                 </TableBody>
                             </Table>
@@ -736,17 +830,8 @@ export default function ConvocationCertificateGenPage() {
                     )}
                 </CardContent>
                 {selectedCeremonyId && filteredRegs.length > 0 && (
-                    <CardFooter className="flex flex-col sm:flex-row justify-between items-center gap-3 border-t py-3">
-                        <span className="text-xs text-muted-foreground">Showing {rangeStart}–{rangeEnd} of {filteredRegs.length}</span>
-                        {totalPages > 1 && (
-                            <div className="flex items-center gap-2">
-                                <Button variant="outline" size="sm" onClick={() => setCurrentPage(1)} disabled={currentPage === 1}>First</Button>
-                                <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>Previous</Button>
-                                <span className="text-xs font-medium px-2">Page {currentPage} of {totalPages}</span>
-                                <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>Next</Button>
-                                <Button variant="outline" size="sm" onClick={() => setCurrentPage(totalPages)} disabled={currentPage === totalPages}>Last</Button>
-                            </div>
-                        )}
+                    <CardFooter className="border-t py-3">
+                        <span className="text-xs text-muted-foreground">{filteredRegs.length} bookings · final student list order</span>
                     </CardFooter>
                 )}
             </Card>

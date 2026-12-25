@@ -1,9 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Download } from 'lucide-react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useToast } from "@/hooks/use-toast";
 
 // This interface is needed because BeforeInstallPromptEvent is not in the default TS libs.
@@ -15,6 +12,14 @@ interface BeforeInstallPromptEvent extends Event {
   }>;
   prompt(): Promise<void>;
 }
+
+// Install state for the sidebar "Install App" button (no floating card over the page).
+interface PWAInstallContextValue {
+  canInstall: boolean;
+  install: () => void;
+}
+const PWAInstallContext = createContext<PWAInstallContextValue>({ canInstall: false, install: () => {} });
+export const usePWAInstall = () => useContext(PWAInstallContext);
 
 export function PWAProvider({ children }: { children: ReactNode }) {
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -74,23 +79,8 @@ export function PWAProvider({ children }: { children: ReactNode }) {
   };
   
   return (
-    <>
+    <PWAInstallContext.Provider value={{ canInstall: !!installPrompt, install: handleInstallClick }}>
       {children}
-      {installPrompt && (
-        <div className="fixed bottom-4 right-4 z-50 animate-in fade-in-50">
-          <Alert>
-            <AlertTitle className="flex items-center gap-2">
-              <Download className="h-4 w-4" /> Install App
-            </AlertTitle>
-            <AlertDescription>
-              Install this app for a better offline experience.
-            </AlertDescription>
-            <Button onClick={handleInstallClick} className="mt-4 w-full">
-              Install
-            </Button>
-          </Alert>
-        </div>
-      )}
-    </>
+    </PWAInstallContext.Provider>
   );
 }
