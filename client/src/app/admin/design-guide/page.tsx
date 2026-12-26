@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, Copy, CreditCard, Download, Plus, Users } from "lucide-react";
 import {
-  ConfirmDialog, DataTable, EmptyState, FormDialog, FormField, FormSection, PageHeader, StatCard, StatusBadge,
+  ConfirmDialog, DataTable, EmptyState, FormDialog, FormField, FormSection, PageHeader, SearchSelect, StatCard, StatusBadge,
   type DataTableColumn,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ const SECTIONS = [
   ["stat-card", "StatCard"],
   ["status-badge", "StatusBadge"],
   ["data-table", "DataTable"],
+  ["search-select", "SearchSelect"],
   ["empty-state", "EmptyState"],
   ["popups", "Popups"],
   ["form-dialog", "FormDialog"],
@@ -61,6 +62,8 @@ const PAYMENT_COLUMNS: DataTableColumn<SamplePayment>[] = [
   { key: "status", header: "Status", cell: (p) => <StatusBadge status={p.status} /> },
   { key: "amount", header: "Amount (LKR)", cell: (p) => p.amount.toLocaleString(), sortValue: (p) => p.amount, align: "right", total: true },
 ];
+
+const SAMPLE_BATCHES = Array.from({ length: 30 }, (_, i) => ({ value: `BATCH${30 - i}`, label: `Sample Course Batch ${30 - i}`, note: `BATCH${30 - i}` }));
 
 const PAYMENT_GROUPINGS = [
   { key: "status", label: "Status", value: (p: SamplePayment) => p.status },
@@ -120,6 +123,7 @@ const Note = ({ children }: { children: ReactNode }) => <p className="max-w-3xl 
 export default function DesignGuidePage() {
   const [confirming, setConfirming] = useState(false);
   const [failing, setFailing] = useState(true);
+  const [sampleBatch, setSampleBatch] = useState("BATCH30");
   const [editing, setEditing] = useState(false);
   const [phone, setPhone] = useState("07712");
 
@@ -324,6 +328,20 @@ const { data, isLoading, error, refetch } = useQuery({ queryKey: ["payments"], q
   emptyTitle="No payment requests"
 />`} />
             </Card>
+          </Section>
+
+          <Section id="search-select" title="SearchSelect">
+            <Note>A dropdown with a search box, for long lists such as batches. For a few choices use Select.</Note>
+            <Example code={`<SearchSelect
+  label="Batch"
+  value={batch}
+  onChange={setBatch}
+  options={batches.map((b) => ({ value: b.courseCode, label: b.name, note: b.courseCode }))}
+  searchPlaceholder="Search batches"
+/>`}>
+              <SearchSelect label="Sample batch" value={sampleBatch} onChange={setSampleBatch} options={SAMPLE_BATCHES}
+                searchPlaceholder="Search batches" className="max-w-sm" />
+            </Example>
           </Section>
 
           <Section id="empty-state" title="EmptyState">

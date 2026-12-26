@@ -320,25 +320,57 @@ class WinPharmaSubmission
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
-    public function getBatchGradingStats($batchCode)
+    /** Whether a day filter is empty or a real day, such as 2026-12-31. */
+    public static function isDayOrEmpty(string $day): bool
     {
+        if ($day === '') {
+            return true;
+        }
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $day);
+        return $date !== false && $date->format('Y-m-d') === $day;
+    }
+
+    /**
+     * SQL and values for work graded from one day to another, both included. An empty day has no limit.
+     * update_at is the time of grading; date_time is no use, the database changes it on every update.
+     */
+    public static function gradedBetween(string $from, string $to, string $column = 'update_at'): array
+    {
+        $sql = '1 = 1';
+        $params = [];
+        if ($from !== '') {
+            $sql .= " AND $column >= ?";
+            $params[] = $from;
+        }
+        if ($to !== '') {
+            $sql .= " AND $column < ?";
+            $params[] = (new DateTimeImmutable($to))->modify('+1 day')->format('Y-m-d');
+        }
+        return [$sql, $params];
+    }
+
+    /** total_submissions and total_to_grade are for the whole batch. The days limit only the graded counts. */
+    public function getBatchGradingStats($batchCode, string $from = '', string $to = '')
+    {
+        [$graded, $days] = self::gradedBetween($from, $to);
         $stmt = $this->pdo->prepare("
             SELECT 
                 COUNT(*) as total_submissions,
                 COUNT(CASE WHEN grade_status = 'Pending' THEN 1 END) as total_to_grade,
-                COUNT(CASE WHEN grade_status = 'Completed' THEN 1 END) as total_completed,
-                COUNT(CASE WHEN grade_status = 'Try Again' THEN 1 END) as total_try_again,
-                COUNT(CASE WHEN grade_status = 'Re-Correction' THEN 1 END) as total_recorrection,
-                COUNT(CASE WHEN grade_status = 'Rejected' THEN 1 END) as total_rejected
+                COUNT(CASE WHEN grade_status = 'Completed' AND $graded THEN 1 END) as total_completed,
+                COUNT(CASE WHEN grade_status = 'Try Again' AND $graded THEN 1 END) as total_try_again,
+                COUNT(CASE WHEN grade_status = 'Re-Correction' AND $graded THEN 1 END) as total_recorrection,
+                COUNT(CASE WHEN grade_status = 'Rejected' AND $graded THEN 1 END) as total_rejected
             FROM `win_pharma_submission` 
             WHERE `course_code` = ?
         ");
-        $stmt->execute([$batchCode]);
+        $stmt->execute([...$days, ...$days, ...$days, ...$days, $batchCode]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
-    public function getGraderPerformance($courseCode)
+    public function getGraderPerformance($courseCode, string $from = '', string $to = '')
     {
+        [$graded, $days] = self::gradedBetween($from, $to, 's.update_at');
         $sql = "SELECT 
                     s.update_by AS grader_username,
                     u.fname AS first_name,
@@ -360,10 +392,11 @@ class WinPharmaSubmission
                   AND s.update_by != 'System' 
                   AND s.update_by != ''
                   AND u.userlevel != 'Student'
+                  AND $graded
                 GROUP BY s.update_by, cs.per_rate, u.fname, u.lname";
 
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute([$courseCode]);
+        $stmt->execute([$courseCode, ...$days]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 }

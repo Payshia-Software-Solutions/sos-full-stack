@@ -5,6 +5,7 @@ export { FormDialog } from "./FormDialog";
 export { FormField, FormSection } from "./FormSection";
 export { PageHeader } from "./PageHeader";
 export { RowButton, RowButtons } from "./RowButton";
+export { SearchSelect, type SearchSelectOption } from "./SearchSelect";
 export { StatCard } from "./StatCard";
 export { StatusBadge } from "./StatusBadge";
 export { newTableQuery, type TableQuery } from "./table-state";

@@ -1317,6 +1317,14 @@ export interface WinPharmaSubmission {
   date_time: string;
   attempt: number;
   grade_status: string; // "Pending", "Completed", etc.
+  grade?: string | number;
+  /** Ids of common reasons with commas between them, or free text on old records. */
+  reason?: string | null;
+  recorrection_count?: number;
+  update_by?: string | null;
+  update_at?: string | null;
+  /** Only in lists. */
+  resource_title?: string | null;
   payment_status: string;
 }
 
