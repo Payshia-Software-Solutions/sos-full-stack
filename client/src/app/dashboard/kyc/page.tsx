@@ -144,7 +144,7 @@ export default function StudentKycPage() {
   };
 
   if (isLoading) {
-    return <Preloader message="Checking document verification status..." />;
+    return <Preloader className="h-[70dvh]" message="Checking document verification status..." />;
   }
 
   const userVer = (user?.verification_status || '').toLowerCase();

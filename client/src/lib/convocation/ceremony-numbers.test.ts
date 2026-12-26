@@ -69,7 +69,7 @@ describe('buildCeremonyRows', () => {
             ['10', 'Merits', 'A+', '7M', '1M'],
             ['11', CERT, 'A', '', '2M'],
             ['12', 'Workshop in Pharmacy Practice', '-', '', '3M'],
-            ['13', 'Not in the student list', '', '', '4M'],
+            ['13', 'Booked, but no matching batch enrollment', '', '', '4M'],
         ]);
     });
 });

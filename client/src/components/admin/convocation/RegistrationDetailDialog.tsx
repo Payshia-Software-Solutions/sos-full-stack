@@ -37,9 +37,9 @@ import Image from 'next/image';
 import { format } from 'date-fns';
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { ConfirmDialog, useConfirm } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose, DialogTrigger } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -58,16 +58,6 @@ import {
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EnrollmentDetailAccordion } from './EnrollmentDetailAccordion';
 import { ViewSlipDialog } from './ViewSlipDialog';
@@ -460,13 +450,13 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
         },
     });
 
+    const { confirm, confirmDialog } = useConfirm();
     const deletePaymentMutation = useMutation({
         mutationFn: (paymentId: string) => deleteConvocationPayment(registration!.registration_id, paymentId),
         onSuccess: () => {
             toast({ title: 'Payment Deleted', description: 'The verified payment record has been removed.' });
             refreshAllData();
-        },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Deletion Failed', description: err.message })
+        }
     });
 
     const deleteRegistrationMutation = useMutation({
@@ -474,10 +464,8 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
         onSuccess: () => {
             toast({ title: 'Booking Deleted', description: 'The convocation booking has been permanently deleted.' });
             queryClient.invalidateQueries({ queryKey: ['convocationRegistrations'] });
-            setIsDeleteDialogOpen(false);
             onOpenChange(false);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Deletion Failed', description: err.message || 'Failed to delete booking' })
     });
 
     const totalPaidFromRecords = useMemo(() => {
@@ -689,9 +677,13 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
     };
 
     const handleDeletePayment = (paymentId: string) => {
-        if (confirm('Are you sure you want to delete this payment record? This will affect the student balance.')) {
-            deletePaymentMutation.mutate(paymentId);
-        }
+        confirm({
+            title: 'Delete this payment record?',
+            description: 'The student balance goes up by the amount of this payment. This cannot be undone.',
+            confirmLabel: 'Delete payment',
+            destructive: true,
+            onConfirm: () => deletePaymentMutation.mutateAsync(paymentId),
+        });
     };
 
     if (!open || !registration) return null;
@@ -1760,56 +1752,16 @@ export const RegistrationDetailDialog = ({ registration, open, onOpenChange, pac
         {/* ========================================================================= */}
         {/* MODAL 4: DELETE BOOKING ALERT DIALOG                                      */}
         {/* ========================================================================= */}
-        <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle className="text-destructive flex items-center gap-2">
-                        <AlertTriangle className="h-5 w-5" />
-                        Delete Convocation Booking?
-                    </AlertDialogTitle>
-                    <AlertDialogDescription asChild>
-                        <div className="space-y-3 text-sm text-muted-foreground pt-2">
-                            <div>
-                                Are you sure you want to delete the booking for{' '}
-                                <strong className="text-foreground">
-                                    {studentInfo?.studentInfo?.full_name || registration.name_on_certificate || registration.student_number}
-                                </strong>
-                                {registration.reference_number && (
-                                    <> (Ref: <span className="font-mono font-bold text-foreground">#{registration.reference_number}</span>)</>
-                                )}?
-                            </div>
-                            <div className="text-xs text-destructive bg-destructive/10 p-3 rounded-md border border-destructive/20 space-y-1">
-                                <p className="font-bold">Warning: This action is permanent and cannot be undone.</p>
-                                <p>This will permanently delete this booking registration from the database and remove the student's assigned ceremony pass.</p>
-                            </div>
-                        </div>
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel disabled={deleteRegistrationMutation.isPending}>Cancel</AlertDialogCancel>
-                    <AlertDialogAction
-                        onClick={(e) => {
-                            e.preventDefault();
-                            deleteRegistrationMutation.mutate();
-                        }}
-                        disabled={deleteRegistrationMutation.isPending}
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                        {deleteRegistrationMutation.isPending ? (
-                            <>
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                Deleting...
-                            </>
-                        ) : (
-                            <>
-                                <Trash2 className="mr-2 h-4 w-4" />
-                                Delete Booking
-                            </>
-                        )}
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmDialog
+            open={isDeleteDialogOpen}
+            onOpenChange={setIsDeleteDialogOpen}
+            title={`Delete the booking of ${studentInfo?.studentInfo?.full_name || registration.name_on_certificate || registration.student_number}?`}
+            description={`Booking #${registration.reference_number} and the ceremony pass of the student are deleted. This cannot be undone.`}
+            confirmLabel="Delete booking"
+            destructive
+            onConfirm={() => deleteRegistrationMutation.mutateAsync()}
+        />
+        {confirmDialog}
         </>
     );
 };

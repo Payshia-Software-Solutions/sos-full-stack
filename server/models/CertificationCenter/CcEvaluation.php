@@ -3,19 +3,21 @@
 require './models/Orders/DeliveryOrder.php';
 require_once './models/StudentCertificates/UserCertificatePrintStatus.php';
 require_once __DIR__ . '/../Settings/PaymentGateSettings.php';
+require_once __DIR__ . '/../../helpers/FileCache.php';
 
 
 class CcEvaluation extends DeliveryOrder
 {
     private $pdo;
     protected $lastError;
+    /** Seconds. The sizes of the games change only when staff edit them. */
+    const GAME_TOTALS_TTL = 600;
     private $certificatePrintStatus;
     private $paymentGateSettings;
 
     /**
-     * Per-request cache for lookups that do not depend on the course (student profile,
-     * payments, enrollments, settings, game answers). getUserEnrollmentsFullDetails used to
-     * re-run them once per enrolled course. An instance lives for one API request only.
+     * Per-request cache. Each lookup reads all courses of the student in one query, so the number of
+     * queries does not grow with the number of courses. An instance lives for one API request only.
      */
     private $memo = [];
 
@@ -40,40 +42,68 @@ class CcEvaluation extends DeliveryOrder
         return $this->memo('paymentGateSettings', fn() => $this->paymentGateSettings->getSettings());
     }
 
+    /** Course codes are compared like MySQL does: without case and trailing spaces. */
+    private static function courseKey($courseCode)
+    {
+        return strtoupper(rtrim((string)$courseCode));
+    }
+
+    /** Rows of all courses => course key => rows */
+    private static function groupByCourse(array $rows)
+    {
+        $groups = [];
+        foreach ($rows as $row) $groups[self::courseKey($row['course_code'])][] = $row;
+        return $groups;
+    }
+
+    /** Sizes of the games, the same for every student: medicines, attempts, and medicines or tasks per course. */
+    private function gameTotals()
+    {
+        return $this->memo('gameTotals', function () {
+            $key = implode('|', ['game-totals-v1', $_ENV['DB_HOST'] ?? '', $_ENV['DB_DATABASE'] ?? '']);
+            return (new FileCache())->remember($key, self::GAME_TOTALS_TTL, function () {
+                $totals = ['hunter' => 0, 'attempts' => 0, 'hunterPro' => [], 'mediMind' => []];
+                $rows = $this->pdo->query("
+                    SELECT 'hunter' AS game, '' AS code, COUNT(*) AS total FROM `hunter_medicine` WHERE `active_status` NOT LIKE 'Deleted'
+                    UNION ALL
+                    SELECT 'attempts', '', (SELECT `value` FROM `settings` WHERE `setting` = 'HunterProAttempt' LIMIT 1)
+                    UNION ALL
+                    SELECT 'hunterPro', CONVERT(`CourseCode` USING utf8mb4), COUNT(*) FROM `hp_course_medicine` WHERE `status` = 'Active' GROUP BY `CourseCode`
+                    UNION ALL
+                    SELECT 'mediMind', CONVERT(cl.course_code USING utf8mb4), COUNT(*)
+                    FROM medi_mind_course_levels cl
+                    INNER JOIN medi_mind_level_mediciens lm ON lm.level_id = cl.level_id
+                    INNER JOIN medi_mind_medicines m ON m.id = lm.medicine_id
+                    GROUP BY cl.course_code
+                ")->fetchAll(PDO::FETCH_ASSOC);
+                foreach ($rows as $row) {
+                    if ($row['code'] === '') $totals[$row['game']] = (int)$row['total'];
+                    else $totals[$row['game']][self::courseKey($row['code'])] = (int)$row['total'];
+                }
+                return $totals;
+            });
+        });
+    }
+
     public function GetRecoveredPatientsByCourse($CourseCode, $loggedUser)
     {
-        $recoveredCount = 0;
-
-        // Fetch all relevant data at once using a JOIN to combine `care_center_course` and `care_start`
-        $stmt = $this->pdo->prepare("
-            SELECT ccc.`id`, ccc.`CourseCode`, ccc.`prescription_id`, cs.`patient_status`, cs.`time`
-            FROM `care_center_course` ccc
-            LEFT JOIN `care_start` cs ON ccc.`prescription_id` = cs.`PresCode` AND cs.`student_id` = ?
-            WHERE ccc.`CourseCode` LIKE ? AND ccc.`status` = 'Active' AND cs.`patient_status` IN ('Pending', 'Recovered')
-        ");
-        $stmt->execute([$loggedUser, $CourseCode]);
-        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-        foreach ($rows as $row) {
-            $patientStatus = $row['patient_status'];
-
-            // Check if the status is "Recovered"
-            if ($patientStatus === "Recovered") {
-                $recoveredCount++;
-            }
-        }
+        $recovered = $this->memo("recovered|$loggedUser", function () use ($loggedUser) {
+            $stmt = $this->pdo->prepare("
+                SELECT ccc.`CourseCode` AS course_code, COUNT(*) AS total
+                FROM `care_start` cs
+                JOIN `care_center_course` ccc ON ccc.`prescription_id` = cs.`PresCode`
+                WHERE cs.`student_id` = ? AND cs.`patient_status` = 'Recovered' AND ccc.`status` = 'Active'
+                GROUP BY ccc.`CourseCode`
+            ");
+            $stmt->execute([$loggedUser]);
+            return self::groupByCourse($stmt->fetchAll(PDO::FETCH_ASSOC));
+        });
 
         return [
             'title' => "Ceylon Pharmacy",
             'userName' => $loggedUser,
-            "recoveredCount" => $recoveredCount
+            "recoveredCount" => (int)array_sum(array_column($recovered[self::courseKey($CourseCode)] ?? [], 'total'))
         ];
-    }
-
-    public function HunterMedicinesCount()
-    {
-        $stmt = $this->pdo->query("SELECT COUNT(*) as medicine_count FROM `hunter_medicine` WHERE `active_status` NOT LIKE 'Deleted'");
-        return $stmt->fetchColumn();
     }
 
     public function HunterSavedAnswersAggregated($studentNumber)
@@ -96,8 +126,7 @@ class CcEvaluation extends DeliveryOrder
     // Optimized HunterProgress method
     public function HunterProgress($loggedUser, $attemptPerMedicine = 10)
     {
-        // Fetch medicine count in one query
-        $medicineCount = $this->HunterMedicinesCount();
+        $medicineCount = $this->gameTotals()['hunter'];
 
         // Fetch saved answers data in one query
         $savedCounts = $this->HunterSavedAnswersAggregated($loggedUser);
@@ -133,72 +162,30 @@ class CcEvaluation extends DeliveryOrder
 
 
     // Hunter Pro
-    // Get the number of Hunter Pro attempts allowed
-    private function getHunterProAttempts()
+    /** Answers of a student: medicine => answer status => count */
+    private function hunterProAnswers($indexNumber)
     {
-        return $this->memo('hunterProAttempts', function () {
-            $stmt = $this->pdo->query("SELECT `value` FROM `settings` WHERE `setting` = 'HunterProAttempt' LIMIT 1");
-            return (int) $stmt->fetchColumn();
-        });
-    }
-
-    // Get the count of correct attempts for a user
-    private function getHPCorrectAttempts($indexNumber)
-    {
-        return $this->memo("hpCorrect|$indexNumber", function () use ($indexNumber) {
+        return $this->memo("hpAnswers|$indexNumber", function () use ($indexNumber) {
             $stmt = $this->pdo->prepare("
-                SELECT COUNT(*) AS correct_count
-                FROM `hp_save_answer`
-                WHERE `index_number` = ? AND `answer_status` = 'Correct'
-            ");
-            $stmt->execute([$indexNumber]);
-            return (int) $stmt->fetchColumn();
-        });
-    }
-
-    // Get all submissions grouped by medicine for a user
-    private function getAllSubmissionsByMedicine($indexNumber)
-    {
-        return $this->memo("hpByMedicine|$indexNumber", function () use ($indexNumber) {
-            $stmt = $this->pdo->prepare("
-                SELECT `medicine_id`, COUNT(`medicine_id`) AS attempt_count
+                SELECT `medicine_id`, `answer_status`, COUNT(*) AS total
                 FROM `hp_save_answer`
                 WHERE `index_number` = ?
-                GROUP BY `medicine_id`
+                GROUP BY `medicine_id`, `answer_status`
             ");
             $stmt->execute([$indexNumber]);
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $answers = [];
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $answers[(string)$row['medicine_id']][(string)$row['answer_status']] = (int)$row['total'];
+            }
+            return $answers;
         });
     }
-
-    // Get all submissions for a user
-    private function getAllSubmissions($indexNumber)
-    {
-        return $this->memo("hpAll|$indexNumber", function () use ($indexNumber) {
-            $stmt = $this->pdo->prepare("
-                SELECT `medicine_id`, `answer_status`
-                FROM `hp_save_answer`
-                WHERE `index_number` = ?
-            ");
-            $stmt->execute([$indexNumber]);
-            return $stmt->fetchAll(PDO::FETCH_ASSOC);
-        });
-    }
-
-
 
     // Calculate Hunter Pro progress
     public function getHunterProProgress($courseCode, $indexNumber)
     {
         try {
-            // Get Medicines Count
-            $stmt = $this->pdo->prepare("
-                SELECT COUNT(*) AS medicine_count 
-                FROM `hp_course_medicine` 
-                WHERE `status` = 'Active' AND `CourseCode` = ?
-            ");
-            $stmt->execute([$courseCode]);
-            $medicineCount = (int) $stmt->fetchColumn();
+            $medicineCount = $this->gameTotals()['hunterPro'][self::courseKey($courseCode)] ?? 0;
 
             if ($medicineCount === 0) {
                 return [
@@ -220,41 +207,15 @@ class CcEvaluation extends DeliveryOrder
                 ];
             }
 
-            // Get Hunter Pro Attempts
-            $attemptsPerMedicine = $this->getHunterProAttempts();
-
-            // Get correct attempts and submissions
-            $correctAttempts = $this->getHPCorrectAttempts($indexNumber);
-            $allSubmissionsByMedicine = $this->getAllSubmissionsByMedicine($indexNumber);
-            $allSubmissions = $this->getAllSubmissions($indexNumber);
-
-            // Count correct / incorrect answers per medicine in one pass
-            // (was a full scan of all submissions for every medicine)
-            $answerCounts = [];
-            foreach ($allSubmissions as $item) {
-                $key = (string) $item['medicine_id'];
-                if (!isset($answerCounts[$key])) $answerCounts[$key] = ['correct' => 0, 'incorrect' => 0];
-                if ($item['answer_status'] === 'Correct') $answerCounts[$key]['correct']++;
-                elseif ($item['answer_status'] === 'In-Correct') $answerCounts[$key]['incorrect']++;
-            }
-
-            // Calculate total coin and gem counts
-            $totalCoin = $totalGem = 0;
-            foreach ($allSubmissionsByMedicine as $submission) {
-                $counts = $answerCounts[(string) $submission['medicine_id']] ?? ['correct' => 0, 'incorrect' => 0];
-                $correct = $counts['correct'];
-                $incorrect = $counts['incorrect'];
-
-                if ($correct >= $incorrect) {
-                    $gemCount = $correct - $incorrect;
-                    $coinCount = $incorrect;
-                } else {
-                    $gemCount = 0;
-                    $coinCount = $correct;
-                }
-
-                $totalCoin += $coinCount;
-                $totalGem += $gemCount;
+            $attemptsPerMedicine = $this->gameTotals()['attempts'];
+            $correctAttempts = $totalCoin = $totalGem = 0;
+            foreach ($this->hunterProAnswers($indexNumber) as $counts) {
+                $correct = $counts['Correct'] ?? 0;
+                $incorrect = $counts['In-Correct'] ?? 0;
+                $correctAttempts += $correct;
+                // Each wrong answer turns the gem of one correct answer into a coin
+                $totalCoin += min($correct, $incorrect);
+                $totalGem += max(0, $correct - $incorrect);
             }
 
             // Convert coins to gems
@@ -290,53 +251,23 @@ class CcEvaluation extends DeliveryOrder
     // Assignments
 
 
-    /**
-     * Fetch assignments by course code.
-     */
-    public function fetchAssignmentsByCourseId($course_code)
+    /** Assignments of a course: assignment id => row */
+    private function assignmentsOfCourse($course_code)
     {
-        try {
-            $query = "SELECT * FROM `assignment` WHERE `course_code` = :course_code";
-            $stmt = $this->pdo->prepare($query);
-            $stmt->bindParam(':course_code', $course_code, PDO::PARAM_STR);
-            $stmt->execute();
-
-            $resultArray = [];
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $resultArray[$row['assignment_id']] = $row;
-            }
-            return $resultArray;
-        } catch (PDOException $e) {
-            $this->lastError = $e->getMessage();
-            return null;
-        }
+        $courses = $this->memo('assignments', fn() => self::groupByCourse(
+            $this->pdo->query("SELECT `assignment_id`, `assignment_name`, `course_code` FROM `assignment`")->fetchAll(PDO::FETCH_ASSOC)
+        ));
+        return array_column($courses[self::courseKey($course_code)] ?? [], null, 'assignment_id');
     }
 
-    /**
-     * Fetch assignment submissions by student ID.
-     */
-    public function fetchSubmissionsByStudentId($student_id)
+    /** Assignment id => grade. With several submissions, the last one counts. */
+    private function gradesOfStudent($student_id)
     {
-        return $this->memo("assignmentSubmissions|$student_id", fn() => $this->fetchSubmissionsByStudentIdUncached($student_id));
-    }
-
-    private function fetchSubmissionsByStudentIdUncached($student_id)
-    {
-        try {
-            $query = "SELECT * FROM `assignment_submittion` WHERE `created_by` = :student_id";
-            $stmt = $this->pdo->prepare($query);
-            $stmt->bindParam(':student_id', $student_id, PDO::PARAM_STR);
-            $stmt->execute();
-
-            $resultArray = [];
-            while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $resultArray[$row['assignment_id']] = $row;
-            }
-            return $resultArray;
-        } catch (PDOException $e) {
-            $this->lastError = $e->getMessage();
-            return ['error' => $this->lastError];
-        }
+        return $this->memo("grades|$student_id", function () use ($student_id) {
+            $stmt = $this->pdo->prepare("SELECT `assignment_id`, `grade` FROM `assignment_submittion` WHERE `created_by` = ? ORDER BY `id`");
+            $stmt->execute([$student_id]);
+            return array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'grade', 'assignment_id');
+        });
     }
 
     /**
@@ -344,16 +275,14 @@ class CcEvaluation extends DeliveryOrder
      */
     public function calculateAssignmentsGrades($course_code, $student_id)
     {
-        $assignments = $this->fetchAssignmentsByCourseId($course_code);
-        $submissions = $this->fetchSubmissionsByStudentId($student_id);
+        $assignments = $this->assignmentsOfCourse($course_code);
+        $grades = $this->gradesOfStudent($student_id);
 
         $totalGrade = 0;
         $result = [];
 
         foreach ($assignments as $assignment) {
-            $submissionInfo = $submissions[$assignment['assignment_id']] ?? [];
-            $gradeValue = !empty($submissionInfo) ? $submissionInfo['grade'] : 0;
-            $gradeValue = (float) $gradeValue;
+            $gradeValue = (float) ($grades[$assignment['assignment_id']] ?? 0);
 
             $totalGrade += $gradeValue;
 
@@ -376,37 +305,6 @@ class CcEvaluation extends DeliveryOrder
 
     // Get Student Balance
     /**
-     * Get LMS Batches.
-     *
-     * @return array
-     */
-    public function getLmsBatches()
-    {
-        return $this->memo('lmsBatches', fn() => $this->getLmsBatchesUncached());
-    }
-
-    private function getLmsBatchesUncached()
-    {
-        $ArrayResult = [];
-
-        try {
-            $sql = "SELECT `id`, `course_name`, `course_code`, `instructor_id`, `course_description`, `course_duration`, `course_fee`, `registration_fee`, `other`, `created_at`, `created_by`, `update_by`, `update_at`, `enroll_key`, `display`, `CertificateImagePath`, `course_img`, `certification`, `mini_description` FROM `course` ORDER BY `id` DESC";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute();
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($rows as $row) {
-                $ArrayResult[$row['course_code']] = $row;
-            }
-        } catch (PDOException $e) {
-            return ["error" => $e->getMessage()];
-        }
-
-        return $ArrayResult;
-    }
-
-
-    /**
      * Get student balance.
      *
      * @param string $userName
@@ -417,14 +315,11 @@ class CcEvaluation extends DeliveryOrder
         $totalPaymentAmount = $TotalStudentPaymentRecords = $studentBalance = $TotalRegistrationFee = 0;
         $paymentRecords = $this->getStudentPaymentDetails($userName);
         $studentEnrollments = $this->getUserEnrollments($userName);
-        $courseList = $this->getLmsBatches();
 
         if (!empty($studentEnrollments)) {
             foreach ($studentEnrollments as $selectedArray) {
-                $totalCourseFee = 0;
-                $courseDetails = $courseList[$selectedArray['course_code']];
-                $totalCourseFee = $courseDetails['course_fee'] + $courseDetails['registration_fee'];
-                $TotalRegistrationFee += $courseDetails['registration_fee'];
+                $totalCourseFee = $selectedArray['course_fee'] + $selectedArray['registration_fee'];
+                $TotalRegistrationFee += $selectedArray['registration_fee'];
                 $totalPaymentAmount += $totalCourseFee;
             }
         }
@@ -454,24 +349,21 @@ class CcEvaluation extends DeliveryOrder
 
     /**
      * Balance for one course. Callers looping over many courses can pass the
-     * already-fetched payments, enrollments and course list to skip re-querying them.
+     * already-fetched payments and enrollments to skip re-querying them.
      */
-    public function GetStudentBalanceCourseCode($userName, $CourseCode, $paymentRecords = null, $studentEnrollments = null, $courseList = null)
+    public function GetStudentBalanceCourseCode($userName, $CourseCode, $paymentRecords = null, $studentEnrollments = null)
     {
         $totalPaymentAmount = $TotalStudentPaymentRecords = $studentBalance = $TotalRegistrationFee = 0;
         $paymentRecords = $paymentRecords ?? $this->getStudentPaymentDetails($userName);
         $studentEnrollments = $studentEnrollments ?? $this->getUserEnrollments($userName);
-        $courseList = $courseList ?? $this->getLmsBatches();
 
         if (!empty($studentEnrollments)) {
             foreach ($studentEnrollments as $selectedArray) {
                 if ($selectedArray['course_code'] !== $CourseCode) {
                     continue; // Skip if course code does not match
                 }
-                $totalCourseFee = 0;
-                $courseDetails = $courseList[$selectedArray['course_code']];
-                $totalCourseFee = $courseDetails['course_fee'] + $courseDetails['registration_fee'];
-                $TotalRegistrationFee += $courseDetails['registration_fee'];
+                $totalCourseFee = $selectedArray['course_fee'] + $selectedArray['registration_fee'];
+                $TotalRegistrationFee += $selectedArray['registration_fee'];
                 $totalPaymentAmount += $totalCourseFee;
             }
         }
@@ -502,6 +394,46 @@ class CcEvaluation extends DeliveryOrder
     }
 
 
+    /** The courses of a student with their batch, fees and criteria. The newest is first. */
+    private function enrollmentRows($userName)
+    {
+        return $this->memo("enrollments|$userName", function () use ($userName) {
+            $studentData = $this->GetLmsStudentsByUserName($userName);
+            if (!$studentData) return [];
+            $studentId = $studentData['student_id'];
+            $sql = "SELECT 
+                    sc.`id`, 
+                    sc.`course_code`, 
+                    sc.`student_id`, 
+                    sc.`enrollment_key`, 
+                    sc.`created_at`, 
+                    c.`course_name` AS `batch_name`,
+                    c.`parent_course_id` AS `parent_course_id`,
+                    c.`criteria_list` AS `criteria_list`,
+                    c.`course_fee` AS `course_fee`,
+                    c.`registration_fee` AS `registration_fee`,
+                    c.`course_duration` AS `course_duration`,
+                    p.`course_name` AS `parent_course_name`,
+                    p.`course_code` AS `parent_course_code`
+                FROM 
+                    `student_course` AS sc
+                INNER JOIN 
+                    `course` AS c 
+                    ON sc.`course_code` = c.`course_code`
+                LEFT JOIN 
+                    `parent_main_course` AS p 
+                    ON c.`parent_course_id` = p.`id`
+                WHERE 
+                    sc.`student_id` LIKE ?
+                ORDER BY 
+                    sc.`id` DESC
+        ";
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute([$studentId]);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        });
+    }
+
     /**
      * Get user enrollments.
      *
@@ -510,44 +442,11 @@ class CcEvaluation extends DeliveryOrder
      */
     public function getUserEnrollments($userName)
     {
-        return $this->memo("enrollments|$userName", fn() => $this->getUserEnrollmentsUncached($userName));
-    }
-
-    private function getUserEnrollmentsUncached($userName)
-    {
-        $ArrayResult = [];
         try {
-            $studentData = $this->GetLmsStudentsByUserName($userName);
-            if (!$studentData) return [];
-            $studentId = $studentData['student_id'];
-            $sql = "SELECT 
-    sc.id,
-    sc.course_code,
-    sc.student_id,
-    sc.enrollment_key,
-    sc.created_at,
-    c.parent_course_id
-FROM 
-    student_course sc
-JOIN 
-    course c ON sc.course_code = c.course_code
-WHERE 
-    sc.student_id LIKE ?
-ORDER BY 
-    sc.id DESC;
-";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([$studentId]);
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
-            foreach ($rows as $row) {
-                $ArrayResult[] = $row;
-            }
+            return $this->enrollmentRows($userName);
         } catch (PDOException $e) {
             return ["error" => $e->getMessage()];
         }
-
-        return $ArrayResult;
     }
 
     /**
@@ -626,57 +525,33 @@ ORDER BY
 
     public function GetMediMindProgress($courseCode, $userName) {
         try {
-            // 1. Get total tasks
-            $stmtTotal = $this->pdo->prepare("
-                SELECT 
-                    SUM(medicine_count) as total_tasks
-                FROM (
-                    SELECT 
-                        cl.level_id,
-                        (SELECT COUNT(*) 
-                         FROM medi_mind_level_mediciens lm 
-                         INNER JOIN medi_mind_medicines m ON lm.medicine_id = m.id
-                         WHERE lm.level_id = cl.level_id) as medicine_count
-                    FROM medi_mind_course_levels cl
-                    WHERE cl.course_code = ?
-                ) level_stats
-            ");
-            $stmtTotal->execute([$courseCode]);
-            $totalTasks = (int)$stmtTotal->fetchColumn();
+            $totalTasks = $this->gameTotals()['mediMind'][self::courseKey($courseCode)] ?? 0;
 
-            // 2. Get student specific stats
-            $stmt = $this->pdo->prepare("
-                SELECT 
-                    COUNT(sa.id) as total_attempts,
-                    SUM(CASE WHEN sa.correct_status = 'Correct' THEN 1 ELSE 0 END) as correct_answers,
-                    SUM(CASE WHEN sa.correct_status = 'Wrong' THEN 1 ELSE 0 END) as wrong_answers,
-                    COUNT(DISTINCT CASE 
-                        WHEN sa.correct_status = 'Correct' 
-                        AND EXISTS (
-                            SELECT 1 
-                            FROM medi_mind_course_levels cl2 
-                            JOIN medi_mind_level_mediciens lm2 ON cl2.level_id = lm2.level_id 
-                            WHERE cl2.course_code = ? 
-                            AND lm2.level_id = sa.level_id 
-                            AND lm2.medicine_id = sa.medicine_id
-                        )
-                        THEN CONCAT(sa.level_id, '-', sa.medicine_id)
-                        ELSE NULL 
-                    END) as unique_correct_tasks
-                FROM medi_mind_student_answers sa
-                WHERE sa.created_by = ?
-                  AND EXISTS (
-                      SELECT 1 FROM medi_mind_course_levels cl 
-                      WHERE cl.course_code = ? AND cl.level_id = sa.level_id
-                  )
-            ");
-            $stmt->execute([$courseCode, $userName, $courseCode]);
-            $stats = $stmt->fetch(PDO::FETCH_ASSOC);
+            // The student's answers are added up once per task, then shared out to the courses that have the level
+            $courses = $this->memo("mediMind|$userName", function () use ($userName) {
+                $stmt = $this->pdo->prepare("
+                    SELECT c.course_code, SUM(a.correct_answers) AS correct_answers, SUM(a.wrong_answers) AS wrong_answers,
+                           COUNT(CASE WHEN a.correct_answers > 0 THEN t.level_id END) AS unique_correct_tasks
+                    FROM (
+                        SELECT level_id, medicine_id,
+                               SUM(CASE WHEN correct_status = 'Correct' THEN 1 ELSE 0 END) AS correct_answers,
+                               SUM(CASE WHEN correct_status = 'Wrong' THEN 1 ELSE 0 END) AS wrong_answers
+                        FROM medi_mind_student_answers WHERE created_by = ? GROUP BY level_id, medicine_id
+                    ) a
+                    JOIN (SELECT DISTINCT course_code, level_id FROM medi_mind_course_levels) c ON c.level_id = a.level_id
+                    LEFT JOIN (SELECT DISTINCT level_id, medicine_id FROM medi_mind_level_mediciens) t
+                        ON t.level_id = a.level_id AND t.medicine_id = a.medicine_id
+                    GROUP BY c.course_code
+                ");
+                $stmt->execute([$userName]);
+                return self::groupByCourse($stmt->fetchAll(PDO::FETCH_ASSOC));
+            });
+            $stats = $courses[self::courseKey($courseCode)][0] ?? [];
 
             $correct = (int)($stats['correct_answers'] ?? 0);
             $wrong = (int)($stats['wrong_answers'] ?? 0);
             $balance = ($correct * 10) - ($wrong * 2);
-            $progressPercentage = $totalTasks > 0 ? round(($stats['unique_correct_tasks'] / $totalTasks) * 100, 2) : 0;
+            $progressPercentage = $totalTasks > 0 ? round((($stats['unique_correct_tasks'] ?? 0) / $totalTasks) * 100, 2) : 0;
 
             return [
                 'title' => 'Medi Mind',
@@ -704,39 +579,7 @@ ORDER BY
         $ArrayResult = [];
         $lean = is_array($onlyCourseCodes);
         try {
-            $studentData = $this->GetLmsStudentsByUserName($userName);
-            if (!$studentData) return [];
-            $studentId = $studentData['student_id'];
-            $sql = "SELECT 
-                    sc.`id`, 
-                    sc.`course_code`, 
-                    sc.`student_id`, 
-                    sc.`enrollment_key`, 
-                    sc.`created_at`, 
-                    c.`course_name` AS `batch_name`,
-                    c.`parent_course_id` AS `parent_course_id`,
-                    c.`criteria_list` AS `criteria_list`,
-                    c.`course_fee` AS `course_fee`,
-                    c.`registration_fee` AS `registration_fee`,
-                    c.`course_duration` AS `course_duration`,
-                    p.`course_name` AS `parent_course_name`,
-                    p.`course_code` AS `parent_course_code`
-                FROM 
-                    `student_course` AS sc
-                INNER JOIN 
-                    `course` AS c 
-                    ON sc.`course_code` = c.`course_code`
-                LEFT JOIN 
-                    `parent_main_course` AS p 
-                    ON c.`parent_course_id` = p.`id`
-                WHERE 
-                    sc.`student_id` LIKE ?
-                ORDER BY 
-                    sc.`id` DESC
-        ";
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute([$studentId]);
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $this->enrollmentRows($userName);
 
             if ($lean) {
                 $wanted = array_filter(array_map(fn($c) => strtoupper(trim((string) $c)), $onlyCourseCodes), 'strlen');
@@ -761,7 +604,9 @@ ORDER BY
             $hunterProgress = ($rows && $needs([1])) ? $this->HunterProgress($userName) : null;
             $paymentRecords = $rows ? $this->getStudentPaymentDetails($userName) : [];
             $studentEnrollments = $rows ? $this->getUserEnrollments($userName) : [];
-            $courseList = $rows ? $this->getLmsBatches() : [];
+            $deliveryOrders = $rows && !$lean ? self::groupByCourse($this->getRecordByIndexNumberAndCourse($userName)) : [];
+            $certificateRecords = $rows && !$lean ? $this->certificatePrintStatus->getRecordsByStudentNumberCourseCode($userName) : [];
+            if (!isset($certificateRecords['error'])) $certificateRecords = self::groupByCourse($certificateRecords);
             $gateSettings = $rows ? $this->getPaymentGateSettings() : null;
 
             // All criteria used by any enrolled course, in one query (was one query per course)
@@ -784,9 +629,8 @@ ORDER BY
                 $recoveredPatients = $needs([2, 8]) ? $this->GetRecoveredPatientsByCourse($row['course_code'], $userName) : null;
                 $hunterProProgress = $needs([7]) ? $this->getHunterProProgress($row['course_code'], $userName) : null;
                 $assignmentGrades = $this->calculateAssignmentsGrades($row['course_code'], $userName);
-                $deliveryOrders = $lean ? [] : $this->getRecordByIndexNumberAndCourse($userName, $row['course_code']);
-                $certificateRecords = $lean ? [] : $this->certificatePrintStatus->getRecordsByStudentNumberCourseCode($userName, $row['course_code']);
-                $studentBalance = $this->GetStudentBalanceCourseCode($userName, $row['course_code'], $paymentRecords, $studentEnrollments, $courseList);
+                $courseKey = self::courseKey($row['course_code']);
+                $studentBalance = $this->GetStudentBalanceCourseCode($userName, $row['course_code'], $paymentRecords, $studentEnrollments);
                 $mediMindProgress = $needs([9]) ? $this->GetMediMindProgress($row['course_code'], $userName) : null;
 
                 // Append the data to the course details
@@ -795,8 +639,8 @@ ORDER BY
                 $row['pharma_hunter_pro'] = $hunterProProgress;
                 $row['medi_mind'] = $mediMindProgress;
                 $row['assignment_grades'] = $assignmentGrades;
-                $row['deliveryOrders'] = $deliveryOrders;
-                $row['certificateRecords'] = $certificateRecords;
+                $row['deliveryOrders'] = $deliveryOrders[$courseKey] ?? [];
+                $row['certificateRecords'] = isset($certificateRecords['error']) ? $certificateRecords : ($certificateRecords[$courseKey] ?? []);
                 $row['studentBalanceDetails'] = $studentBalance;
                 $row['studentBalance'] = $studentBalance['studentBalance'];
 
@@ -927,22 +771,15 @@ ORDER BY
             $actualStudentId = $studentData ? $studentData['student_id'] : $userName;
             $actualUserName = $studentData ? $studentData['username'] : $userName;
 
-            // First, find if this user has a temp_lms_user ID (which is used as unique_number for initial registration slips)
-            $stmtTemp = $this->pdo->prepare("SELECT id FROM temp_lms_user WHERE index_number = :userName OR index_number = :studentId");
-            $stmtTemp->execute(['userName' => $actualUserName, 'studentId' => $actualStudentId]);
-            $tempId = $stmtTemp->fetchColumn();
-
-            $sql = "SELECT * FROM payment_requests WHERE payment_status = 'Pending' AND (unique_number = :userName OR unique_number = :studentId";
-            $params = ['userName' => $actualUserName, 'studentId' => $actualStudentId];
-
-            if ($tempId) {
-                $sql .= " OR (unique_number = :tempId AND number_type = 'ref_number')";
-                $params['tempId'] = $tempId;
-            }
-            $sql .= ")";
-
-            $stmt = $this->pdo->prepare($sql);
-            $stmt->execute($params);
+            // The slip of the registration has the id of the temp_lms_user row as its number
+            $stmt = $this->pdo->prepare("
+                SELECT * FROM payment_requests WHERE payment_status = 'Pending' AND (
+                    unique_number IN (?, ?)
+                    OR (number_type = 'ref_number' AND unique_number = (
+                        SELECT CONVERT(id USING utf8mb4) FROM temp_lms_user WHERE index_number IN (?, ?) LIMIT 1
+                    ))
+                )");
+            $stmt->execute([$actualUserName, $actualStudentId, $actualUserName, $actualStudentId]);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             return [];

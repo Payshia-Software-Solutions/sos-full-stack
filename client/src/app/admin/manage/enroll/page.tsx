@@ -178,7 +178,7 @@ export default function EnrollStudentPage() {
 
             {studentData && (
                 <div className="space-y-6">
-                    {/* Profile Header Card - Adopted from quick-links page */}
+                    {/* Profile Header Card - Adopted from the old Find Student page */}
                     <Card className="shadow-lg">
                         <CardContent className="p-4 md:p-6">
                             <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 md:gap-6">

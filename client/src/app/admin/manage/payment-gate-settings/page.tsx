@@ -120,7 +120,7 @@ export default function PaymentGateSettingsPage() {
       : testBalance > Number(minimumDueAmount));
 
   return (
-    <div className="p-4 md:p-8 space-y-8 max-w-5xl mx-auto pb-32">
+    <div className="p-4 md:p-8 space-y-8 pb-32">
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">

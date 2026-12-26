@@ -76,6 +76,8 @@ const SheetContent = React.forwardRef<
     };
 
     const handlePointerUp = (e: React.PointerEvent) => {
+        // A swipe closes it, but marking text with the mouse must not
+        if (e.pointerType === "mouse") return;
         const deltaY = e.clientY - startY.current;
         const deltaX = e.clientX - startX.current;
         

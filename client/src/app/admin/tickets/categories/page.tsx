@@ -15,6 +15,7 @@ import {
     COLOR_PRESETS, 
     getCategoryIcon 
 } from "@/lib/ticket-category-icons";
+import { useConfirm } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils";
 
 export default function TicketCategoriesPage() {
     const queryClient = useQueryClient();
+    const { confirm, confirmDialog } = useConfirm();
 
     // Query for all categories
     const { data: categories = [], isLoading, isError, error } = useQuery<TicketCategoryItem[]>({
@@ -93,13 +95,6 @@ export default function TicketCategoriesPage() {
             toast({
                 title: "Category Deleted",
                 description: "Ticket category removed successfully."
-            });
-        },
-        onError: (err: any) => {
-            toast({
-                variant: "destructive",
-                title: "Error deleting category",
-                description: err.message || "Could not delete category"
             });
         }
     });
@@ -347,11 +342,14 @@ export default function TicketCategoriesPage() {
                                                 type="button"
                                                 variant="ghost"
                                                 size="sm"
-                                                onClick={() => {
-                                                    if (confirm(`Are you sure you want to delete category "${cat.name}"?`)) {
-                                                        deleteMutation.mutate(cat.id);
-                                                    }
-                                                }}
+                                                onClick={() => confirm({
+                                                    title: `Delete category "${cat.name}"?`,
+                                                    description: "Nobody can pick it for a new ticket any more. This cannot be undone. To hide it for a while, make it inactive instead.",
+                                                    confirmLabel: "Delete category",
+                                                    destructive: true,
+                                                    onConfirm: () => deleteMutation.mutateAsync(cat.id),
+                                                })}
+                                                aria-label={`Delete category ${cat.name}`}
                                                 className="h-7 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 px-2"
                                                 disabled={deleteMutation.isPending}
                                             >
@@ -555,6 +553,7 @@ export default function TicketCategoriesPage() {
                     </form>
                 </DialogContent>
             </Dialog>
+            {confirmDialog}
         </div>
     );
 }

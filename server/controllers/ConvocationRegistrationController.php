@@ -14,6 +14,7 @@ define('PARENT_SEAT_RATE', 750);
 require_once './models/ConvocationRegistration.php';
 require_once './models/Convocation.php';
 require_once './models/ConvocationStudentInfo.php';
+require_once './models/ConvocationEligibility.php';
 require_once './controllers/TransactionPaymentController.php';
 require_once './controllers/UserFullDetailsController.php';
 require_once './controllers/CertificationCenter/CcEvaluationController.php';
@@ -132,6 +133,18 @@ class ConvocationRegistrationController
         echo json_encode($registrations);
     }
     // GET a single registration by ID
+    /** Courses that booked students of a ceremony completed but did not book */
+    public function getEligibleCourses($ceremonyId)
+    {
+        try {
+            echo json_encode((new ConvocationEligibility($this->pdo))->getUnbookedCourses((int)$ceremonyId));
+        } catch (Exception $e) {
+            error_log('Eligible courses failed: ' . $e->getMessage());
+            http_response_code(500);
+            echo json_encode(['error' => 'Failed to load the newly eligible courses']);
+        }
+    }
+
     public function getRegistration($registration_id)
     {
         $registration = $this->model->getRegistrationById($registration_id);

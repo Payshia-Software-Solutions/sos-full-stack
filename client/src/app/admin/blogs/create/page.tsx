@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import Link from "next/link";
 import { ArrowLeft, Image as ImageIcon, Loader2, Settings, Globe, Sparkles } from "lucide-react";
+import { BlogTopicDialog } from "@/components/admin/BlogTopicDialog";
+import { toast } from "@/hooks/use-toast";
 import { LMS_API_URL } from "@/lib/config";
 import dynamic from "next/dynamic";
 import "react-quill-new/dist/quill.snow.css";
@@ -45,6 +47,7 @@ export default function CreateBlogPage() {
     const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [uploading, setUploading] = useState(false);
+    const [askingTopic, setAskingTopic] = useState(false);
     const [useRichText, setUseRichText] = useState(true);
     const [formData, setFormData] = useState({
         title: "",
@@ -61,7 +64,7 @@ export default function CreateBlogPage() {
     };
 
     const handleContentChange = (content: string) => {
-        setFormData({ ...formData, content });
+        setFormData(prev => ({ ...prev, content }));
     };
 
     const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -83,13 +86,11 @@ export default function CreateBlogPage() {
         }
     };
 
-    const handleCustomGeneratePrompt = () => {
-        const customTopic = prompt("Enter the topic you want to generate a blog post for:", "Patient Counseling in Pharmacy");
-        if (customTopic) {
-            const generatedTitle = `A Guide to ${customTopic}`;
-            const generatedSlug = generatedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
-            const cleanTag = customTopic.toLowerCase().split(' ')[0] || "healthcare";
-            const generatedContent = `<h2>Understanding the Importance of ${customTopic}</h2>
+    const handleCustomGenerate = (customTopic: string) => {
+        const generatedTitle = `A Guide to ${customTopic}`;
+        const generatedSlug = generatedTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+        const cleanTag = customTopic.toLowerCase().split(' ')[0] || "healthcare";
+        const generatedContent = `<h2>Understanding the Importance of ${customTopic}</h2>
 <p>${customTopic} plays an essential role in contemporary medical practices. By focusing on patient-centered outcomes, healthcare professionals can enhance safety, compliance, and therapeutic success.</p>
 
 <h2>Key Components of Effective ${customTopic}</h2>
@@ -102,14 +103,13 @@ export default function CreateBlogPage() {
 <h2>Practical Applications in Healthcare</h2>
 <p>Implementing structured processes for ${customTopic} leads to decreased medical errors and higher satisfaction levels. At Ceylon Pharma College, we prioritize these topics within our core curriculums to prepare students for real-world demands.</p>`;
 
-            setFormData(prev => ({
-                ...prev,
-                title: generatedTitle,
-                slug: generatedSlug,
-                category: `${cleanTag}, education, health`,
-                content: generatedContent
-            }));
-        }
+        setFormData(prev => ({
+            ...prev,
+            title: generatedTitle,
+            slug: generatedSlug,
+            category: `${cleanTag}, education, health`,
+            content: generatedContent
+        }));
     };
 
     const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -129,11 +129,11 @@ export default function CreateBlogPage() {
             if (data.success && data.url) {
                 setFormData(prev => ({ ...prev, image_url: data.url }));
             } else {
-                alert(data.message || "Failed to upload image");
+                toast({ variant: "destructive", title: "Image not uploaded", description: data.message || "The server did not accept the image." });
             }
         } catch (error) {
             console.error("Error uploading image:", error);
-            alert("Error uploading image");
+            toast({ variant: "destructive", title: "Image not uploaded", description: "Check your connection and try again." });
         } finally {
             setUploading(false);
         }
@@ -153,11 +153,11 @@ export default function CreateBlogPage() {
             if (data.success) {
                 router.push("/admin/blogs");
             } else {
-                alert(data.message || "Failed to create blog");
+                toast({ variant: "destructive", title: "Post not saved", description: data.message || "The server did not accept the post." });
             }
         } catch (error) {
             console.error("Error creating blog:", error);
-            alert("Error creating blog");
+            toast({ variant: "destructive", title: "Post not saved", description: "Check your connection and try again." });
         } finally {
             setLoading(false);
         }
@@ -190,7 +190,7 @@ export default function CreateBlogPage() {
                 </div>
             </div>
 
-            <div className="max-w-[1600px] w-full mx-auto px-6 mt-8">
+            <div className="w-full px-6 mt-8">
                 <div className="flex flex-col lg:flex-row gap-8">
                     
                     {/* Main Canvas */}
@@ -224,7 +224,7 @@ export default function CreateBlogPage() {
                                     </select>
                                     <button
                                         type="button"
-                                        onClick={handleCustomGeneratePrompt}
+                                        onClick={() => setAskingTopic(true)}
                                         className="text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg flex items-center gap-1 transition-all"
                                     >
                                         <Sparkles className="w-3 h-3" /> Custom Prompt
@@ -366,6 +366,7 @@ export default function CreateBlogPage() {
 
                 </div>
             </div>
+            <BlogTopicDialog open={askingTopic} onOpenChange={setAskingTopic} onGenerate={handleCustomGenerate} />
         </div>
     );
 }

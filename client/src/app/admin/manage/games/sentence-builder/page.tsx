@@ -6,10 +6,10 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, PlusCircle, Edit, Trash2, BookText, AlertTriangle, Loader2 } from "lucide-react";
+import { ArrowLeft, PlusCircle, Edit, Trash2, BookText, Loader2 } from "lucide-react";
 import { getLevels, createLevel, updateLevel, deleteLevel } from '@/lib/actions/sentence-builder';
 import type { GameLevel } from '@/lib/types';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -97,8 +97,6 @@ export default function ManageSentenceBuilderPage() {
             queryClient.invalidateQueries({ queryKey: ['sentenceBuilderLevels'] });
             toast({ title: 'Level Deleted' });
         },
-        onError: (err: Error) => toast({ variant: "destructive", title: 'Delete Failed', description: err.message }),
-        onSettled: () => setLevelToDelete(null),
     });
     
     const handleSaveLevel = (data: { level_number?: number; pattern: string }) => {
@@ -109,9 +107,6 @@ export default function ManageSentenceBuilderPage() {
         }
     };
 
-    const handleDeleteLevel = (levelId: number) => {
-        deleteMutation.mutate(levelId);
-    };
     
     const openForm = (level: GameLevel | null = null) => {
         setLevelToEdit(level);
@@ -137,23 +132,15 @@ export default function ManageSentenceBuilderPage() {
                 </DialogContent>
             </Dialog>
 
-             <AlertDialog open={!!levelToDelete} onOpenChange={() => setLevelToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently delete Level {levelToDelete?.level_number} and all its sentences. This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleDeleteLevel(levelToDelete!.id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+             <ConfirmDialog
+                 open={!!levelToDelete}
+                 onOpenChange={() => setLevelToDelete(null)}
+                 title={`Delete level ${levelToDelete?.level_number}?`}
+                 description="All sentences in the level are deleted too. This cannot be undone."
+                 confirmLabel="Delete level"
+                 destructive
+                 onConfirm={() => deleteMutation.mutateAsync(levelToDelete!.id)}
+             />
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                  <div>

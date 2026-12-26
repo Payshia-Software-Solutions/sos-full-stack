@@ -11,6 +11,11 @@ return [
         $studentPaymentController->getStats();
     },
 
+    // Report per batch between two dates
+    'GET /student-payments-new/report/$' => function () use ($studentPaymentController) {
+        $studentPaymentController->getReport();
+    },
+
     // Get all student payments
     'GET /student-payments-new/$' => function () use ($studentPaymentController) {
         $studentPaymentController->getAll();

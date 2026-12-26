@@ -6,7 +6,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose, DialogTrigger } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Input } from '@/components/ui/input';
 import { toast } from '@/hooks/use-toast';
 import { ArrowLeft, PlusCircle, Trash2, Loader2, Search, Pill, FileQuestion, AlertTriangle, Calendar, UserCheck, Check, Settings2, X } from "lucide-react";
@@ -296,20 +296,12 @@ export default function LevelDetailsPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['mediMindLevelMedicines'] });
             toast({ title: 'Item Removed' });
-            setItemToRemove(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Action Failed', description: err.message })
     });
 
-    const handleRemoveItem = () => {
-        if (itemToRemove) {
-            const mapping = currentLevelMedicines.find(m => String(m.medicine_id) === String(itemToRemove.id));
-            if (mapping) {
-                removeMedicineMutation.mutate(mapping.id);
-            } else {
-                setItemToRemove(null);
-            }
-        }
+    const handleRemoveItem = async () => {
+        const mapping = currentLevelMedicines.find(m => String(m.medicine_id) === String(itemToRemove!.id));
+        if (mapping) await removeMedicineMutation.mutateAsync(mapping.id);
     };
 
     const removeMappingMutation = useMutation({
@@ -317,16 +309,8 @@ export default function LevelDetailsPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['mediMindLevelQuestions'] });
             toast({ title: 'Question removed from level.' });
-            setMappingToRemove(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Action Failed', description: err.message })
     });
-
-    const handleRemoveMapping = () => {
-        if (mappingToRemove) {
-            removeMappingMutation.mutate(mappingToRemove.id);
-        }
-    };
 
     const isLoading = isLoadingLevel || isLoadingAllItems || isLoadingAllQuestions || isLoadingMappings || isLoadingLevelMedicines;
 
@@ -348,48 +332,26 @@ export default function LevelDetailsPage() {
     return (
         <div className="p-4 md:p-8 space-y-6 pb-20">
             {/* Alert for Removing Items */}
-            <AlertDialog open={!!itemToRemove} onOpenChange={() => setItemToRemove(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will remove "{itemToRemove?.medicine_name}" from the level configuration.</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={removeMedicineMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={handleRemoveItem}
-                            disabled={removeMedicineMutation.isPending}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            {removeMedicineMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Remove
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!itemToRemove}
+                onOpenChange={() => setItemToRemove(null)}
+                title={`Remove "${itemToRemove?.medicine_name}" from this level?`}
+                description="The medicine itself is not deleted."
+                confirmLabel="Remove medicine"
+                destructive
+                onConfirm={handleRemoveItem}
+            />
 
             {/* Alert for Removing Questions */}
-            <AlertDialog open={!!mappingToRemove} onOpenChange={() => setMappingToRemove(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Remove Assessment Question?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Are you sure you want to remove "{mappingToRemove?.question}" from this level's assessment pool?
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={removeMappingMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={handleRemoveMapping} 
-                            disabled={removeMappingMutation.isPending}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            {removeMappingMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
-                            Confirm Removal
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!mappingToRemove}
+                onOpenChange={() => setMappingToRemove(null)}
+                title="Remove this question from the level?"
+                description={`"${mappingToRemove?.question}" is no longer asked in this level. The question itself is not deleted.`}
+                confirmLabel="Remove question"
+                destructive
+                onConfirm={() => removeMappingMutation.mutateAsync(mappingToRemove!.id)}
+            />
 
             <header>
                  <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
