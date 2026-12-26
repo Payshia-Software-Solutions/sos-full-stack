@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 export function StatCard({ label, value, note, icon: Icon, href, onClick, loading = false }: {
   label: string;
   value: ReactNode;
+  /** While loading, any note (also just `true`) keeps its line free, so the card does not grow. */
   note?: ReactNode;
   icon?: LucideIcon;
   href?: string;
@@ -19,10 +20,10 @@ export function StatCard({ label, value, note, icon: Icon, href, onClick, loadin
     <Card className={cn("h-full p-4", (href || onClick) && "transition-colors group-hover:border-primary")}>
       <div className="flex items-start justify-between gap-2">
         <p className="text-sm font-medium">{label}</p>
-        {Icon && <Icon className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
+        {Icon && <Icon className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary" aria-hidden />}
       </div>
-      {loading ? <Skeleton className="mt-2 h-9 w-20" /> : <p className="mt-1 text-3xl font-bold tabular-nums">{value}</p>}
-      {note && !loading && <p className="text-xs text-muted-foreground">{note}</p>}
+      {loading ? <div className="mt-1 flex h-9 items-center"><Skeleton className="h-7 w-20" /></div> : <p className="mt-1 text-3xl font-bold tabular-nums">{value}</p>}
+      {note && (loading ? <div className="flex h-4 items-center"><Skeleton className="h-3 w-40 max-w-full" /></div> : <p className="text-xs text-muted-foreground">{note}</p>)}
     </Card>
   );
 

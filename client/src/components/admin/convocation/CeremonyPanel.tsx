@@ -11,7 +11,6 @@ import { FinalReportButton } from "@/components/admin/convocation/FinalReportBut
 import { FinalizeListButton } from "@/components/admin/convocation/FinalizeListButton";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { getConvocationSummary } from "@/lib/actions/admin-dashboard";
 import type { ConvocationCeremony } from "@/lib/types";
@@ -85,7 +84,7 @@ export function CeremonyPanel({ ceremony, onEdit, onUpload }: { ceremony: Convoc
             The booking numbers did not load.
             <Button variant="outline" size="sm" onClick={() => summary.refetch()}>Try again</Button>
           </div>
-        ) : <Skeleton className="h-40 w-full" />}
+        ) : <CeremonySummary />}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <TaskGroup title="Bookings">

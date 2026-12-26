@@ -308,7 +308,7 @@ export const approveProfileEditRequest = async (id: string | number, adminUserna
     });
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({ message: 'Failed to approve request' }));
-        throw new Error(errorData.message || 'Failed to approve request');
+        throw new Error(errorData.error || errorData.message || 'Failed to approve request');
     }
     return response.json();
 };
@@ -336,7 +336,7 @@ export const rejectProfileEditRequest = async (id: string | number): Promise<any
     });
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({ message: 'Failed to reject request' }));
-        throw new Error(errorData.message || 'Failed to reject request');
+        throw new Error(errorData.error || errorData.message || 'Failed to reject request');
     }
     return response.json();
 };

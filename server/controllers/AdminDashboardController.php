@@ -24,13 +24,6 @@ class AdminDashboardController
         });
     }
 
-    public function getFinance()
-    {
-        $this->respond('finance', self::FINANCE_TTL, function () {
-            return $this->model->getFinance(new DateTimeImmutable());
-        });
-    }
-
     public function getMonthlyIncome()
     {
         $this->respond('income', self::FINANCE_TTL, function () {
@@ -64,7 +57,7 @@ class AdminDashboardController
     private function respond($name, $ttl, callable $compute)
     {
         // The key names the database, so two installs on one machine never share a cache.
-        $key = implode('|', ['admin-dashboard-v2', $name, $_ENV['DB_HOST'] ?? '', $_ENV['DB_DATABASE'] ?? '']);
+        $key = implode('|', ['admin-dashboard-v3', $name, $_ENV['DB_HOST'] ?? '', $_ENV['DB_DATABASE'] ?? '']);
         try {
             echo json_encode($this->cache->remember($key, $ttl, $compute));
         } catch (Exception $e) {

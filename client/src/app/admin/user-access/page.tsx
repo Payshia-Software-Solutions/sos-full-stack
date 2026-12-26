@@ -1,248 +1,85 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, Loader2, Search } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Pencil } from "lucide-react";
+import { UserAccessDialog } from "@/components/admin/UserAccessDialog";
+import { DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from "@/components/admin/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { getStaffAccess, saveStaffAccess, type StaffAccess } from "@/lib/actions/admin-access";
-import { ADMIN_PAGES, type AdminPage } from "@/lib/admin-pages";
+import { ADMIN_PAGES } from "@/lib/admin-pages";
 
 const STAFF_KEY = ["staff-access"];
 
-const CATEGORIES = Object.entries(
-  ADMIN_PAGES.reduce<Record<string, AdminPage[]>>((groups, page) => {
-    (groups[page.category] ??= []).push(page);
-    return groups;
-  }, {})
-);
-
 const fullName = (staff: StaffAccess) => `${staff.fname} ${staff.lname}`.trim() || staff.username;
-
-function AccessEditor({ staff, onClose }: { staff: StaffAccess; onClose: () => void }) {
-  const { user } = useAuth();
-  const queryClient = useQueryClient();
-  const [fullAccess, setFullAccess] = useState(staff.pages === null);
-  const [selected, setSelected] = useState(
-    () => new Set(ADMIN_PAGES.map((page) => page.href).filter((href) => staff.pages?.includes(href)))
-  );
-  const [confirming, setConfirming] = useState(false);
-  const [password, setPassword] = useState("");
-
-  const save = useMutation({
-    mutationFn: () =>
-      saveStaffAccess(staff.id, {
-        pages: fullAccess ? null : [...selected],
-        admin_username: user?.username ?? "",
-        admin_password: password,
-      }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: STAFF_KEY });
-      toast({ title: "Access saved", description: `${fullName(staff)} will see the change within 5 minutes.` });
-      onClose();
-    },
-  });
-
-  const toggle = (hrefs: string[], on: boolean) =>
-    setSelected((current) => {
-      const next = new Set(current);
-      hrefs.forEach((href) => (on ? next.add(href) : next.delete(href)));
-      return next;
-    });
-
-  const closeConfirm = () => {
-    setConfirming(false);
-    setPassword("");
-    save.reset();
-  };
-
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    save.mutate();
-  };
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label="Back to all users">
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-          <div>
-            <h1 className="font-headline text-2xl font-semibold">{fullName(staff)}</h1>
-            <p className="text-sm text-muted-foreground">{staff.username} · {staff.userlevel}</p>
-          </div>
-        </div>
-        <Button onClick={() => setConfirming(true)}>Save access</Button>
-      </div>
-
-      <Card>
-        <CardContent className="flex items-center justify-between gap-4 p-4">
-          <div>
-            <Label htmlFor="full-access" className="text-base">Full access</Label>
-            <p className="text-sm text-muted-foreground">
-              {fullAccess
-                ? "Can open every admin page. Turn off to choose pages."
-                : `Can open ${selected.size} of ${ADMIN_PAGES.length} pages, plus the dashboard.`}
-            </p>
-          </div>
-          <Switch id="full-access" checked={fullAccess} onCheckedChange={setFullAccess} />
-        </CardContent>
-      </Card>
-
-      {!fullAccess && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {CATEGORIES.map(([category, pages]) => {
-            const hrefs = pages.map((page) => page.href);
-            const count = hrefs.filter((href) => selected.has(href)).length;
-            return (
-              <Card key={category}>
-                <CardHeader className="flex flex-row items-center justify-between space-y-0 p-4 pb-2">
-                  <CardTitle className="text-base">{category}</CardTitle>
-                  <Button variant="ghost" size="sm" onClick={() => toggle(hrefs, count < hrefs.length)}>
-                    {count < hrefs.length ? "Select all" : "Clear"}
-                  </Button>
-                </CardHeader>
-                <CardContent className="p-4 pt-0">
-                  {pages.map((page) => (
-                    <Label key={page.href} className="flex cursor-pointer items-center gap-3 py-2 font-normal">
-                      <Checkbox
-                        checked={selected.has(page.href)}
-                        onCheckedChange={(checked) => toggle([page.href], checked === true)}
-                      />
-                      {page.title}
-                    </Label>
-                  ))}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      <Dialog open={confirming} onOpenChange={(open) => !open && closeConfirm()}>
-        <DialogContent>
-          <form onSubmit={submit} className="space-y-4">
-            <DialogHeader>
-              <DialogTitle>Save access for {fullName(staff)}</DialogTitle>
-              <DialogDescription>
-                {fullAccess ? "They will be able to open every admin page." : `They will be able to open ${selected.size} pages and the dashboard.`}
-                {" "}Enter your own password to confirm.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-2">
-              <Label htmlFor="admin-password">Your password</Label>
-              <Input
-                id="admin-password"
-                type="password"
-                autoComplete="current-password"
-                autoFocus
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-              {save.isError && <p className="text-sm text-destructive" role="alert">{save.error.message}</p>}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={closeConfirm}>Cancel</Button>
-              <Button type="submit" disabled={save.isPending}>
-                {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Save access
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
+/** Leaves out pages that the app no longer has. */
+const pageCount = (staff: StaffAccess) =>
+  staff.pages === null ? ADMIN_PAGES.length : ADMIN_PAGES.filter(({ href }) => staff.pages!.includes(href)).length;
 
 export default function UserAccessPage() {
   const { user } = useAuth();
-  const [search, setSearch] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const { data: staff, isError, error, refetch } = useQuery({ queryKey: STAFF_KEY, queryFn: getStaffAccess });
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState<StaffAccess | null>(null);
+  const staff = useQuery({ queryKey: STAFF_KEY, queryFn: getStaffAccess });
 
-  const visible = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    return (staff ?? []).filter((s) => `${fullName(s)} ${s.username} ${s.userlevel}`.toLowerCase().includes(term));
-  }, [staff, search]);
+  const isSelf = (s: StaffAccess) => String(user?.id) === String(s.id);
 
-  const editing = staff?.find((s) => s.id === editingId);
-  if (editing) {
-    return (
-      <div className="p-4 pb-20 md:p-8">
-        <AccessEditor key={editing.id} staff={editing} onClose={() => setEditingId(null)} />
-      </div>
-    );
-  }
+  const save = async (target: StaffAccess, pages: string[] | null, password: string) => {
+    await saveStaffAccess(target.id, { pages, admin_username: user?.username ?? "", admin_password: password });
+    queryClient.invalidateQueries({ queryKey: STAFF_KEY });
+    toast({ title: "Access saved", description: `${fullName(target)} will see the change within 5 minutes.` });
+  };
+
+  const columns: DataTableColumn<StaffAccess>[] = [
+    {
+      key: "name", header: "Name", sortValue: fullName,
+      cell: (s) => <><span className="font-medium">{fullName(s)}</span>{isSelf(s) && <span className="text-muted-foreground"> (you)</span>}</>,
+    },
+    { key: "username", header: "Username", cell: (s) => s.username, sortValue: (s) => s.username },
+    { key: "level", header: "User level", cell: (s) => s.userlevel, sortValue: (s) => s.userlevel, optional: "shown" },
+    {
+      key: "access", header: "Access", sortValue: pageCount,
+      cell: (s) => <StatusBadge status={s.pages === null ? "Full access" : `${pageCount(s)} of ${ADMIN_PAGES.length} pages`} tone={s.pages === null ? "success" : "info"} />,
+    },
+    { key: "by", header: "Set by", cell: (s) => s.updated_by || "-", sortValue: (s) => s.updated_by, optional: "shown" },
+    { key: "at", header: "Set on", cell: (s) => <span className="whitespace-nowrap">{s.updated_at?.slice(0, 16) || "-"}</span>, sortValue: (s) => s.updated_at, optional: "shown" },
+    {
+      key: "actions", header: "Actions", align: "right",
+      cell: (s) => (
+        <RowButtons>
+          <RowButton label={isSelf(s) ? "You cannot change your own access" : `Change access of ${s.username}`} icon={Pencil} disabled={isSelf(s)} onClick={() => setEditing(s)} />
+        </RowButtons>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-6 p-4 pb-20 md:p-8">
-      <header>
-        <h1 className="font-headline text-3xl font-semibold">User Access</h1>
-        <p className="text-muted-foreground">Choose which admin pages each staff user can open.</p>
-      </header>
+      <PageHeader title="User Access" description="Choose which admin pages each staff user can open." />
 
-      {isError && !staff ? (
-        <div className="flex flex-wrap items-center gap-3 text-sm text-destructive" role="alert">
-          {error.message}
-          <Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button>
-        </div>
-      ) : (
-        <>
-          <div className="relative max-w-sm">
-            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-            <Input
-              aria-label="Search staff"
-              placeholder="Search by name or username"
-              className="pl-9"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
-          <Card>
-            <CardContent className="divide-y p-0">
-              {!staff && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="m-4 h-10" />)}
-              {visible.map((s) => {
-                const isSelf = String(user?.id) === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    disabled={isSelf}
-                    onClick={() => setEditingId(s.id)}
-                    className="flex w-full items-center gap-4 p-4 text-left transition-colors enabled:hover:bg-muted"
-                  >
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{fullName(s)}{isSelf && " (you)"}</p>
-                      <p className="truncate text-sm text-muted-foreground">
-                        {s.username} · {s.userlevel}
-                        {s.updated_by && ` · set by ${s.updated_by}`}
-                      </p>
-                    </div>
-                    <Badge variant={s.pages === null ? "secondary" : "outline"} className="shrink-0">
-                      {s.pages === null ? "Full access" : `${s.pages.length} of ${ADMIN_PAGES.length} pages`}
-                    </Badge>
-                    <ChevronRight className={isSelf ? "invisible h-5 w-5" : "h-5 w-5 text-muted-foreground"} />
-                  </button>
-                );
-              })}
-              {staff && visible.length === 0 && (
-                <p className="p-8 text-center text-sm text-muted-foreground">No staff match &quot;{search}&quot;.</p>
-              )}
-            </CardContent>
-          </Card>
-        </>
+      <DataTable
+        rows={staff.data}
+        columns={columns}
+        getRowId={(s) => String(s.id)}
+        rowAction={(s) => (isSelf(s) ? undefined : () => setEditing(s))}
+        loading={staff.isPending}
+        error={staff.error?.message}
+        onRetry={staff.refetch}
+        searchText={(s) => `${fullName(s)} ${s.username} ${s.userlevel}`}
+        searchPlaceholder="Search name, username or user level"
+        filters={[{
+          key: "access", label: "Access", value: (s) => (s.pages === null ? "full" : "chosen"),
+          options: [{ value: "full", label: "Full access" }, { value: "chosen", label: "Chosen pages" }],
+        }]}
+        groupings={[{ key: "level", label: "User level", value: (s) => s.userlevel }]}
+        saveColumnsAs="user-access"
+        emptyTitle="No staff users"
+      />
+
+      {editing && (
+        <UserAccessDialog key={editing.id} staff={editing} name={fullName(editing)} onClose={() => setEditing(null)}
+          onSave={(pages, password) => save(editing, pages, password)} />
       )}
     </div>
   );

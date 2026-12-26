@@ -30,14 +30,6 @@ export interface DashboardSummary {
     generated_at: string;
 }
 
-export interface DashboardFinance {
-    this_month: number;
-    last_month_to_date: number;
-    last_month: number;
-    outstanding: number;
-    generated_at: string;
-}
-
 export interface MonthTotal {
     /** "2026-12" */
     month: string;
@@ -66,6 +58,19 @@ export interface DashboardConvocation {
     guest_seats: number;
     /** limit 0: no limit is set */
     sessions: { session: number; booked: number; limit: number }[];
+    guest_seat_limit: number;
+    refreshments: number;
+    refreshment_limit: number;
+    new_this_week: number;
+    received: number;
+    /** Still to collect from bookings that are not fully paid */
+    due: number;
+    /** Bookings with a ceremony number, with a certificate, and with a printed certificate */
+    numbered: number;
+    issued: number;
+    printed: number;
+    /** Most booked first */
+    packages: { name: string; booked: number }[];
 }
 
 const getJson = async <T>(path: string): Promise<T> => {
@@ -78,7 +83,6 @@ const getJson = async <T>(path: string): Promise<T> => {
 };
 
 export const getDashboardSummary = () => getJson<DashboardSummary>('/admin-dashboard/summary/');
-export const getDashboardFinance = () => getJson<DashboardFinance>('/admin-dashboard/finance/');
 export const getDashboardIncome = () => getJson<MonthTotal[]>('/admin-dashboard/income/');
 export const getDashboardEnrollments = () => getJson<MonthTotal[]>('/admin-dashboard/enrollments/');
 export const getDashboardBatches = () => getJson<DashboardBatch[]>('/admin-dashboard/batches/');

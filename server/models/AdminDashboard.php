@@ -120,62 +120,6 @@ class AdminDashboard
         return max(0, intdiv($now->getTimestamp() - (new DateTimeImmutable($date))->getTimestamp(), 86400));
     }
 
-    /** Date bounds for "this month so far" against the same days of last month. */
-    public static function financePeriods(DateTimeImmutable $now)
-    {
-        $monthStart = $now->modify('first day of this month');
-        $lastStart = $now->modify('first day of last month');
-        $sameDay = min((int)$now->format('j'), (int)$lastStart->format('t'));
-
-        return [
-            'today' => $now->format('Y-m-d'),
-            'month_start' => $monthStart->format('Y-m-d'),
-            'last_month_start' => $lastStart->format('Y-m-d'),
-            'last_month_same_day' => $lastStart->modify('+' . ($sameDay - 1) . ' days')->format('Y-m-d'),
-        ];
-    }
-
-    /**
-     * Course payments only. "Free Card" rows are waivers, not money received, so they are
-     * left out of collections, but they do reduce what students still owe.
-     */
-    public function getFinance(DateTimeImmutable $now)
-    {
-        $p = self::financePeriods($now);
-
-        $stmt = $this->pdo->prepare("
-            SELECT m.this_month, m.last_month_to_date, m.last_month, f.expected, s.settled
-            FROM (
-                SELECT SUM(CASE WHEN paid_date >= ? THEN paid_amount ELSE 0 END) AS this_month,
-                       SUM(CASE WHEN paid_date <= ? THEN paid_amount ELSE 0 END) AS last_month_to_date,
-                       SUM(CASE WHEN paid_date < ? THEN paid_amount ELSE 0 END) AS last_month
-                FROM student_payment
-                WHERE paid_date BETWEEN ? AND ? AND payment_type NOT LIKE '%Free Card%'
-            ) m
-            CROSS JOIN (
-                SELECT SUM(e.enrollments * (IFNULL(c.course_fee, 0) + IFNULL(c.registration_fee, 0))) AS expected
-                FROM (SELECT course_code, COUNT(*) AS enrollments FROM student_course GROUP BY course_code) e
-                JOIN course c ON c.course_code = e.course_code
-            ) f
-            CROSS JOIN (
-                SELECT SUM(paid_amount + discount_amount) AS settled FROM student_payment
-            ) s
-        ");
-        $stmt->execute([
-            $p['month_start'], $p['last_month_same_day'], $p['month_start'],
-            $p['last_month_start'], $p['today'],
-        ]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        return [
-            'this_month' => (float)$row['this_month'],
-            'last_month_to_date' => (float)$row['last_month_to_date'],
-            'last_month' => (float)$row['last_month'],
-            'outstanding' => (float)$row['expected'] - (float)$row['settled'],
-            'generated_at' => $now->format(DATE_ATOM),
-        ];
-    }
-
     /** The first day of each of the last 12 months, oldest first. The last one is this month. */
     public static function lastMonths(DateTimeImmutable $now)
     {
@@ -193,7 +137,7 @@ class AdminDashboard
         }, $months);
     }
 
-    /** Money received per month, with the same rows as getFinance(). */
+    /** Money received per month, without "Free Card" rows, as in StudentPaymentNew::getReport(). */
     public function getMonthlyIncome(DateTimeImmutable $now)
     {
         $months = self::lastMonths($now);
@@ -247,19 +191,30 @@ class AdminDashboard
         $which = $id === null ? 'held_on >= ? ORDER BY held_on LIMIT 1' : 'id = ?';
         $stmt = $this->pdo->prepare("
             SELECT c.id, c.convocation_name, c.held_on, c.session_count, c.student_seats, c.session_2, c.accept_booking,
+                   c.parent_seats AS guest_seat_limit, c.refreshment_tokens AS refreshment_limit, p.package_name,
                    r.session, COUNT(r.registration_id) AS booked,
                    SUM(r.payment_status = 'paid' OR r.registration_status = 'paid') AS paid,
                    SUM(r.payment_status = 'partially-paid' AND r.registration_status <> 'paid') AS part_paid,
-                   SUM(r.additional_seats) AS guest_seats
+                   SUM(r.additional_seats) AS guest_seats,
+                   SUM(r.refreshment_tokens) AS refreshments,
+                   SUM(r.registered_at >= ?) AS new_this_week,
+                   SUM(r.payment_amount) AS received,
+                   SUM(GREATEST(0, IFNULL(p.price, 0) + r.additional_seats * c.parent_seat_price
+                       + r.refreshment_tokens * c.refreshment_token_price - IFNULL(r.payment_amount, 0))) AS due,
+                   SUM(r.ceremony_number > 0) AS numbered,
+                   SUM(r.certificate_id <> '' OR r.advanced_id <> '') AS issued,
+                   SUM(r.certificate_print_status = 'Printed' OR r.advanced_print_status = 'Printed') AS printed
             FROM (SELECT * FROM convocations WHERE $which) c
             LEFT JOIN convocation_registrations r
                    ON r.convocation_id = c.id AND r.registration_status NOT IN ('rejected', 'canceled', 'cancelled')
-            GROUP BY c.id, c.convocation_name, c.held_on, c.session_count, c.student_seats, c.session_2, c.accept_booking, r.session");
-        $stmt->execute([$id ?? $now->format('Y-m-d')]);
+            LEFT JOIN packages p ON p.package_id = r.package_id
+            GROUP BY c.id, c.convocation_name, c.held_on, c.session_count, c.student_seats, c.session_2, c.accept_booking,
+                     c.parent_seats, c.refreshment_tokens, r.session, p.package_id, p.package_name");
+        $stmt->execute([$now->modify('-7 days')->format('Y-m-d H:i:s'), $id ?? $now->format('Y-m-d')]);
         return self::shapeConvocation($stmt->fetchAll(PDO::FETCH_ASSOC), $now);
     }
 
-    /** Rows: one per session of a single ceremony. student_seats is the limit of session 1. */
+    /** Rows: one per session and package of a single ceremony. student_seats is the limit of session 1. */
     public static function shapeConvocation(array $rows, DateTimeImmutable $now)
     {
         if (!$rows) {
@@ -267,7 +222,16 @@ class AdminDashboard
         }
         $first = $rows[0];
         $sum = fn($column) => (int)array_sum(array_column($rows, $column));
-        $booked = array_column($rows, 'booked', 'session');
+        $booked = [];
+        $packages = [];
+        foreach ($rows as $row) {
+            $booked[$row['session']] = ($booked[$row['session']] ?? 0) + (int)$row['booked'];
+            if ((int)$row['booked'] > 0) {
+                $name = $row['package_name'] ?? 'Unknown package';
+                $packages[$name] = ($packages[$name] ?? 0) + (int)$row['booked'];
+            }
+        }
+        arsort($packages);
         $limits = [1 => (int)$first['student_seats'], 2 => (int)$first['session_2']];
         $sessions = [];
         for ($n = 1; $n <= max(1, (int)$first['session_count']); $n++) {
@@ -285,7 +249,17 @@ class AdminDashboard
             'unpaid' => $sum('booked') - $sum('paid') - $sum('part_paid'),
             'part_paid' => $sum('part_paid'),
             'guest_seats' => $sum('guest_seats'),
+            'guest_seat_limit' => (int)$first['guest_seat_limit'],
+            'refreshments' => $sum('refreshments'),
+            'refreshment_limit' => (int)$first['refreshment_limit'],
+            'new_this_week' => $sum('new_this_week'),
+            'received' => (float)array_sum(array_column($rows, 'received')),
+            'due' => (float)array_sum(array_column($rows, 'due')),
+            'numbered' => $sum('numbered'),
+            'issued' => $sum('issued'),
+            'printed' => $sum('printed'),
             'sessions' => $sessions,
+            'packages' => array_map(fn($name) => ['name' => (string)$name, 'booked' => $packages[$name]], array_keys($packages)),
         ];
     }
 }

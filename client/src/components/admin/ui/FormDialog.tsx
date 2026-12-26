@@ -17,7 +17,7 @@ const SIZES = {
  * Stays open while onSubmit runs, closes when it finishes, and shows the message if it throws.
  * With a mutation, pass mutateAsync, not mutate. Keep the field values in the parent.
  */
-export function FormDialog({ open, onOpenChange, title, description, size = "md", submitLabel, submitDisabled = false, onSubmit, children }: {
+export function FormDialog({ open, onOpenChange, title, description, size = "md", submitLabel, submitDisabled = false, onSubmit, otherAction, children }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
@@ -28,6 +28,8 @@ export function FormDialog({ open, onOpenChange, title, description, size = "md"
   submitLabel: string;
   submitDisabled?: boolean;
   onSubmit: () => unknown | Promise<unknown>;
+  /** A second action at the left of the buttons, such as "Reject". */
+  otherAction?: ReactNode;
   children: ReactNode;
 }) {
   const [running, setRunning] = useState(false);
@@ -77,6 +79,7 @@ export function FormDialog({ open, onOpenChange, title, description, size = "md"
           <div className="shrink-0 space-y-3 border-t px-6 py-4">
             {error && <p className="text-sm text-destructive dark:text-red-400" role="alert">{error}</p>}
             <div className="flex justify-end gap-2">
+              {otherAction && <div className="mr-auto">{otherAction}</div>}
               <Button type="button" variant="outline" disabled={running} onClick={() => changeOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={running || submitDisabled}>
                 {running && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
