@@ -190,7 +190,7 @@ export default function CreateBlogPage() {
                 </div>
             </div>
 
-            <div className="max-w-[1600px] w-full mx-auto px-6 mt-8">
+            <div className="w-full px-6 mt-8">
                 <div className="flex flex-col lg:flex-row gap-8">
                     
                     {/* Main Canvas */}

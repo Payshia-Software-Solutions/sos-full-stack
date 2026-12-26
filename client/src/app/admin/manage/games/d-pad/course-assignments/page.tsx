@@ -116,7 +116,7 @@ export default function DpadCourseAssignmentsPage() {
     const isLoading = isLoadingBatches || isLoadingRx || isLoadingAssignments;
 
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20 max-w-7xl mx-auto w-full">
+        <div className="p-4 md:p-8 space-y-6 pb-20 w-full">
             <header>
                 <Button variant="ghost" size="sm" onClick={() => router.push('/admin/manage/games/d-pad')} className="-ml-2 text-muted-foreground hover:text-foreground">
                     <ArrowLeft className="mr-2 h-4 w-4" /> Back to D-Pad Setup

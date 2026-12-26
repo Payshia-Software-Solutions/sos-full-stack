@@ -153,7 +153,7 @@ export default function EventForm({ mode, eventId, initialData }: EventFormProps
                 </div>
             </div>
 
-            <div className="max-w-[1600px] w-full mx-auto px-6 mt-8">
+            <div className="w-full px-6 mt-8">
                 <div className="flex flex-col lg:flex-row gap-8">
                     {/* Main canvas */}
                     <div className="flex-1 space-y-6">

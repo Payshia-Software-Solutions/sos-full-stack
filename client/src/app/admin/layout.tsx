@@ -13,6 +13,8 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { AdminBottomDock } from "@/components/admin/AdminBottomDock";
+import { AdminTopbar } from "@/components/admin/AdminTopbar";
+import { AdminPageGate } from "@/components/admin/AdminPageGate";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
 
 
@@ -68,14 +70,15 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
             "flex-1 flex flex-col bg-background animate-in fade-in-50 slide-in-from-bottom-4 duration-500 min-w-0"
           )}
         >
+          <AdminTopbar />
           <div ref={scrollContainerRef} className="flex-1 flex flex-col overflow-y-auto">
             <SidebarInset 
                 className={cn(
-                  "flex-1 flex flex-col min-w-0",
+                  "flex-1 flex flex-col min-w-0 min-h-full",
                   isMobile ? (isMobileDetailActive ? "pb-6" : "pb-28") : "pb-12 sm:pb-16"
                 )}
             >
-              {children}
+              <AdminPageGate>{children}</AdminPageGate>
             </SidebarInset>
           </div>
         </main>
@@ -90,6 +93,12 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // On <html>, not a wrapper: dialogs and menus render outside this layout
+  useEffect(() => {
+    document.documentElement.classList.add("admin-theme");
+    return () => document.documentElement.classList.remove("admin-theme");
+  }, []);
+
   return (
     <ProtectedRoute>
       <MobileDetailActiveProvider>

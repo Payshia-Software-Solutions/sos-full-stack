@@ -11,25 +11,29 @@ import {
   Moon,
   Sun,
   MessageSquare,
-  Wrench,
+  LayoutGrid,
   Shield,
-  Home
+  Home,
+  UserCog
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 
 export default function AdminMorePage() {
   const { user, logout, isImpersonating } = useAuth();
   const { theme, setTheme } = useTheme();
+  const { can } = useAdminAccess();
 
   const navItems = [
     { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/tickets", label: "Tickets", icon: Ticket },
     { href: "/admin/chat", label: "Chats", icon: MessageSquare },
-    { href: "/admin/manage", label: "Management Tasks", icon: Wrench },
-  ];
+    { href: "/admin/manage", label: "Apps", icon: LayoutGrid },
+    { href: "/admin/user-access", label: "User Access", icon: UserCog },
+  ].filter((item) => can(item.href));
   
   const studentViewItem = { href: "/dashboard", label: "Student View", icon: Home };
 

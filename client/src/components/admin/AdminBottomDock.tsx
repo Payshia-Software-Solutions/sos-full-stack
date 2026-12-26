@@ -3,21 +3,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Ticket, Wrench, MoreHorizontal } from "lucide-react";
+import { LayoutDashboard, Ticket, LayoutGrid, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMobileDetailActive } from '@/contexts/MobileDetailActiveContext';
 
 const navItems = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/tickets", label: "Tickets", icon: Ticket },
-  { href: "/admin/manage", label: "Manage", icon: Wrench },
+  { href: "/admin/manage", label: "Apps", icon: LayoutGrid },
   { href: "/admin/more", label: "More", icon: MoreHorizontal },
 ];
 
 export function AdminBottomDock() {
   const pathname = usePathname();
   const isMobile = useIsMobile();
+  const { can } = useAdminAccess();
   const { isMobileDetailActive } = useMobileDetailActive();
 
   // Hide the BottomDock if not on mobile or if a mobile detail view is active
@@ -28,7 +30,7 @@ export function AdminBottomDock() {
   return (
     <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t">
       <div className="relative flex justify-around items-center h-16">
-        {navItems.map((item) => {
+        {navItems.filter((item) => can(item.href)).map((item) => {
           const currentItemIsActive = item.href === '/admin/dashboard'
               ? pathname === item.href
               : pathname.startsWith(item.href);

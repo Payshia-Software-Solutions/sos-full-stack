@@ -81,6 +81,77 @@
     --sidebar-border: 174 88% 15%;
     --sidebar-ring: 145 63% 42%;
   }
+
+  /* Admin side: deep teal on neutral greys. app/admin/layout.tsx puts the class on <html>,
+     so dialogs and menus rendered outside the layout get it too. */
+  .admin-theme {
+    --background: 210 40% 98%;            /* #F8FAFC, so white cards stand out */
+    --primary: 175 77% 26%;               /* Deep teal #0F766E */
+    --primary-foreground: 0 0% 100%;
+    --accent: 166 76% 97%;
+    --accent-foreground: 176 69% 22%;
+    --ring: 175 77% 26%;
+    --chart-1: 175 77% 26%;
+    --sidebar-primary: 175 77% 26%;
+    --sidebar-accent: 166 76% 95%;
+    --sidebar-accent-foreground: 176 69% 22%;
+    --sidebar-ring: 175 77% 26%;
+  }
+  .admin-theme.dark {
+    --background: 202 21% 7%;
+    --foreground: 204 20% 92%;
+    --card: 204 18% 11%;
+    --card-foreground: 204 20% 92%;
+    --popover: 204 18% 12%;
+    --popover-foreground: 204 20% 92%;
+    --primary: 172 66% 50%;               /* Bright teal #2DD4BF; text on it is dark */
+    --primary-foreground: 176 84% 10%;
+    --secondary: 204 14% 17%;
+    --secondary-foreground: 204 20% 92%;
+    --muted: 204 14% 16%;
+    --muted-foreground: 205 10% 65%;
+    --accent: 175 32% 16%;
+    --accent-foreground: 170 60% 78%;
+    --border: 204 14% 20%;
+    --input: 204 14% 24%;
+    --ring: 172 66% 50%;
+    --chart-1: 172 66% 50%;
+    --sidebar-background: 200 20% 9%;
+    --sidebar-foreground: 204 14% 82%;
+    --sidebar-primary: 172 66% 50%;
+    --sidebar-primary-foreground: 176 84% 10%;
+    --sidebar-accent: 175 32% 16%;
+    --sidebar-accent-foreground: 170 60% 78%;
+    --sidebar-border: 204 14% 17%;
+    --sidebar-ring: 172 66% 50%;
+  }
+  /* Slim scrollbars: no arrows, no track, a brighter thumb on hover */
+  .admin-theme ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .admin-theme ::-webkit-scrollbar-track,
+  .admin-theme ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  .admin-theme ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 9999px;
+    background: hsl(var(--muted-foreground) / 0.35) content-box;
+  }
+  .admin-theme ::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.7);
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .admin-theme * {
+      scrollbar-width: thin;
+      scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+    }
+  }
+  /* Many pages set text-white on primary buttons, which is unreadable on bright teal */
+  .admin-theme.dark .bg-primary.text-white {
+    color: hsl(var(--primary-foreground));
+  }
 }
 
 @layer base {

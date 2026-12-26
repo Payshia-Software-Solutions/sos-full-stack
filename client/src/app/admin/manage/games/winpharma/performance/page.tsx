@@ -51,7 +51,7 @@ export default function WinPharmaGraderPerformancePage() {
     const batchStats = data?.stats || { total_submissions: 0, total_to_grade: 0, total_completed: 0, total_try_again: 0, total_rejected: 0 };
 
     return (
-        <div className="p-4 md:p-8 space-y-8 pb-20 max-w-7xl mx-auto w-full">
+        <div className="p-4 md:p-8 space-y-8 pb-20 w-full">
             <header className="space-y-4 text-left">
                 <Button 
                     variant="ghost" 

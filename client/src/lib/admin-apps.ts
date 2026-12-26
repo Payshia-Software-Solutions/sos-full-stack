@@ -1,0 +1,64 @@
+import {
+    Award,
+    BookOpen,
+    Gamepad2,
+    GraduationCap,
+    LifeBuoy,
+    Settings,
+    Truck,
+    Wallet,
+    type LucideIcon,
+} from "lucide-react";
+import { ADMIN_PAGES, USER_ACCESS_PATH, findAdminPage, type AdminPage } from "@/lib/admin-pages";
+
+/** The admin side is split into apps. An app is one page category, with a short name and an icon. */
+export type AdminApp = {
+    name: string;
+    icon: LucideIcon;
+    pages: AdminPage[];
+};
+
+const USER_ACCESS_PAGE: AdminPage = {
+    href: USER_ACCESS_PATH,
+    title: "User Access",
+    description: "Choose which admin pages each staff user can open.",
+    category: "System",
+};
+
+const app = (name: string, category: string, icon: LucideIcon, extra: AdminPage[] = []): AdminApp => ({
+    name,
+    icon,
+    pages: [...ADMIN_PAGES.filter((page) => page.category === category), ...extra],
+});
+
+export const ADMIN_APPS: AdminApp[] = [
+    app("Support", "Support", LifeBuoy),
+    app("Students", "Student Management", GraduationCap),
+    app("Finance", "Financial", Wallet),
+    app("Delivery", "Delivery", Truck),
+    app("Certificates", "Certificates & Convocation", Award),
+    app("Courses", "Courses & Content", BookOpen),
+    app("Games", "WinPharma & Games", Gamepad2),
+    app("System", "System", Settings, [USER_ACCESS_PAGE]),
+];
+
+/** Apps with only the pages the user may open. Apps with none are left out. */
+export const visibleApps = (can: (href: string) => boolean): AdminApp[] =>
+    ADMIN_APPS
+        .map((a) => ({ ...a, pages: a.pages.filter((page) => can(page.href)) }))
+        .filter((a) => a.pages.length > 0);
+
+export const findAdminLocation = (pathname: string): { app: AdminApp; page: AdminPage } | null => {
+    const page = pathname === USER_ACCESS_PATH ? USER_ACCESS_PAGE : findAdminPage(pathname);
+    const owner = page && ADMIN_APPS.find((a) => a.pages.includes(page));
+    return owner ? { app: owner, page } : null;
+};
+
+/** Breadcrumb label for a path below a page, or null on the page itself. */
+export const subPageLabel = (pathname: string, page: AdminPage): string | null => {
+    if (pathname === page.href || page.also?.includes(pathname)) return null;
+    const segments = pathname.split("/");
+    if (segments.includes("create")) return "New";
+    if (segments.includes("edit")) return "Edit";
+    return "Details";
+};

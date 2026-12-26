@@ -1,457 +1,231 @@
-
 "use client";
 
-import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Ticket, MessageSquare, CheckCircle, Users, Clock, BarChart as BarChartIcon } from "lucide-react";
-import { getAdminTickets, getAdminChats } from "@/lib/actions/tickets";
-import { getStaffMembers } from "@/lib/actions/users";
-import { Skeleton } from "@/components/ui/skeleton";
-import type { Ticket as TicketType, Chat as ChatType, StaffMember } from "@/lib/types";
-import { subDays, format, isSameDay } from "date-fns";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  PieChart,
-  Pie,
-  Cell,
-  Legend,
-  CartesianGrid,
-  Label,
-  ResponsiveContainer,
-} from "recharts";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartConfig } from "@/components/ui/chart";
+import type { ReactNode } from "react";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { format } from "date-fns";
+import {
+  Award,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardCheck,
+  CreditCard,
+  PackageCheck,
+  ShieldCheck,
+  Ticket,
+  Truck,
+  UserPen,
+  UserPlus,
+  type LucideIcon,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useAdminAccess } from "@/hooks/use-admin-access";
+import {
+  getDashboardFinance,
+  getDashboardSummary,
+  percentChange,
+  type QueueKey,
+} from "@/lib/actions/admin-dashboard";
 
+const QUEUES: { key: QueueKey; title: string; href: string; icon: LucideIcon }[] = [
+  { key: "account_activations", title: "New accounts to activate", href: "/admin/account-activation", icon: UserPlus },
+  { key: "payment_requests", title: "Payment requests to approve", href: "/admin/manage/payment-requests", icon: CreditCard },
+  { key: "winpharma_grading", title: "WinPharma submissions to grade", href: "/admin/manage/winpharma-submissions", icon: ClipboardCheck },
+  { key: "certificate_orders", title: "Certificate orders pending", href: "/admin/manage/certificate-orders", icon: Award },
+  { key: "delivery_processing", title: "Deliveries to pack", href: "/admin/manage/delivery-orders", icon: Truck },
+  { key: "delivery_packed", title: "Packed, waiting to send", href: "/admin/manage/delivery-orders", icon: PackageCheck },
+  { key: "tickets_unassigned", title: "Open tickets with no assignee", href: "/admin/tickets?status=Open", icon: Ticket },
+  { key: "kyc", title: "Documents to verify (KYC)", href: "/admin/manage/document-verification", icon: ShieldCheck },
+  { key: "profile_edits", title: "Profile edits to review", href: "/admin/manage/profile-edits", icon: UserPen },
+];
 
-// Admin Dashboard View
-export default function AdminDashboardPage() {
-  const { user } = useAuth();
+const TICKET_STATUSES = [
+  { status: "Open", label: "Open" },
+  { status: "In Progress", label: "In progress" },
+  { status: "Snooze", label: "Snoozed" },
+  { status: "Closed", label: "Closed" },
+];
 
-  const { data: tickets, isLoading: isLoadingTickets, isError: isErrorTickets, error: errorTickets } = useQuery<TicketType[]>({
-    queryKey: ['admin-tickets-dashboard'], 
-    queryFn: getAdminTickets,
+const lkr = new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR", maximumFractionDigits: 0 });
+
+const formatAge = (days: number) => (days === 0 ? "today" : days === 1 ? "1 day ago" : `${days.toLocaleString()} days ago`);
+
+function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
+  return (
+    <div>
+      <p className="text-sm text-muted-foreground">{label}</p>
+      <p className="text-2xl font-bold tabular-nums">{value}</p>
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+    </div>
+  );
+}
+
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 text-sm text-destructive" role="alert">
+      <span>{message}</span>
+      <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
+    </div>
+  );
+}
+
+function SectionLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link href={href} className="inline-flex items-center text-sm font-medium text-primary hover:underline">
+      {children}
+      <ChevronRight className="h-4 w-4" />
+    </Link>
+  );
+}
+
+function FinanceCard() {
+  const { data, isError, error, refetch } = useQuery({
+    queryKey: ["admin-dashboard-finance"],
+    queryFn: getDashboardFinance,
+    staleTime: 5 * 60_000,
   });
-
-  const { data: chats, isLoading: isLoadingChats, isError: isErrorChats, error: errorChats } = useQuery<ChatType[]>({
-    queryKey: ['chats-dashboard'],
-    queryFn: getAdminChats,
-  });
-
-  const { data: staffMembers, isLoading: isLoadingStaff } = useQuery<StaffMember[]>({
-    queryKey: ['staffMembers-dashboard'],
-    queryFn: getStaffMembers,
-  });
-
-  const isLoading = isLoadingTickets || isLoadingChats || isLoadingStaff;
-
-  const dashboardStats = useMemo(() => {
-    const openTicketsCount = tickets?.filter(t => t.status === 'Open').length ?? 0;
-    const inProgressTicketsCount = tickets?.filter(t => t.status === 'In Progress').length ?? 0;
-    const snoozedTicketsCount = tickets?.filter(t => t.status === 'Snooze').length ?? 0;
-    const activeChatsCount = chats?.length ?? 0;
-    const oneMonthAgo = subDays(new Date(), 30);
-    const resolvedThisMonthCount = tickets?.filter(t => t.status === 'Closed' && t.updatedAt && new Date(t.updatedAt) > oneMonthAgo).length ?? 0;
-
-    return [
-      { title: "Open Tickets", value: openTicketsCount.toString(), icon: <Ticket className="w-6 h-6 text-primary" />, trend: "Tickets awaiting response", href: "/admin/tickets?status=Open" },
-      { title: "In Progress", value: inProgressTicketsCount.toString(), icon: <Clock className="w-6 h-6 text-purple-500" />, trend: "Tickets actively being handled", href: "/admin/tickets?status=In Progress" },
-      { title: "Snoozed Tickets", value: snoozedTicketsCount.toString(), icon: <Clock className="w-6 h-6 text-orange-500" />, trend: "Tickets paused or waiting", href: "/admin/tickets?status=Snooze" },
-      { title: "Active Chats", value: activeChatsCount.toString(), icon: <MessageSquare className="w-6 h-6 text-primary" />, trend: "Total active conversations", href: "/admin/chat" },
-      { title: "Resolved (Month)", value: resolvedThisMonthCount.toString(), icon: <CheckCircle className="w-6 h-6 text-green-500" />, trend: "In the last 30 days", href: "/admin/tickets?status=Closed" },
-    ];
-  }, [tickets, chats]);
-
-  const totalTickets = useMemo(() => tickets?.length ?? 0, [tickets]);
-
-  const ticketVolumeData = useMemo(() => {
-    if (!tickets) return [];
-    return [...Array(7)].map((_, i) => {
-      const date = subDays(new Date(), 6 - i);
-      return {
-        date: format(date, "MMM d"),
-        shortDate: format(date, "EEE"),
-        total: tickets.filter(t => isSameDay(new Date(t.createdAt), date)).length,
-      };
-    });
-  }, [tickets]);
-  
-  const statusChartConfig: ChartConfig = {
-    Open: { label: "Open", color: "hsl(var(--chart-1))" },
-    "In Progress": { label: "In Progress", color: "hsl(var(--chart-2))" },
-    Closed: { label: "Closed", color: "hsl(var(--chart-3))" },
-    Snooze: { label: "Snooze", color: "hsl(var(--chart-4))" },
-  };
-
-  const ticketStatusData = useMemo(() => {
-    if (!tickets) return [];
-    return (Object.keys(statusChartConfig) as Array<keyof typeof statusChartConfig>).map(status => ({
-        status: status,
-        total: tickets.filter(t => t.status === status).length,
-        fill: statusChartConfig[status].color,
-      })
-    ).filter(d => d.total > 0);
-  }, [tickets]);
-
-  const volumeChartConfig: ChartConfig = {
-    total: { label: "Tickets", color: "hsl(var(--primary))" },
-  };
-
-  const handlingChartConfig: ChartConfig = {
-    Open: { label: "Open", color: "hsl(var(--chart-1))" },
-    InProgress: { label: "In Progress", color: "hsl(var(--chart-2))" },
-    Snooze: { label: "Snooze", color: "hsl(var(--chart-4))" },
-  };
-
-  const staffHandlingData = useMemo(() => {
-    if (!tickets || !staffMembers) return [];
-    return staffMembers.map(staff => {
-      const assignedTickets = tickets.filter(t => t.assignedTo === staff.username) ?? [];
-      return {
-        name: staff.name.split(' ')[0], // Use first name for brevity
-        Open: assignedTickets.filter(t => t.status === 'Open').length,
-        InProgress: assignedTickets.filter(t => t.status === 'In Progress').length,
-        Snooze: assignedTickets.filter(t => t.status === 'Snooze').length,
-      };
-    }).filter(d => d.Open > 0 || d.InProgress > 0 || d.Snooze > 0);
-  }, [tickets, staffMembers]);
-  
-  const closedChartConfig: ChartConfig = {
-    Closed: { label: "Closed", color: "hsl(var(--chart-3))" },
-  };
-
-  const staffClosedData = useMemo(() => {
-    if (!tickets || !staffMembers) return [];
-    return staffMembers.map(staff => {
-      const closedTickets = tickets.filter(t => t.assignedTo === staff.username && t.status === 'Closed').length ?? 0;
-      return {
-        name: staff.name.split(' ')[0], // Use first name for brevity
-        Closed: closedTickets,
-      };
-    }).filter(d => d.Closed > 0);
-  }, [tickets, staffMembers]);
-  
-    const categoryChartConfig: ChartConfig = {
-        total: { label: "Tickets" },
-    };
-
-    const ticketCategoryData = useMemo(() => {
-        if (!tickets) return [];
-        const categoryCounts = tickets.reduce((acc, ticket) => {
-            acc[ticket.category] = (acc[ticket.category] || 0) + 1;
-            return acc;
-        }, {} as Record<string, number>);
-
-        return Object.entries(categoryCounts).map(([name, total]) => ({ name, total })).sort((a,b) => b.total - a.total);
-    }, [tickets]);
-  
-  if (isErrorTickets || isErrorChats) {
-    return (
-        <div className="p-4 md:p-8 space-y-8 pb-20">
-            <h1 className="text-3xl font-headline font-semibold">Admin Dashboard</h1>
-            <div className="mt-4 text-destructive space-y-2">
-                <p className="font-bold">Error loading dashboard data:</p>
-                {isErrorTickets && <p className="text-sm">Tickets Error: {errorTickets?.message}</p>}
-                {isErrorChats && <p className="text-sm">Chats Error: {errorChats?.message}</p>}
-            </div>
-        </div>
-    )
-  }
+  const change = data ? percentChange(data.this_month, data.last_month_to_date) : null;
 
   return (
-    <div className="p-4 md:p-8 space-y-8 pb-20">
+    <Card className="shadow-lg">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0">
+        <div className="space-y-1.5">
+          <CardTitle>Course payments</CardTitle>
+          <CardDescription>Money received, not counting free cards.</CardDescription>
+        </div>
+        <SectionLink href="/admin/manage/payment-history">History</SectionLink>
+      </CardHeader>
+      <CardContent>
+        {data ? (
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-3">
+            <Stat
+              label="This month so far"
+              value={lkr.format(data.this_month)}
+              note={
+                change === null
+                  ? "Nothing to compare with last month"
+                  : `${change >= 0 ? "+" : ""}${change}% vs same days last month (${lkr.format(data.last_month_to_date)})`
+              }
+            />
+            <Stat label="Last month" value={lkr.format(data.last_month)} note="Full month" />
+            <Stat label="Still owed by students" value={lkr.format(data.outstanding)} note="All course fees, less payments and discounts" />
+          </div>
+        ) : isError ? (
+          <LoadError message={error.message} onRetry={() => refetch()} />
+        ) : (
+          <Skeleton className="h-16 w-full" />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function AdminDashboardPage() {
+  const { user } = useAuth();
+  const { can } = useAdminAccess();
+  const { data, isError, error, refetch } = useQuery({
+    queryKey: ["admin-dashboard-summary"],
+    queryFn: getDashboardSummary,
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+  });
+
+  const queues = QUEUES.filter(({ href }) => can(href));
+  const waiting = data ? queues.filter(({ key }) => data.queues[key].count > 0) : [];
+  const clear = data ? queues.filter(({ key }) => data.queues[key].count === 0) : [];
+
+  return (
+    <div className="space-y-8 p-4 pb-20 md:p-8">
       <header>
-        <h1 className="text-3xl font-headline font-semibold">Admin Dashboard</h1>
-        <p className="text-muted-foreground">Overview of support activity and system status.</p>
+        <h1 className="font-headline text-3xl font-semibold">Admin Dashboard</h1>
+        <p className="text-muted-foreground">
+          Work that is waiting for staff.
+          {data && ` Updated ${format(new Date(data.generated_at), "h:mm a")}.`}
+        </p>
       </header>
 
-      <section className="grid grid-cols-2 lg:grid-cols-5 gap-6">
-        {dashboardStats.map((stat, index) => {
-           const card = (
-             <Card 
-                className="shadow-lg hover:shadow-xl transition-shadow h-full animate-in fade-in-50 slide-in-from-bottom-4"
-                style={{ animationDelay: `${index * 100}ms`, animationFillMode: 'backwards' }}
-            >
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
-                {stat.icon}
-              </CardHeader>
-              <CardContent>
-                {isLoading ? (
-                  <Skeleton className="h-8 w-1/2" />
-                ) : (
-                  <div className="text-2xl font-bold">{stat.value}</div>
-                )}
-                <p className="text-xs text-muted-foreground">{stat.trend}</p>
-              </CardContent>
-            </Card>
-           );
-
-           if (stat.href) {
-            return (
-              <Link href={stat.href} key={index} className="block">
-                {card}
-              </Link>
-            )
-           }
-           return <div key={index}>{card}</div>;
-        })}
-      </section>
-
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card className="shadow-lg animate-in fade-in-50 slide-in-from-bottom-4 delay-200">
-          <CardHeader>
-            <CardTitle>Ticket Volume</CardTitle>
-            <CardDescription>Last 7 days</CardDescription>
-          </CardHeader>
-          <CardContent className="h-[300px]">
-            {isLoading ? (
-              <div className="flex h-full items-center justify-center">
-                 <Skeleton className="h-full w-full" />
-              </div>
-            ) : (
-              <ChartContainer config={volumeChartConfig} className="w-full h-full">
-                <BarChart data={ticketVolumeData} accessibilityLayer>
-                  <CartesianGrid vertical={false} />
-                  <XAxis
-                    dataKey="shortDate"
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    fontSize={12}
-                  />
-                  <YAxis
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    allowDecimals={false}
-                    fontSize={12}
-                  />
-                  <ChartTooltip
-                    cursor={false}
-                    content={<ChartTooltipContent />}
-                  />
-                  <Bar dataKey="total" fill="var(--color-total)" radius={4} />
-                </BarChart>
-              </ChartContainer>
-            )}
-          </CardContent>
-        </Card>
-        <Card className="shadow-lg animate-in fade-in-50 slide-in-from-bottom-4 delay-300">
-          <CardHeader>
-            <CardTitle>Ticket Status Distribution</CardTitle>
-            <CardDescription>Current snapshot</CardDescription>
-          </CardHeader>
-          <CardContent className="h-[300px] flex items-center justify-center">
-            {isLoading ? (
-               <div className="flex h-full items-center justify-center">
-                 <Skeleton className="h-48 w-48 rounded-full" />
-               </div>
-            ) : ticketStatusData.length > 0 ? (
-              <ChartContainer
-                config={statusChartConfig}
-                className="mx-auto aspect-square h-full"
-              >
-                <PieChart>
-                  <ChartTooltip
-                    cursor={false}
-                    content={<ChartTooltipContent hideLabel />}
-                  />
-                  <Pie
-                    data={ticketStatusData}
-                    dataKey="total"
-                    nameKey="status"
-                    innerRadius={60}
-                    strokeWidth={5}
-                  >
-                     {ticketStatusData.map((entry) => (
-                      <Cell key={`cell-${entry.status}`} fill={entry.fill} />
-                    ))}
-                    <Label
-                      content={({ viewBox }) => {
-                        if (viewBox && "cx" in viewBox && "cy" in viewBox) {
-                          return (
-                            <text
-                              x={viewBox.cx}
-                              y={viewBox.cy}
-                              textAnchor="middle"
-                              dominantBaseline="middle"
-                            >
-                              <tspan
-                                x={viewBox.cx}
-                                y={viewBox.cy}
-                                className="fill-foreground text-3xl font-bold"
-                              >
-                                {totalTickets.toLocaleString()}
-                              </tspan>
-                              <tspan
-                                x={viewBox.cx}
-                                y={(viewBox.cy || 0) + 20}
-                                className="fill-muted-foreground text-sm"
-                              >
-                                Total Tickets
-                              </tspan>
-                            </text>
-                          )
-                        }
-                        return null
-                      }}
-                    />
-                  </Pie>
-                   <Legend
-                      content={({ payload }) => {
-                        return (
-                          <ul className="flex flex-wrap gap-x-4 gap-y-2 justify-center mt-4">
-                            {payload?.map((entry) => (
-                              <li key={`item-${entry.value}`} className="flex items-center gap-2 text-sm">
-                                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: entry.color }} />
-                                <span>{entry.value} ({((entry as any).payload?.payload?.total) ?? 0})</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )
-                      }}
-                    />
-                </PieChart>
-              </ChartContainer>
-            ) : (
-              <p className="text-muted-foreground">No ticket data to display.</p>
-            )}
-          </CardContent>
-        </Card>
-      </section>
-
-      <section className="animate-in fade-in-50 slide-in-from-bottom-4 delay-400">
-        <Card className="shadow-lg">
-            <CardHeader>
-                <CardTitle>Ticket Analytics by Category</CardTitle>
-                <CardDescription>Distribution of tickets across different support categories.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                {isLoading ? (
-                    <div className="flex h-full items-center justify-center">
-                        <Skeleton className="h-64 w-full" />
-                    </div>
-                ) : (
-                    <div className="relative w-full overflow-auto border rounded-lg">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Category</TableHead>
-                                    <TableHead className="text-right">Count</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {ticketCategoryData.map((category) => (
-                                    <TableRow key={category.name}>
-                                        <TableCell className="font-medium">{category.name}</TableCell>
-                                        <TableCell className="text-right font-bold">{category.total}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </div>
-                )}
-            </CardContent>
-        </Card>
-      </section>
-
-      {user?.userlevel === 'Admin' && (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <Card className="shadow-lg animate-in fade-in-50 slide-in-from-bottom-4 delay-400">
-            <CardHeader>
-              <CardTitle>Active Tickets by Staff</CardTitle>
-              <CardDescription>Open, In-Progress, and Snoozed tickets per staff member</CardDescription>
-            </CardHeader>
-            <CardContent className="h-[300px]">
-              {isLoading ? (
-                <div className="flex h-full items-center justify-center">
-                   <Skeleton className="h-full w-full" />
-                </div>
-              ) : staffHandlingData.length > 0 ? (
-                <ChartContainer config={handlingChartConfig} className="w-full h-full">
-                  <BarChart data={staffHandlingData} layout="vertical" accessibilityLayer margin={{ left: 10, right: 10 }}>
-                    <CartesianGrid horizontal={false} />
-                    <XAxis type="number" hide />
-                    <YAxis
-                      dataKey="name"
-                      type="category"
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      fontSize={12}
-                      width={80}
-                    />
-                    <ChartTooltip
-                      cursor={false}
-                      content={<ChartTooltipContent />}
-                    />
-                    <Legend />
-                    <Bar dataKey="Open" stackId="a" fill="var(--color-Open)" />
-                    <Bar dataKey="InProgress" stackId="a" fill="var(--color-InProgress)" />
-                    <Bar dataKey="Snooze" stackId="a" fill="var(--color-Snooze)" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ChartContainer>
-              ) : (
-                <div className="flex h-full items-center justify-center">
-                  <p className="text-muted-foreground">No active tickets assigned to staff.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-          
-          <Card className="shadow-lg animate-in fade-in-50 slide-in-from-bottom-4 delay-500">
-            <CardHeader>
-              <CardTitle>Resolved Tickets by Staff</CardTitle>
-              <CardDescription>Total tickets closed by each staff member</CardDescription>
-            </CardHeader>
-            <CardContent className="h-[300px]">
-              {isLoading ? (
-                <div className="flex h-full items-center justify-center">
-                   <Skeleton className="h-full w-full" />
-                </div>
-              ) : staffClosedData.length > 0 ? (
-                <ChartContainer config={closedChartConfig} className="w-full h-full">
-                  <BarChart data={staffClosedData} accessibilityLayer>
-                    <CartesianGrid vertical={false} />
-                    <XAxis
-                      dataKey="name"
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      fontSize={12}
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      allowDecimals={false}
-                      fontSize={12}
-                    />
-                    <ChartTooltip
-                      cursor={false}
-                      content={<ChartTooltipContent />}
-                    />
-                    <Legend />
-                    <Bar dataKey="Closed" fill="var(--color-Closed)" radius={4} />
-                  </BarChart>
-                </ChartContainer>
-              ) : (
-                <div className="flex h-full items-center justify-center">
-                  <p className="text-muted-foreground">No closed tickets assigned to staff.</p>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+      {isError && !data ? (
+        <LoadError message={error.message} onRetry={() => refetch()} />
+      ) : (
+        <section aria-label="Work waiting" className="space-y-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {!data && queues.map(({ key }) => <Skeleton key={key} className="h-32 w-full" />)}
+            {data && waiting.map(({ key, title, href, icon: Icon }) => {
+              const queue = data.queues[key];
+              return (
+                <Link key={key} href={href} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <Card className="h-full transition-colors group-hover:border-primary">
+                    <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 p-4 pb-2">
+                      <CardTitle className="text-sm font-medium">{title}</CardTitle>
+                      <Icon className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary" />
+                    </CardHeader>
+                    <CardContent className="p-4 pt-0">
+                      <p className="text-3xl font-bold tabular-nums">{queue.count.toLocaleString()}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {queue.new_this_week.toLocaleString()} new in 7 days
+                        {queue.oldest_days !== null && ` · oldest ${formatAge(queue.oldest_days)}`}
+                      </p>
+                    </CardContent>
+                  </Card>
+                </Link>
+              );
+            })}
+          </div>
+          {clear.length > 0 && (
+            <p className="flex items-start gap-2 text-sm text-muted-foreground">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              Nothing waiting: {clear.map(({ title }) => title).join(", ")}
+            </p>
+          )}
         </section>
       )}
 
+      {user?.userlevel === "Admin" && can("/admin/manage/payment-history") && <FinanceCard />}
+
+      {(data || !isError) && (
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {can("/admin/manage/leads") && <Card className="shadow-lg">
+            <CardHeader className="flex flex-row items-start justify-between space-y-0">
+              <CardTitle>Leads</CardTitle>
+              <SectionLink href="/admin/manage/leads">All leads</SectionLink>
+            </CardHeader>
+            <CardContent>
+              {data ? (
+                <div className="grid grid-cols-3 gap-4">
+                  <Stat label="Total" value={data.leads.total.toLocaleString()} note={`${data.leads.new_this_week.toLocaleString()} new in 7 days`} />
+                  <Stat label="To follow up" value={data.leads.follow_up.toLocaleString()} />
+                  <Stat label="Converted" value={`${data.leads.conversion_rate}%`} note={`${data.leads.converted.toLocaleString()} leads`} />
+                </div>
+              ) : (
+                <Skeleton className="h-16 w-full" />
+              )}
+            </CardContent>
+          </Card>}
+
+          {can("/admin/tickets") && <Card className="shadow-lg">
+            <CardHeader className="flex flex-row items-start justify-between space-y-0">
+              <CardTitle>Support tickets</CardTitle>
+              {can("/admin/tickets/performance") && <SectionLink href="/admin/tickets/performance">Staff performance</SectionLink>}
+            </CardHeader>
+            <CardContent>
+              {data ? (
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {TICKET_STATUSES.map(({ status, label }) => (
+                    <Link key={status} href={`/admin/tickets?status=${encodeURIComponent(status)}`} className="rounded-md hover:text-primary">
+                      <Stat label={label} value={(data.tickets[status] ?? 0).toLocaleString()} />
+                    </Link>
+                  ))}
+                </div>
+              ) : (
+                <Skeleton className="h-16 w-full" />
+              )}
+            </CardContent>
+          </Card>}
+        </section>
+      )}
     </div>
   );
 }

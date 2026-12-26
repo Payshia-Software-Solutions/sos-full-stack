@@ -19,6 +19,8 @@ interface AuthContextType {
   loginAsStudent: (studentProfile: UserProfile) => void;
   stopImpersonating: () => void;
   isImpersonating: boolean;
+  /** The staff user behind an impersonated student session; null when not impersonating. */
+  staffUser: UserProfile | null;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -31,7 +33,8 @@ const SELECTED_COURSE_STORAGE_KEY = 'selected_course';
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [staffUser, setStaffUser] = useState<UserProfile | null>(null);
+  const isImpersonating = staffUser !== null;
   const router = useRouter();
 
   useEffect(() => {
@@ -42,7 +45,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
       const adminSession = sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
       if (adminSession) {
-        setIsImpersonating(true);
+        setStaffUser(JSON.parse(adminSession));
       }
     } catch (error) {
       console.error("Failed to parse user from localStorage", error);
@@ -127,7 +130,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     localStorage.removeItem(USER_STORAGE_KEY);
     sessionStorage.removeItem(SELECTED_COURSE_STORAGE_KEY);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-    setIsImpersonating(false);
+    setStaffUser(null);
     router.push('/login');
   }, [router]);
 
@@ -138,7 +141,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(user));
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(studentProfile));
     setUser(studentProfile);
-    setIsImpersonating(true);
+    setStaffUser(user);
 
     // Asynchronously resolve and populate student KYC verification status
     if (studentProfile.username) {
@@ -168,7 +171,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(adminProfile));
         setUser(adminProfile);
         sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-        setIsImpersonating(false);
+        setStaffUser(null);
         router.push('/admin/manage/login-as');
     }
   }, [router]);
@@ -183,6 +186,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loginAsStudent,
     stopImpersonating,
     isImpersonating,
+    staffUser,
   };
 
   return (

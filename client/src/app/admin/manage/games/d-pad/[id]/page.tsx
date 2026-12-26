@@ -234,7 +234,7 @@ export default function DpadAnswerKeySetupPage() {
   });
 
   return (
-    <div className="p-4 md:p-8 space-y-6 pb-24 max-w-7xl mx-auto w-full">
+    <div className="p-4 md:p-8 space-y-6 pb-24 w-full">
       {/* Header bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-4">
         <div>

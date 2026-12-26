@@ -49,7 +49,7 @@ export default function WinPharmaAdminSubmissionsIndexPage() {
 
     if (isCoursesLoading) {
         return (
-            <div className="p-4 md:p-8 space-y-6 max-w-7xl mx-auto w-full">
+            <div className="p-4 md:p-8 space-y-6 w-full">
                 <Skeleton className="h-10 w-44 rounded-xl" />
                 <Skeleton className="h-24 w-full rounded-2xl" />
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -62,7 +62,7 @@ export default function WinPharmaAdminSubmissionsIndexPage() {
     }
 
     return (
-        <div className="p-4 md:p-8 space-y-8 max-w-7xl mx-auto w-full">
+        <div className="p-4 md:p-8 space-y-8 w-full">
             <header className="space-y-4">
                 <Button 
                     variant="ghost" 

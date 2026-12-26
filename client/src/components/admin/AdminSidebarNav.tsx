@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageSquare, Ticket, LayoutDashboard, LogOut, Search, Wrench, Megaphone, Video, Home, MoreHorizontal, Award, ClipboardCheck, ChevronRight, Cake, CreditCard, ShieldCheck, CalendarDays } from "lucide-react";
+import { LayoutDashboard, LayoutGrid, LogOut, Home } from "lucide-react";
 import {
   Sidebar,
   SidebarHeader,
@@ -13,46 +13,19 @@ import {
   SidebarMenuButton,
   SidebarFooter,
   SidebarTrigger,
-  SidebarMenuSub,
-  SidebarMenuSubItem,
-  SidebarMenuSubButton
+  SidebarGroupLabel
 } from "@/components/ui/sidebar";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
-import { ThemeSwitcher } from "../ui/ThemeSwitcher";
 import { InstallAppMenuItem } from "@/components/providers/InstallAppMenuItem";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { findAdminLocation, visibleApps } from "@/lib/admin-apps";
 import Image from "next/image";
 
-type NavItem = {
-  href?: string;
-  label: string;
-  icon: any;
-  subItems?: { href: string; label: string }[];
-};
-
-const navItems: NavItem[] = [
+const generalItems = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/tickets", label: "Tickets", icon: Ticket },
-  { href: "/admin/chat", label: "Chats", icon: MessageSquare },
-  { href: "/admin/blogs", label: "Blogs", icon: Megaphone },
-  { href: "/admin/events", label: "Events", icon: CalendarDays },
-  { href: "/admin/manage/convocation-generate", label: "Issue Certificates", icon: Award },
-  { href: "/admin/manage/document-verification", label: "Verify KYC", icon: ShieldCheck },
-  { 
-    label: "WinPharma", 
-    icon: ClipboardCheck,
-    subItems: [
-        { href: "/admin/manage/winpharma-submissions", label: "Submissions" },
-        { href: "/admin/manage/winpharma-common-reasons", label: "Common Reasons" }
-    ]
-  },
-  { href: "/admin/manage/payment-history", label: "Payment History", icon: CreditCard },
-  { href: "/admin/manage", label: "Manage", icon: Wrench },
-  { href: "/admin/birthday-wishes", label: "Birthday Wishes", icon: Cake },
-  { href: "/admin/more", label: "More", icon: MoreHorizontal },
+  { href: "/admin/manage", label: "Apps", icon: LayoutGrid },
 ];
 
 const studentViewItem = { href: "/dashboard", label: "Student View", icon: Home };
@@ -61,6 +34,11 @@ export function AdminSidebarNav() {
   const pathname = usePathname();
   const { user, logout, isImpersonating } = useAuth();
   const isMobile = useIsMobile();
+  const { can } = useAdminAccess();
+
+  const apps = visibleApps(can);
+  const location = findAdminLocation(pathname);
+  const currentApp = apps.find((app) => app.name === location?.app.name);
 
   if (isMobile) {
     return null;
@@ -68,64 +46,62 @@ export function AdminSidebarNav() {
 
   return (
     <Sidebar collapsible="icon" className="border-r">
-      <SidebarHeader className="p-4 flex items-center gap-2 justify-between">
-        <div className="flex items-center gap-2">
-           <Image unoptimized src="https://content-provider.pharmacollege.lk/app-icon/android-chrome-192x192.png" alt="SOS App Logo" width={32} height={32} className="w-8 h-8 hidden md:block" />
-           <h1 className="text-xl font-headline font-semibold group-data-[collapsible=icon]:hidden hidden md:block">Admin Panel</h1>
+      {/* Same height as AdminTopbar, so the two bottom borders form one line */}
+      <SidebarHeader className="h-16 flex-row items-center justify-between border-b px-4 py-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+        <div className="flex items-center gap-2 group-data-[collapsible=icon]:hidden">
+          <Image unoptimized src="https://content-provider.pharmacollege.lk/app-icon/android-chrome-192x192.png" alt="SOS App Logo" width={32} height={32} className="h-8 w-8" />
+          <span className="font-headline text-lg font-semibold">Admin Panel</span>
         </div>
-         <Button variant="ghost" size="icon" className="hidden md:flex" asChild>
-           <SidebarTrigger />
-         </Button>
+        <SidebarTrigger />
       </SidebarHeader>
       <SidebarContent className="p-2">
         <SidebarMenu>
-          {navItems.map((item) => (
-            item.subItems ? (
-              <Collapsible
-                key={item.label}
-                asChild
-                defaultOpen={item.subItems.some((subItem) => pathname.startsWith(subItem.href))}
-                className="group/collapsible"
-              >
-                <SidebarMenuItem>
-                  <CollapsibleTrigger asChild>
-                    <SidebarMenuButton tooltip={{ children: item.label, side: "right" }}>
-                      <item.icon className="h-5 w-5" />
-                      <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
-                      <ChevronRight className="ml-auto transition-transform duration-200 group-data-[state=open]/collapsible:rotate-90 group-data-[collapsible=icon]:hidden h-4 w-4" />
-                    </SidebarMenuButton>
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <SidebarMenuSub>
-                      {item.subItems.map((subItem) => (
-                        <SidebarMenuSubItem key={subItem.label}>
-                          <SidebarMenuSubButton asChild isActive={pathname.startsWith(subItem.href)}>
-                            <Link href={subItem.href}>
-                              <span>{subItem.label}</span>
-                            </Link>
-                          </SidebarMenuSubButton>
-                        </SidebarMenuSubItem>
-                      ))}
-                    </SidebarMenuSub>
-                  </CollapsibleContent>
+          {generalItems.map((item) => (
+            <SidebarMenuItem key={item.href}>
+              <SidebarMenuButton asChild isActive={pathname === item.href} tooltip={{ children: item.label, side: "right" }}>
+                <Link href={item.href}>
+                  <item.icon className="h-5 w-5" />
+                  <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+
+        {/* Inside an app: that app's pages. The icon-only sidebar always lists the apps, since pages have no icons. */}
+        {currentApp && (
+          <div className="group-data-[collapsible=icon]:hidden">
+            <SidebarGroupLabel className="gap-2">
+              <currentApp.icon />
+              {currentApp.name}
+            </SidebarGroupLabel>
+            <SidebarMenu>
+              {currentApp.pages.map((page) => (
+                <SidebarMenuItem key={page.href}>
+                  <SidebarMenuButton asChild isActive={page.href === location?.page.href}>
+                    <Link href={page.href}><span>{page.title}</span></Link>
+                  </SidebarMenuButton>
                 </SidebarMenuItem>
-              </Collapsible>
-            ) : (
-              <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={item.href === '/admin/dashboard' ? pathname === item.href : pathname?.startsWith(item.href || '')}
-                  tooltip={{ children: item.label, side: "right" }}
-                  className="justify-start"
-                >
-                  <Link href={item.href || '#'}>
-                    <item.icon className="h-5 w-5" />
-                    <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+              ))}
+            </SidebarMenu>
+          </div>
+        )}
+        <div className={currentApp ? "mt-2 hidden border-t pt-2 group-data-[collapsible=icon]:block" : "mt-2 border-t pt-2"}>
+          <SidebarMenu>
+            {apps.map((app) => (
+              <SidebarMenuItem key={app.name}>
+                <SidebarMenuButton asChild isActive={app.name === currentApp?.name} tooltip={{ children: app.name, side: "right" }}>
+                  <Link href={app.pages[0].href}>
+                    <app.icon className="h-5 w-5" />
+                    <span className="group-data-[collapsible=icon]:hidden">{app.name}</span>
                   </Link>
                 </SidebarMenuButton>
               </SidebarMenuItem>
-            )
-          ))}
+            ))}
+          </SidebarMenu>
+        </div>
+
+        <SidebarMenu className="mt-auto">
            {!isImpersonating && (
             <SidebarMenuItem>
                  <SidebarMenuButton
@@ -146,21 +122,12 @@ export function AdminSidebarNav() {
       <SidebarFooter className="p-2 border-t">
         <SidebarMenu>
           <InstallAppMenuItem />
-            <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center">
-              <div className="group-data-[collapsible=icon]:hidden">
-                <ThemeSwitcher />
-              </div>
-              <SidebarMenuItem>
-                <SidebarMenuButton
-                    onClick={logout}
-                    tooltip={{children: "Logout", side: "right"}}
-                    className="justify-center"
-                >
-                    <LogOut className="h-5 w-5" />
-                    <span className="sr-only group-data-[collapsible=icon]:not-sr-only group-data-[collapsible=expanded]:sr-only">Logout</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            </div>
+          <SidebarMenuItem>
+            <SidebarMenuButton onClick={logout} tooltip={{ children: "Logout", side: "right" }}>
+              <LogOut className="h-5 w-5" />
+              <span className="group-data-[collapsible=icon]:hidden">Logout</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
            {user && (
             <SidebarMenuItem>
                 <div className="flex items-center gap-3 p-2 group-data-[collapsible=icon]:justify-center">
