@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Brush, Snowflake } from "lucide-react";
+import { Brush } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { useSnow } from "@/hooks/use-snow";
 import { addSnow, COLUMN, copySnow, depthAt, fitOnTop, growBall, newSnow, pushStacks, settleSnow, takeSnow, type Snow } from "@/lib/snow";
-import { cn } from "@/lib/utils";
+import { drawDrift, drawFlake, evenTime, flakePicture, moveFlake, newFlake, readColors, type Flake } from "@/lib/snow-draw";
 
-const ON_KEY = "ai-snow";
 const BUILT_KEY = "ai-snowman-built";
 const FIRST_BALL = 7;
 const MAN = 3;
+/** This much snow that does not fit any more makes one end of the question box slide. */
+const SLIDE_AT = 350;
 
 /** One to three balls on each other, the lowest first. Three are a snowman. `x` counts from the left end of the place. */
 type Stack = { x: number; balls: number[]; turn: number; hop: number };
@@ -18,7 +20,8 @@ type Place = { snow: Snow; width: number; stacks: Stack[]; left: number; top: nu
 /** From here on, `x` counts from the left of the page and `y` is the lowest point. */
 type Held = Stack & { y: number; startX: number; startY: number; moved: boolean; fromSnow: Place | null; rollsOn: Place | null };
 type Falling = Stack & { y: number; vx: number; vy: number };
-type Flake = { x: number; y: number; size: number; speed: number; phase: number };
+/** Snow that slid off an end of the question box. It becomes part of the snow on the floor. */
+type Clump = { x: number; y: number; vx: number; vy: number; size: number; area: number; wait: number };
 type Puff = { x: number; y: number; vx: number; vy: number; life: number; size: number };
 
 const newPlace = (max: number, isBox: boolean): Place => ({ snow: newSnow(0, 0, max, isBox), width: 0, stacks: [], left: 0, top: 0, max, isBox });
@@ -130,6 +133,9 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
   const flakes: Flake[] = [];
   let puffs: Puff[] = [];
   let falling: Falling[] = [];
+  let clumps: Clump[] = [];
+  /** The snow that did not fit on the left and right half of the question box */
+  let extra: [left: number, right: number] = [0, 0];
   let held: Held | null = null;
   /** How far the brush is, from 0 to 1 */
   let sweep: number | null = null;
@@ -137,7 +143,9 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
   /** From the top down. Without a question box there is only the floor. */
   let places: Place[] = [];
   let size = { width: 0, height: 0 };
-  let colors = { snow: "#fff", shade: "#ccc" };
+  let colors = readColors(canvas);
+  let picture = flakePicture(colors.shade);
+  let seconds = 1 / 60;
   let last = performance.now();
   let frames = 0;
   let frame = 0;
@@ -146,10 +154,6 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
     for (let i = 0; i < count && puffs.length < 250; i++) {
       puffs.push({ x, y, vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 130 - 20, life: 1, size: 1 + Math.random() * 2.2 });
     }
-  };
-  const newFlake = (y: number): Flake => {
-    const depth = Math.random();
-    return { x: Math.random() * size.width, y, size: 0.7 + depth * 1.5, speed: 22 + depth * 34, phase: Math.random() * 7 };
   };
 
   const setPlace = (place: Place, left: number, top: number, width: number) => {
@@ -175,12 +179,28 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       flakes.length = 0;
       const count = Math.min(150, Math.round((size.width * size.height) / 8000));
-      for (let i = 0; i < count; i++) flakes.push(newFlake(Math.random() * size.height));
+      for (let i = 0; i < count; i++) flakes.push(newFlake(size.width, Math.random() * size.height));
     }
     const hasBox = edge && edge.width > 80;
     if (hasBox) setPlace(box, edge.left - page.left + 6, edge.top - page.top + 1, edge.width - 12);
     setPlace(floor, 0, size.height, size.width);
     places = hasBox ? [box, floor] : [floor];
+  };
+
+  /** The snow near one end of the question box breaks off and falls. */
+  const slide = (side: 0 | 1) => {
+    const end = side === 0 ? 0 : box.width;
+    const out = side === 0 ? -1 : 1;
+    // Most at the end and less further in, so that a slope is left and no step
+    const area = [30, 60, 90, 120, 150].reduce((sum, reach) => sum + takeSnow(box.snow, end, reach, 0.3), extra[side]);
+    extra[side] = 0;
+    const count = 26;
+    for (let i = 0; i < count; i++) {
+      clumps.push({
+        x: box.left + end - out * Math.random() * 10, y: box.top - Math.random() * 6,
+        vx: out * (14 + Math.random() * 38), vy: 0, size: 1.4 + Math.random() * 2.8, area: area / count, wait: Math.random() * 0.9,
+      });
+    }
   };
 
   const isOver = (place: Place, x: number) => x >= place.left && x <= place.left + place.width;
@@ -379,43 +399,32 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
     return false;
   };
 
-  const drawSnow = ({ snow, left, top, width }: Place) => {
-    ctx.beginPath();
-    ctx.moveTo(left, top + 2);
-    snow.depth.forEach((depth, index) => ctx.lineTo(left + Math.min(width, index * COLUMN), top - depth));
-    ctx.lineTo(left + width, top - snow.depth[snow.depth.length - 1]);
-    ctx.lineTo(left + width, top + 2);
-    ctx.closePath();
-    ctx.fillStyle = colors.snow;
-    ctx.fill();
-    ctx.strokeStyle = colors.shade;
-    ctx.lineWidth = 0.75;
-    ctx.stroke();
-  };
-
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
-    const seconds = Math.min(0.05, (now - last) / 1000);
+    seconds = evenTime(seconds, (now - last) / 1000);
     last = now;
     measure();
     if (frames++ % 30 === 0) {
-      const style = getComputedStyle(canvas);
-      colors = { snow: style.getPropertyValue("--snow").trim(), shade: style.getPropertyValue("--snow-shade").trim() };
+      const now = readColors(canvas);
+      if (now.shade !== colors.shade) picture = flakePicture(now.shade);
+      colors = now;
     }
     ctx.clearRect(0, 0, size.width, size.height);
     const show = (stack: Stack, x: number, bottom: number) => drawStack(ctx, x, bottom, stack, colors.snow, colors.shade, now / 1000);
 
-    ctx.fillStyle = colors.shade;
-    ctx.globalAlpha = 0.75;
     for (const flake of flakes) {
-      flake.y += flake.speed * seconds;
-      flake.x += Math.sin(now / 1100 + flake.phase) * 9 * seconds;
+      moveFlake(flake, now, seconds);
       const place = places.find((p) => isOver(p, flake.x) && flake.y >= p.top - depthAt(p.snow, flake.x - p.left) && (!p.isBox || flake.y < p.top + 6));
-      if (place && sweep === null) addSnow(place.snow, flake.x - place.left, 45 * flake.size);
-      if (place || flake.y > size.height) Object.assign(flake, newFlake(-4));
-      ctx.beginPath();
-      ctx.arc(flake.x, flake.y, flake.size, 0, Math.PI * 2);
-      ctx.fill();
+      if (place && sweep === null) {
+        const left = addSnow(place.snow, flake.x - place.left, 25 * flake.size);
+        if (place.isBox) {
+          const side = flake.x - place.left < place.width / 2 ? 0 : 1;
+          extra[side] += left;
+          if (extra[side] > SLIDE_AT) slide(side);
+        }
+      }
+      if (place || flake.y > size.height) Object.assign(flake, newFlake(size.width, -6));
+      drawFlake(ctx, picture, flake);
     }
     ctx.globalAlpha = 1;
 
@@ -439,7 +448,7 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
         show(stack, left + stack.x, groundAt(place, stack.x));
       }
       // In front of the balls that lie in it
-      drawSnow(place);
+      drawDrift(ctx, snow, left, top, width, colors);
     }
 
     falling = falling.filter((ball) => {
@@ -452,6 +461,24 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
     ctx.fillStyle = colors.snow;
     ctx.strokeStyle = colors.shade;
     ctx.lineWidth = 0.75;
+    clumps = clumps.filter((clump) => {
+      clump.wait -= seconds;
+      if (clump.wait > 0) return true;
+      clump.vy += 520 * seconds;
+      clump.vx *= 1 - seconds;
+      clump.x += clump.vx * seconds;
+      clump.y += clump.vy * seconds;
+      if (clump.y >= floor.top - depthAt(floor.snow, clump.x)) {
+        addSnow(floor.snow, clump.x, clump.area);
+        puff(clump.x, clump.y, 1);
+        return false;
+      }
+      ctx.beginPath();
+      ctx.arc(clump.x, clump.y, clump.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      return true;
+    });
     puffs = puffs.filter((part) => {
       part.life -= seconds * 1.5;
       part.vy += 380 * seconds;
@@ -479,7 +506,7 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
   frame = requestAnimationFrame(draw);
 
   return {
-    sweepAway: () => { sweep = 0; },
+    sweepAway: () => { sweep = 0; extra = [0, 0]; },
     stop: () => {
       cancelAnimationFrame(frame);
       listeners.abort();
@@ -498,12 +525,10 @@ function startSnow(canvas: HTMLCanvasElement, area: HTMLElement, onSnowman: () =
 export function SnowScene() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<ReturnType<typeof startSnow> | null>(null);
-  const [on, setOn] = useState(false);
+  const { on } = useSnow();
   const [showHint, setShowHint] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem(ON_KEY);
-    setOn(saved ? saved === "on" : !window.matchMedia("(prefers-reduced-motion: reduce)").matches);
     setShowHint(!localStorage.getItem(BUILT_KEY));
   }, []);
 
@@ -521,19 +546,12 @@ export function SnowScene() {
     };
   }, [on]);
 
-  const toggle = () => {
-    localStorage.setItem(ON_KEY, on ? "off" : "on");
-    setOn(!on);
-  };
-
+  if (!on) return null;
   return (
     <>
-      <canvas ref={canvas} aria-hidden className={cn("pointer-events-none absolute inset-0 z-10 h-full w-full [--snow-shade:#a9bfd0] [--snow:#e6eff6] dark:[--snow-shade:#c5ced6] dark:[--snow:#f4f6f5]", !on && "hidden")} />
-      {on && showHint && <p className="pointer-events-none absolute inset-x-4 top-14 text-center text-xs text-muted-foreground md:inset-x-40 md:top-5">Drag the snow to roll a ball. Lift it onto another one: 3 make a snowman.</p>}
-      <div className="absolute right-3 top-3 z-20 flex items-center gap-1">
-        {on && <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => scene.current?.sweepAway()} aria-label="Clear the snow" title="Clear the snow"><Brush className="h-4 w-4" /></Button>}
-        <Button type="button" variant="ghost" size="icon" className={cn("h-8 w-8", on ? "text-primary" : "text-muted-foreground")} onClick={toggle} aria-pressed={on} aria-label="Snow" title={on ? "Turn the snow off" : "Turn the snow on"}><Snowflake className="h-4 w-4" /></Button>
-      </div>
+      <canvas ref={canvas} aria-hidden className="snow-canvas pointer-events-none absolute inset-0 z-10 h-full w-full" />
+      {showHint && <p className="pointer-events-none absolute inset-x-4 top-14 text-center text-xs text-muted-foreground md:inset-x-40 md:top-5">Drag the snow to roll a ball. Lift it onto another one: 3 make a snowman.</p>}
+      <Button type="button" variant="ghost" size="icon" className="absolute right-3 top-3 z-20 h-8 w-8 text-muted-foreground" onClick={() => scene.current?.sweepAway()} aria-label="Clear the snow" title="Clear the snow"><Brush className="h-4 w-4" /></Button>
     </>
   );
 }

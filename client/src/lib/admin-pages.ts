@@ -41,6 +41,7 @@ export const ADMIN_PAGES: AdminPage[] = [
         ['/admin/birthday-wishes', 'Birthday Wishes', "Send birthday greetings to students.", ['/admin/manage/birthday-wishes']],
     ]),
     ...group('Financial', [
+        ['/admin/manage/finance-dashboard', 'Finance Dashboard', "See money received, balances due and the latest payments."],
         ['/admin/manage/payment-requests', 'Payment Requests', "View and manage incoming payment requests."],
         ['/admin/manage/payment-update', 'Payment Updates', "Record and verify student payments."],
         ['/admin/manage/payment-history', 'Payment History', "Look up course payments that were recorded."],

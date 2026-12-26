@@ -34,6 +34,7 @@ import {
   SidebarFooter,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { SnowToggle } from "@/components/snow/SnowToggle";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -154,6 +155,7 @@ export function SidebarNav() {
           <Image unoptimized src="https://content-provider.pharmacollege.lk/app-icon/android-chrome-192x192.png" alt="SOS App Logo" width={32} height={32} className="w-8 h-8 hidden md:block" />
            <h1 className="text-xl font-headline font-semibold group-data-[collapsible=icon]:hidden hidden md:block">SOS App</h1>
         </div>
+         <SnowToggle className="ml-auto hidden md:flex group-data-[collapsible=icon]:hidden" />
          <Button variant="ghost" size="icon" className="hidden md:flex" asChild>
            <SidebarTrigger />
          </Button>

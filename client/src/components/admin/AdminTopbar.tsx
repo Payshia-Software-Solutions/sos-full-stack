@@ -5,7 +5,10 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronRight, LayoutGrid } from "lucide-react";
 import { AdminThemeToggle } from "@/components/admin/AdminThemeToggle";
+import { Calculator } from "@/components/admin/Calculator";
+import { DashboardClock } from "@/components/admin/dashboard/DashboardClock";
 import { PageSearch } from "@/components/admin/PageSearch";
+import { SnowToggle } from "@/components/snow/SnowToggle";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMobileDetailActive } from "@/contexts/MobileDetailActiveContext";
 import { useAdminAccess } from "@/hooks/use-admin-access";
@@ -95,7 +98,12 @@ export function AdminTopbar() {
     <div className="flex h-14 shrink-0 items-center justify-between gap-4 border-b bg-card px-4 md:h-16 md:px-8">
       <Breadcrumbs pathname={pathname} apps={apps} />
       <div className="flex shrink-0 items-center gap-2 md:gap-3">
+        {/* On a narrower screen it is on the dashboard */}
+        <div className="mr-2 hidden xl:block"><DashboardClock oneLine /></div>
         <PageSearch apps={apps} />
+        <Calculator />
+        {/* On a phone it is in the header above */}
+        <SnowToggle className="max-md:hidden" />
         <AdminThemeToggle />
       </div>
     </div>

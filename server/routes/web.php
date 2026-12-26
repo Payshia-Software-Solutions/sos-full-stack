@@ -171,6 +171,7 @@ $studentSearchRoutes = require './routes/Student/studentSearchRoutes.php';
 $aiRoutes = require './routes/Ai/aiRoutes.php';
 $announcementRoutes = require './routes/AnnouncementRoutes.php';
 $paymentGateSettingsRoutes = require './routes/Settings/paymentGateSettingsRoutes.php';
+$snowSettingsRoutes = require './routes/Settings/snowSettingsRoutes.php';
 $batchScheduleRoutes = require './routes/BatchScheduleRoutes.php';
 $adminDashboardRoutes = require './routes/AdminDashboardRoutes.php';
 $adminPageAccessRoutes = require './routes/AdminPageAccessRoutes.php';
@@ -329,6 +330,7 @@ $routes = array_merge(
     $aiRoutes,
     $announcementRoutes,
     $paymentGateSettingsRoutes,
+    $snowSettingsRoutes,
     $batchScheduleRoutes,
     $adminDashboardRoutes,
     $adminPageAccessRoutes

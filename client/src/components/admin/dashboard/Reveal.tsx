@@ -1,11 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { nextTurn } from "@/lib/reveal";
 import { cn } from "@/lib/utils";
 
-const STEP_MS = 35;
-/** When the next item may start, so items that come into view together follow one another. */
-let nextStart = 0;
 const waiting = new Map<Element, (delay: number) => void>();
 let observer: IntersectionObserver | undefined;
 
@@ -16,9 +14,7 @@ const getObserver = () => (observer ??= new IntersectionObserver((entries) => {
     .filter((entry) => entry.isIntersecting)
     .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top || a.boundingClientRect.left - b.boundingClientRect.left)
     .forEach(({ target }) => {
-      const start = Math.max(now, nextStart);
-      nextStart = start + STEP_MS;
-      waiting.get(target)?.(Math.round(start - now));
+      waiting.get(target)?.(nextTurn(now));
       waiting.delete(target);
       observer?.unobserve(target);
     });

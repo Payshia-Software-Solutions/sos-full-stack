@@ -1,112 +1,81 @@
-
 'use client';
 
 import { useState } from 'react';
-import { useAuth } from '@/contexts/AuthContext';
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { toast } from "@/hooks/use-toast";
-import { useRouter } from 'next/navigation';
-import Image from 'next/image';
 import Link from 'next/link';
-import { cn } from '@/lib/utils';
+import { CreditCard, Loader2 } from 'lucide-react';
+import { AuthError, AuthLayout, AuthTitle } from '@/components/auth/AuthLayout';
+import { PasswordInput } from '@/components/auth/PasswordInput';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAuth } from '@/contexts/AuthContext';
+import { problemText } from '@/lib/password-reset';
 
 export default function LoginPage() {
   const { login } = useAuth();
-  const router = useRouter();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
     setIsLoggingIn(true);
     try {
-      await login(username, password);
+      await login(username.trim(), password);
       // On success, the auth context handles redirection.
-    } catch (error) {
-      toast({
-        variant: "destructive",
-        title: "Login Failed",
-        description: (error as Error).message || "An unknown error occurred.",
-      });
+    } catch (problem) {
+      setError(problemText(problem, 'The login did not work. Try again.'));
       setIsLoggingIn(false);
     }
   };
-  
+
   return (
-    <div className={cn("flex min-h-screen items-center justify-center p-4", "auth-background")}>
-      <Card className="w-full max-w-md shadow-2xl">
-        <CardHeader className="text-center">
-            <div className="flex justify-center mb-4">
-                <Image unoptimized src="https://content-provider.pharmacollege.lk/app-icon/android-chrome-192x192.png" alt="SOS App Logo" width={64} height={64} className="w-16 h-16" />
-            </div>
-          <CardTitle className="text-2xl font-headline">Welcome to SOS App</CardTitle>
-          <CardDescription>Enter your credentials to access your dashboard.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
-              <Input
-                id="username"
-                type="text"
-                placeholder="e.g., PA0107 or staff@example.com"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <Link
-                  href="/forgot-password"
-                  className="text-xs text-primary hover:underline font-medium"
-                >
-                  Forgot password?
-                </Link>
-              </div>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                placeholder='Enter your password'
-              />
-            </div>
-            <Button type="submit" className="w-full" disabled={isLoggingIn}>
-              {isLoggingIn ? 'Logging In...' : 'Log In'}
-            </Button>
-          </form>
-        </CardContent>
-         <CardFooter className="flex-col gap-4">
-            <div className="text-center text-sm text-muted-foreground w-full space-y-1.5">
-                <p>
-                    Don&apos;t have an account?{' '}
-                    <Link href="/register" className="text-primary font-semibold hover:underline">
-                        Sign Up
-                    </Link>
-                </p>
-                <p>
-                    Trouble logging in?{' '}
-                    <Link href="/forgot-password" className="text-primary font-semibold hover:underline">
-                        Reset Password
-                    </Link>
-                </p>
-            </div>
-            <div className="w-full">
-                 <Button asChild variant="outline" className="w-full">
-                    <Link href="/payment">
-                        Go to payment
-                    </Link>
-                </Button>
-            </div>
-        </CardFooter>
-      </Card>
-    </div>
+    <AuthLayout>
+      <AuthTitle title="Log in">Use your student number or staff account.</AuthTitle>
+
+      <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+        <AuthError>{error}</AuthError>
+        <div className="space-y-2">
+          <Label htmlFor="username">Username or email</Label>
+          <Input
+            id="username"
+            name="username"
+            type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="PA0107"
+            className="h-12 md:text-base"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            required
+          />
+        </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">Password</Label>
+            <Link href="/forgot-password" className="-my-2 py-2 text-sm font-medium text-primary hover:underline">Forgot password?</Link>
+          </div>
+          <PasswordInput id="password" name="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </div>
+        <Button type="submit" className="h-12 w-full text-base font-semibold" disabled={isLoggingIn}>
+          {isLoggingIn && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {isLoggingIn ? 'Logging in...' : 'Log in'}
+        </Button>
+      </form>
+
+      <p className="mt-6 text-center text-sm text-muted-foreground">
+        New here?{' '}
+        <Link href="/register" className="font-semibold text-primary hover:underline">Create an account</Link>
+      </p>
+      <div className="mt-6 border-t pt-6">
+        <Button asChild variant="outline" className="h-12 w-full">
+          <Link href="/payment"><CreditCard className="mr-2 h-4 w-4" />Make a payment</Link>
+        </Button>
+      </div>
+    </AuthLayout>
   );
 }

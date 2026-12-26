@@ -7,9 +7,24 @@ describe("snow", () => {
   it("never gets deeper than the limit", () => {
     const snow = newSnow(400, 5, 20, true);
     for (let i = 0; i < 900; i++) addSnow(snow, 200, 60);
-    expect(Math.max(...snow.depth)).toBeCloseTo(20);
+    expect(Math.max(...snow.depth)).toBeLessThanOrEqual(20);
+    expect(depthAt(snow, 200)).toBeCloseTo(snow.limit[50]);
+    expect(depthAt(snow, 200)).toBeGreaterThan(9);
     expect(snow.depth[0]).toBe(0);
     expect(newSnow(400, 8, 30, false).depth[0]).toBeGreaterThan(5);
+  });
+
+  it("tells how much snow did not fit", () => {
+    const snow = newSnow(400, 0, 20, true);
+    expect(addSnow(snow, 200, 60)).toBe(0);
+    for (let i = 0; i < 900; i++) addSnow(snow, 200, 60);
+    expect(addSnow(snow, 200, 60)).toBeCloseTo(60);
+  });
+
+  it("has hills when it is full, and no steps", () => {
+    const { limit } = newSnow(800, 0, 20, false);
+    expect(Math.max(...limit) - Math.min(...limit)).toBeGreaterThan(4);
+    limit.slice(1).forEach((most, index) => expect(Math.abs(most - limit[index])).toBeLessThan(1));
   });
 
   it("is gone where it was taken, and stays elsewhere", () => {

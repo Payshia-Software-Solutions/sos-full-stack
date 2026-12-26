@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import * as Accordion from "@radix-ui/react-accordion";
-import { ChevronRight, ChevronsUpDown, Download, Home, Gauge, LayoutGrid, LogOut, Sparkles, type LucideIcon } from "lucide-react";
+import { ChevronRight, ChevronsUpDown, Download, Home, Gauge, LayoutGrid, LogOut, Pin, PinOff, Sparkles, type LucideIcon } from "lucide-react";
 import { usePWAInstall } from "@/components/providers/PWAProvider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -17,6 +17,8 @@ import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { appHref, findAdminLocation, findOpenApp, listedApps, visibleApps, type AdminApp } from "@/lib/admin-apps";
 import { readPageVisits } from "@/lib/admin-page-visits";
+import type { AdminPage } from "@/lib/admin-pages";
+import { readPinnedPages, togglePinnedPage } from "@/lib/admin-pinned-pages";
 import { cn } from "@/lib/utils";
 
 const generalItems = [
@@ -43,8 +45,38 @@ function NavLink({ href, label, icon: Icon, isActive }: { href: string; label: s
   );
 }
 
+/** Goes in a "group/pin" row. Shows on hover or keyboard focus, and always on touch screens. */
+function PinButton({ page, isPinned, onToggle }: { page: AdminPage; isPinned: boolean; onToggle: (href: string) => void }) {
+  const Icon = isPinned ? PinOff : Pin;
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(page.href)}
+      title={isPinned ? "Unpin" : "Pin to sidebar"}
+      aria-label={isPinned ? `Unpin ${page.title}` : `Pin ${page.title} to sidebar`}
+      className="absolute right-1 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 outline-none ring-sidebar-ring hover:text-foreground focus-visible:ring-2 group-focus-within/pin:opacity-100 group-hover/pin:opacity-100 [@media(hover:none)]:opacity-100"
+    >
+      <Icon className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+/** A page listed outside its app, with the icon of the app. The highlight stays in the menu, so that only one row has it. */
+function ShortcutLink({ app, page, isPinned, onTogglePin }: { app: AdminApp; page: AdminPage; isPinned: boolean; onTogglePin: (href: string) => void }) {
+  return (
+    <SidebarMenuItem className="group/pin">
+      <SidebarMenuButton asChild className={cn(ROW, "pr-8")}>
+        <Link href={page.href}><app.icon /><span>{page.title}</span></Link>
+      </SidebarMenuButton>
+      <PinButton page={page} isPinned={isPinned} onToggle={onTogglePin} />
+    </SidebarMenuItem>
+  );
+}
+
 /** An app that opens in place and lists its pages. */
-function AppGroup({ app, isCurrent, isOpen, pageHref }: { app: AdminApp; isCurrent: boolean; isOpen: boolean; pageHref?: string }) {
+function AppGroup({ app, isCurrent, isOpen, pageHref, pinned, onTogglePin }: {
+  app: AdminApp; isCurrent: boolean; isOpen: boolean; pageHref?: string; pinned: string[]; onTogglePin: (href: string) => void;
+}) {
   return (
     <Accordion.Item value={app.name} asChild>
       <SidebarMenuItem>
@@ -65,10 +97,11 @@ function AppGroup({ app, isCurrent, isOpen, pageHref }: { app: AdminApp; isCurre
             {app.pages.map((page) => {
               const active = page.href === pageHref;
               return (
-                <li key={page.href}>
-                  <SidebarMenuButton asChild isActive={active} className="h-auto py-1.5 text-muted-foreground hover:text-sidebar-accent-foreground data-[active=true]:font-medium [&>span:last-child]:whitespace-normal">
+                <li key={page.href} className="group/pin relative">
+                  <SidebarMenuButton asChild isActive={active} className="h-auto py-1.5 pr-8 text-muted-foreground hover:text-sidebar-accent-foreground data-[active=true]:font-medium [&>span:last-child]:whitespace-normal">
                     <Link href={page.href} aria-current={active ? "page" : undefined}><span>{page.title}</span></Link>
                   </SidebarMenuButton>
+                  <PinButton page={page} isPinned={pinned.includes(page.href)} onToggle={onTogglePin} />
                 </li>
               );
             })}
@@ -138,9 +171,16 @@ export function AdminSidebarNav() {
   // Read once, so that the links do not change places while you work
   const [visits, setVisits] = useState<Record<string, number>>({});
   useEffect(() => setVisits(readPageVisits()), []);
-  const frequent = apps
-    .flatMap((app) => app.pages.map((page) => ({ app, page })))
-    .filter(({ page }) => visits[page.href] > 0)
+  const [pinned, setPinned] = useState<string[]>([]);
+  useEffect(() => setPinned(readPinnedPages()), []);
+  const togglePin = (href: string) => setPinned(togglePinnedPage(href));
+
+  const entries = apps.flatMap((app) => app.pages.map((page) => ({ app, page })));
+  const pinnedEntries = entries
+    .filter(({ page }) => pinned.includes(page.href))
+    .sort((a, b) => pinned.indexOf(a.page.href) - pinned.indexOf(b.page.href));
+  const frequent = entries
+    .filter(({ page }) => visits[page.href] > 0 && !pinned.includes(page.href))
     .sort((a, b) => visits[b.page.href] - visits[a.page.href])
     .slice(0, FREQUENT_COUNT);
 
@@ -170,6 +210,14 @@ export function AdminSidebarNav() {
         <SidebarMenu>
           {generalItems.filter((item) => can(item.href)).map((item) => <NavLink key={item.href} {...item} isActive={pathname === item.href && !openApp} />)}
         </SidebarMenu>
+        {state !== "collapsed" && pinnedEntries.length > 0 && (
+          <>
+            <SectionLabel>Pinned</SectionLabel>
+            <SidebarMenu>
+              {pinnedEntries.map((entry) => <ShortcutLink key={entry.page.href} {...entry} isPinned onTogglePin={togglePin} />)}
+            </SidebarMenu>
+          </>
+        )}
         <div className="my-2 hidden shrink-0 border-t border-sidebar-border group-data-[collapsible=icon]:block" />
         {apps.length > 0 && <SectionLabel>Menu</SectionLabel>}
         {state === "collapsed" ? (
@@ -179,7 +227,7 @@ export function AdminSidebarNav() {
             <SidebarMenu ref={listRef}>
               {apps.map((app) => app.pages.length === 1
                 ? <NavLink key={app.name} href={appHref(app)} label={app.name} icon={app.icon} isActive={app.name === currentName} />
-                : <AppGroup key={app.name} app={app} isCurrent={app.name === currentName} isOpen={app.name === openName} pageHref={pageHref} />)}
+                : <AppGroup key={app.name} app={app} isCurrent={app.name === currentName} isOpen={app.name === openName} pageHref={pageHref} pinned={pinned} onTogglePin={togglePin} />)}
             </SidebarMenu>
           </Accordion.Root>
         )}
@@ -187,8 +235,7 @@ export function AdminSidebarNav() {
           <>
             <SectionLabel>Frequently used</SectionLabel>
             <SidebarMenu>
-              {/* The highlight stays in the menu above, so that only one row has it */}
-              {frequent.map(({ app, page }) => <NavLink key={page.href} href={page.href} label={page.title} icon={app.icon} isActive={false} />)}
+              {frequent.map((entry) => <ShortcutLink key={entry.page.href} {...entry} isPinned={false} onTogglePin={togglePin} />)}
             </SidebarMenu>
           </>
         )}

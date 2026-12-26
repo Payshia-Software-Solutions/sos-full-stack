@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { AiSettingsCard } from "@/components/admin/ai/AiSettingsCard";
+import { SnowSettingsCard } from "@/components/snow/SnowSettingsCard";
 import { ThemePicker } from "@/components/admin/ThemePicker";
 import { toast } from "@/hooks/use-toast";
 import { Save, Bell, Shield, Send } from "lucide-react";
@@ -80,6 +81,8 @@ export default function AdminSettingsPage() {
           <ThemePicker />
         </CardContent>
       </Card>
+
+      <SnowSettingsCard />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <Card className="lg:col-span-2 shadow-lg">

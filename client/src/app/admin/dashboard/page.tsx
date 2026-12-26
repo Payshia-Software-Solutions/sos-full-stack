@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
@@ -20,12 +19,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { CeremonySummary } from "@/components/admin/convocation/CeremonySummary";
+import { ChangeText, ChartPlaceholder, IncomeCard, LoadError, MonthlyChart, QueryCard, SectionLink, TopBatches, lkr } from "@/components/admin/dashboard/DashboardCards";
+import { DashboardClock } from "@/components/admin/dashboard/DashboardClock";
 import { Reveal } from "@/components/admin/dashboard/Reveal";
 import { PeriodPicker, usePeriod } from "@/components/admin/PeriodPicker";
 import { StatCard } from "@/components/admin/ui";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminAccess } from "@/hooks/use-admin-access";
@@ -33,38 +32,12 @@ import {
   getDashboardBatches,
   getDashboardConvocation,
   getDashboardEnrollments,
-  getDashboardIncome,
   getDashboardSummary,
-  percentChange,
   type MonthTotal,
   type QueueKey,
 } from "@/lib/actions/admin-dashboard";
 import { getPaymentReport, reportTotals, showDays } from "@/lib/payment-report";
 import { readLastQueues, saveLastQueues } from "@/lib/dashboard-queues";
-
-const CHART_COLUMNS = ["h-[45%]", "h-[60%]", "h-[50%]", "h-[75%]", "h-[65%]", "h-[85%]", "h-[55%]", "h-[70%]", "h-[90%]", "h-[60%]", "h-[80%]", "h-[35%]"];
-
-/** Takes the same space as MonthlyChart. */
-function ChartPlaceholder() {
-  return (
-    <div>
-      <div className="flex h-56 items-end gap-2 pb-7 pl-10 pt-5">
-        {CHART_COLUMNS.map((height, i) => (
-          <div key={i} className="flex h-full flex-1 items-end justify-center">
-            <Skeleton className={`w-full max-w-6 rounded-b-none ${height}`} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-2 flex h-5 items-center"><Skeleton className="h-3 w-28" /></div>
-    </div>
-  );
-}
-
-// recharts is large, so it loads after the page
-const MonthlyChart = dynamic(() => import("@/components/admin/dashboard/MonthlyChart"), {
-  ssr: false,
-  loading: () => <ChartPlaceholder />,
-});
 
 const QUEUES: { key: QueueKey; title: string; href: string; icon: LucideIcon }[] = [
   { key: "account_activations", title: "New accounts to activate", href: "/admin/account-activation", icon: UserPlus },
@@ -85,8 +58,6 @@ const TICKET_STATUSES = [
   { status: "Closed", label: "Closed" },
 ];
 
-const lkr = new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR", maximumFractionDigits: 0 });
-
 const formatAge = (days: number) => (days === 0 ? "today" : days === 1 ? "1 day ago" : `${days.toLocaleString()} days ago`);
 
 /** Leave value undefined while it loads. A note (also just `true`) then keeps its line free. */
@@ -101,32 +72,6 @@ function Stat({ label, value, note }: { label: string; value: ReactNode; note?: 
   );
 }
 
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 text-sm text-destructive" role="alert">
-      <span>{message}</span>
-      <Button variant="outline" size="sm" onClick={onRetry}>Try again</Button>
-    </div>
-  );
-}
-
-function SectionLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <Link href={href} className="inline-flex items-center text-sm font-medium text-primary hover:underline">
-      {children}
-      <ChevronRight className="h-4 w-4" />
-    </Link>
-  );
-}
-
-const TOP_BATCHES = 5;
-
-function ChangeText({ now, before }: { now: number; before: number }) {
-  const change = percentChange(now, before);
-  if (change === null) return <span className="text-muted-foreground">-</span>;
-  return <span className={change < 0 ? "text-destructive dark:text-red-400" : "text-primary"}>{change > 0 ? "+" : ""}{change}%</span>;
-}
-
 /** Course payments of one period: the totals, and the batches that brought the most. */
 function FinanceCard() {
   const { period, picker } = usePeriod();
@@ -137,8 +82,6 @@ function FinanceCard() {
     staleTime: 5 * 60_000,
   });
   const totals = data && reportTotals(data);
-  const top = data?.filter(({ received }) => received > 0).slice(0, TOP_BATCHES);
-  const others = data ? data.filter(({ received }) => received > 0).length - TOP_BATCHES : 0;
 
   return (
     <Card className="min-w-0 shadow-lg">
@@ -171,80 +114,9 @@ function FinanceCard() {
               <Stat label="Discounts" value={totals && lkr.format(totals.discounts)} note={totals ? "Given with these payments" : true} />
               <Stat label="Free cards" value={totals && lkr.format(totals.free_amount)} note={totals ? `${totals.free_cards.toLocaleString()} given, not counted as received` : true} />
             </div>
-            {!top || top.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-sm">
-                  <thead>
-                    <tr className="border-b text-left text-muted-foreground">
-                      <th className="py-2 pr-4 font-medium">Batch</th>
-                      <th className="w-40 py-2 pr-4 font-medium">Share</th>
-                      <th className="py-2 pr-4 text-right font-medium">Received</th>
-                      <th className="py-2 pr-4 text-right font-medium">Change</th>
-                      <th className="py-2 text-right font-medium" title="What the students of the batch still have to pay today, whatever the period">Balance due</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {top && totals ? top.map((batch) => {
-                      const share = (batch.received / totals.received) * 100;
-                      return (
-                        <tr key={batch.course_code} className="border-b last:border-0">
-                          <td className="py-2.5 pr-4"><span className="font-medium">{batch.course_name}</span> <span className="text-muted-foreground">{batch.course_code}</span></td>
-                          <td className="py-2.5 pr-4">
-                            <div className="flex items-center gap-2">
-                              <Progress value={share} className="h-2" aria-label={`${batch.course_code} share of the money received`} />
-                              <span className="w-9 shrink-0 text-right tabular-nums text-muted-foreground">{Math.round(share)}%</span>
-                            </div>
-                          </td>
-                          <td className="whitespace-nowrap py-2.5 pr-4 text-right font-medium tabular-nums">{lkr.format(batch.received)}</td>
-                          <td className="py-2.5 pr-4 text-right tabular-nums"><ChangeText now={batch.received} before={batch.previous_received} /></td>
-                          <td className="whitespace-nowrap py-2.5 text-right tabular-nums">{lkr.format(batch.owed)}</td>
-                        </tr>
-                      );
-                    }) : Array.from({ length: TOP_BATCHES }, (_, i) => (
-                      <tr key={i} className="border-b last:border-0">
-                        <td className="py-2.5 pr-4"><div className="flex h-5 items-center"><Skeleton className="h-3.5 w-72 max-w-full" /></div></td>
-                        <td className="py-2.5 pr-4"><Skeleton className="h-2 w-full" /></td>
-                        {[0, 1, 2].map((cell) => <td key={cell} className="py-2.5 pr-4 last:pr-0"><Skeleton className="ml-auto h-3.5 w-20" /></td>)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {others > 0 && <p className="pt-2 text-xs text-muted-foreground">{others === 1 ? "1 more batch" : `${others} more batches`} in the full report.</p>}
-              </div>
-            ) : <p className="text-sm text-muted-foreground">Nothing was paid in this period.</p>}
+            <TopBatches rows={data} />
           </div>
         )}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** A card that loads its own data, so one slow or failed query does not hold back the page. */
-function QueryCard<T>({ title, description, link, queryKey, queryFn, placeholder, children }: {
-  title: string;
-  description?: string;
-  link?: ReactNode;
-  queryKey: string;
-  queryFn: () => Promise<T>;
-  /** Shown while it loads, in the shape of the real content */
-  placeholder: ReactNode;
-  children: (data: T) => ReactNode;
-}) {
-  const { data, isError, error, refetch } = useQuery({ queryKey: [queryKey], queryFn, staleTime: 5 * 60_000 });
-
-  return (
-    <Card className="min-w-0 shadow-lg">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-        <div className="space-y-1.5">
-          <CardTitle>{title}</CardTitle>
-          {description && <CardDescription>{description}</CardDescription>}
-        </div>
-        {link}
-      </CardHeader>
-      <CardContent>
-        {data !== undefined ? children(data) : isError ? (
-          <LoadError message={error.message} onRetry={() => refetch()} />
-        ) : placeholder}
       </CardContent>
     </Card>
   );
@@ -351,12 +223,16 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-8 p-4 pb-20 md:p-8">
-      <header>
-        <h1 className="font-headline text-3xl font-semibold">Admin Dashboard</h1>
-        <p className="text-muted-foreground">
-          Work that is waiting for staff.
-          {data && ` Updated ${format(new Date(data.generated_at), "h:mm a")}.`}
-        </p>
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+        <div className="min-w-0">
+          <h1 className="font-headline text-3xl font-semibold">Admin Dashboard</h1>
+          <p className="text-muted-foreground">
+            Work that is waiting for staff.
+            {data && ` Updated ${format(new Date(data.generated_at), "h:mm a")}.`}
+          </p>
+        </div>
+        {/* On a wide screen it is in the top bar */}
+        <div className="shrink-0 xl:hidden"><DashboardClock /></div>
       </header>
 
       {isError && !data ? (
@@ -392,9 +268,7 @@ export default function AdminDashboardPage() {
       <section aria-label="Trends" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {showMoney && (
           <Reveal>
-            <QueryCard title="Income by month" description="Course payments received in the last 12 months, in LKR." queryKey="admin-dashboard-income" queryFn={getDashboardIncome} placeholder={<ChartPlaceholder />}>
-              {(data: MonthTotal[]) => <MonthlyChart data={data} name="Income" formatValue={(n) => lkr.format(n)} />}
-            </QueryCard>
+            <IncomeCard />
           </Reveal>
         )}
         {can("/admin/manage/enroll") && (

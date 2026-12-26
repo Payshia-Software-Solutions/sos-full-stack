@@ -3,9 +3,12 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { CheckCircle2, Circle } from "lucide-react";
 import { StatusBadge } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { getCertificateOrdersByStudent, getConvocationCeremonies, getConvocationRegistrationsByStudent } from "@/lib/actions/certificates";
@@ -28,7 +31,7 @@ type FullInfo = Omit<FullStudentData, "studentEnrollments" | "studentInfo"> & {
 const MINUTES = 60_000;
 const BOC_CODES = ["1", "7010"];
 
-const lkr = (amount: number | string | null | undefined) => `LKR ${Number(amount || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+export const lkr = (amount: number | string | null | undefined) => `LKR ${Number(amount || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const day = (date: string | null | undefined) => (date && !date.startsWith("0000") ? date.slice(0, 10) : "-");
 /** Leaves out what is not known. */
 export const facts = (...parts: (string | false | null | undefined)[]) => parts.filter(Boolean).join(" · ");
@@ -45,8 +48,8 @@ function Section({ title, count, children }: { title: string; count?: number; ch
 
 function List({ empty, children }: { empty: string; children: ReactNode[] }) {
   return children.length > 0
-    ? <ul className="divide-y rounded-lg border">{children}</ul>
-    : <p className="rounded-lg border px-4 py-3 text-sm text-muted-foreground">{empty}</p>;
+    ? <ul className="divide-y rounded-lg border bg-card">{children}</ul>
+    : <p className="rounded-lg border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
 }
 
 function Row({ title, note, amount, status }: { title: ReactNode; note?: string; amount?: string; status?: string | null }) {
@@ -69,14 +72,14 @@ function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (d
   if (query.data !== undefined) return <>{children(query.data)}</>;
   if (query.isError) {
     return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm" role="alert">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card px-4 py-3 text-sm" role="alert">
         <span className="text-destructive dark:text-red-400">{query.error.message}</span>
         <Button variant="outline" size="sm" onClick={() => query.refetch()}>Try again</Button>
       </div>
     );
   }
   return (
-    <div className="divide-y rounded-lg border" role="status" aria-label="Loading">
+    <div className="divide-y rounded-lg border bg-card" role="status" aria-label="Loading">
       {[0, 1, 2].map((row) => (
         <div key={row} className="flex items-center justify-between px-4 py-3">
           <div className="space-y-2"><Skeleton className="h-4 w-44" /><Skeleton className="h-3 w-28" /></div>
@@ -95,13 +98,13 @@ function Payments({ info }: { info: FullInfo }) {
 
   return (
     <div className="space-y-6">
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <dl className="grid grid-cols-1 divide-y rounded-lg border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {[
           { label: "Course fees", value: lkr(balance.totalPaymentAmount) },
           { label: "Paid, with discounts", value: lkr(balance.TotalStudentPaymentRecords) },
           { label: due < 0 ? "Paid too much" : "Balance due", value: lkr(Math.abs(due)), alert: due > 0 },
         ].map(({ label, value, alert }) => (
-          <div key={label} className="rounded-lg border px-4 py-3">
+          <div key={label} className="px-4 py-3">
             <dt className="text-sm text-muted-foreground">{label}</dt>
             <dd className={cn("text-lg font-semibold tabular-nums", alert && "text-destructive dark:text-red-400")}>{value}</dd>
           </div>
@@ -116,12 +119,36 @@ function Payments({ info }: { info: FullInfo }) {
         </List>
       </Section>
       <Section title="Receipts" count={receipts.length}>
-        <List empty="No payment is recorded.">
-          {receipts.map((receipt) => (
-            <Row key={receipt.id} title={receipt.receipt_number || "No receipt number"} amount={lkr(receipt.paid_amount)} status={receipt.payment_status}
-              note={facts(receipt.course_code, day(receipt.paid_date), receipt.payment_type?.trim(), Number(receipt.discount_amount) > 0 && `discount ${lkr(receipt.discount_amount)}`)} />
-          ))}
-        </List>
+        {receipts.length === 0 ? <List empty="No payment is recorded.">{[]}</List> : (
+          <div className="rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  {["Receipt", "Date", "Type"].map((name) => <TableHead key={name} className="h-10">{name}</TableHead>)}
+                  <TableHead className="h-10 text-right">Amount</TableHead>
+                  <TableHead className="h-10">Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {receipts.map((receipt) => (
+                  <TableRow key={receipt.id}>
+                    <TableCell className="py-2.5">
+                      <p className="font-medium">{receipt.receipt_number || "No receipt number"}</p>
+                      <p className="text-xs text-muted-foreground">{receipt.course_code}</p>
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap py-2.5 tabular-nums">{day(receipt.paid_date)}</TableCell>
+                    <TableCell className="py-2.5">{receipt.payment_type?.trim() || "-"}</TableCell>
+                    <TableCell className="whitespace-nowrap py-2.5 text-right tabular-nums">
+                      <p className="font-medium">{lkr(receipt.paid_amount)}</p>
+                      {Number(receipt.discount_amount) > 0 && <p className="text-xs text-muted-foreground">discount {lkr(receipt.discount_amount)}</p>}
+                    </TableCell>
+                    <TableCell className="py-2.5"><StatusBadge status={receipt.payment_status} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
       </Section>
     </div>
   );
@@ -130,6 +157,7 @@ function Payments({ info }: { info: FullInfo }) {
 function Course({ course }: { course: Enrollment }) {
   const criteria = course.criteria_details ?? [];
   const assignments = course.assignment_grades?.assignments ?? [];
+  const done = criteria.filter(({ evaluation }) => evaluation.completed).length;
   const due = Number(course.studentBalance);
   const games = [
     { name: "Ceylon Pharmacy", value: `${course.ceylon_pharmacy?.recoveredCount ?? 0} patients saved` },
@@ -139,22 +167,29 @@ function Course({ course }: { course: Enrollment }) {
   ];
 
   return (
-    <article className="rounded-lg border text-sm">
+    <article className="rounded-lg border bg-card text-sm">
       <header className="flex items-start justify-between gap-4 border-b px-4 py-3">
         <div className="min-w-0">
           <h3 className="font-semibold">{course.batch_name || course.course_code}</h3>
-          <p className="text-muted-foreground">{facts(course.course_code, course.created_at && `enrolled ${day(course.created_at)}`, due > 0 && `${lkr(due)} due`)}</p>
+          <p className="text-muted-foreground">{facts(course.course_code, course.created_at && `enrolled ${day(course.created_at)}`)}</p>
+          {due > 0 && <p className="font-medium tabular-nums text-destructive dark:text-red-400">{lkr(due)} due</p>}
         </div>
         <StatusBadge status={course.certificate_eligibility ? "Certificate ready" : "Certificate not ready"} tone={course.certificate_eligibility ? "success" : "warning"} />
       </header>
       <div className="grid grid-cols-1 gap-x-8 gap-y-4 px-4 py-3 sm:grid-cols-2">
         <div>
-          <h4 className="pb-1 text-muted-foreground">Needed for the certificate</h4>
-          {criteria.length === 0 && <p>Nothing is set.</p>}
+          <h4 className="flex justify-between gap-4 pb-1 text-muted-foreground">
+            <span>Needed for the certificate</span>
+            {criteria.length > 0 && <span className="shrink-0 tabular-nums">{done} of {criteria.length}</span>}
+          </h4>
+          {criteria.length === 0 ? <p>Nothing is set.</p> : <Progress value={(done / criteria.length) * 100} className="mb-2 mt-1 h-1.5" aria-label="Certificate progress" />}
           {criteria.map(({ id, list_name, evaluation }) => (
-            <p key={id} className="flex justify-between gap-4 py-0.5">
-              <span className="min-w-0">{list_name}</span>
-              <span className={cn("shrink-0 tabular-nums", evaluation.completed ? "text-green-700 dark:text-green-300" : "text-destructive dark:text-red-400")}>
+            <p key={id} className="flex items-start gap-2 py-0.5">
+              {evaluation.completed
+                ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-700 dark:text-green-300" aria-hidden />
+                : <Circle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />}
+              <span className="min-w-0 flex-1">{list_name}</span>
+              <span className={cn("shrink-0 tabular-nums", !evaluation.completed && "text-muted-foreground")}>
                 {evaluation.requiredValue > 0 ? `${evaluation.currentValue}, needs ${evaluation.requiredValue}` : evaluation.completed ? "Done" : "Not done"}
               </span>
             </p>
@@ -195,30 +230,37 @@ function Tickets({ number }: { number: string }) {
   );
 }
 
-function Profile({ student }: { student: FullInfo["studentInfo"] }) {
-  const details: [label: string, value: string | null | undefined][] = [
-    ["Full name", student.full_name],
-    ["Name with initials", student.name_with_initials],
-    ["Name on certificate", student.name_on_certificate],
-    ["Student ID", student.student_id],
-    ["NIC", student.nic],
-    ["Birthday", day(student.birth_day)],
-    ["Gender", student.gender],
-    ["Title", student.civil_status],
-    ["Phone", student.telephone_1],
-    ["Second phone", student.telephone_2],
-    ["Email", student.e_mail],
-    ["Address", [student.address_line_1, student.address_line_2, student.city, student.postal_code].map((part) => part?.trim()).filter(Boolean).join(", ")],
-  ];
+/** With `narrow` it is one column with the labels above, for the side of a page. */
+export function StudentProfile({ info, narrow = false }: { info: UseQueryResult<FullInfo>; narrow?: boolean }) {
   return (
-    <dl className="grid grid-cols-1 gap-x-8 rounded-lg border px-4 py-1 sm:grid-cols-2">
-      {details.map(([label, value]) => (
-        <div key={label} className="grid grid-cols-[9rem_minmax(0,1fr)] gap-4 py-2 text-sm">
-          <dt className="text-muted-foreground">{label}</dt>
-          <dd className="break-words">{value?.trim() || "-"}</dd>
-        </div>
-      ))}
-    </dl>
+    <Loaded query={info}>
+      {({ studentInfo: student }) => {
+        const details: [label: string, value: string | null | undefined][] = [
+          ["Full name", student.full_name],
+          ["Name with initials", student.name_with_initials],
+          ["Name on certificate", student.name_on_certificate],
+          ["Student ID", student.student_id],
+          ["NIC", student.nic],
+          ["Birthday", day(student.birth_day)],
+          ["Gender", student.gender],
+          ["Title", student.civil_status],
+          ["Phone", student.telephone_1],
+          ["Second phone", student.telephone_2],
+          ["Email", student.e_mail],
+          ["Address", [student.address_line_1, student.address_line_2, student.city, student.postal_code].map((part) => part?.trim()).filter(Boolean).join(", ")],
+        ];
+        return (
+          <dl className={cn("rounded-lg border bg-card px-4", narrow ? "space-y-3 py-4" : "grid grid-cols-1 gap-x-8 py-1 sm:grid-cols-2")}>
+            {details.map(([label, value]) => (
+              <div key={label} className={cn("text-sm", !narrow && "grid grid-cols-[9rem_minmax(0,1fr)] gap-4 py-2")}>
+                <dt className={cn("text-muted-foreground", narrow && "text-xs")}>{label}</dt>
+                <dd className="break-words">{value?.trim() || "-"}</dd>
+              </div>
+            ))}
+          </dl>
+        );
+      }}
+    </Loaded>
   );
 }
 
@@ -257,23 +299,41 @@ export function useStudentRecord(studentNumber: string) {
 
 const TABS = [["profile", "Profile"], ["payments", "Payments"], ["courses", "Courses"], ["deliveries", "Study packs"], ["certificates", "Certificates"], ["tickets", "Tickets"]];
 
-/** The record in tabs. With `fill` the tabs stay in place and only their content scrolls, for a side panel. */
-export function StudentRecordTabs({ record: { number, info, bookings, orders, ceremonies }, defaultTab = "profile", fill = false }: {
+/**
+ * The record in tabs. With `fill` the tabs stay in place and only their content scrolls, for a side panel.
+ * Pass `tab` and `onTabChange` to switch tabs from outside, and `profile={false}` where the page shows the profile itself.
+ */
+export function StudentRecordTabs({ record: { number, info, bookings, orders, ceremonies }, defaultTab = "profile", tab, onTabChange, profile = true, fill = false }: {
   record: ReturnType<typeof useStudentRecord>;
   defaultTab?: string;
+  tab?: string;
+  onTabChange?: (tab: string) => void;
+  profile?: boolean;
   fill?: boolean;
 }) {
   const courses = info.data ? Object.values(info.data.studentEnrollments) : [];
   const ceremonyName = (id: string) => ceremonies.data?.find((ceremony) => String(ceremony.id) === String(id))?.convocation_name ?? "Convocation";
+  const counts: Record<string, number | undefined> = {
+    courses: courses.length,
+    deliveries: courses.flatMap((course) => course.deliveryOrders ?? []).length,
+  };
 
   return (
-    <Tabs defaultValue={defaultTab} className={cn(fill && "flex min-h-0 flex-1 flex-col")}>
-      <div className={cn("overflow-x-auto", fill && "px-6 pt-4")}>
-        <TabsList>{TABS.map(([value, label]) => <TabsTrigger key={value} value={value}>{label}</TabsTrigger>)}</TabsList>
+    <Tabs defaultValue={defaultTab} value={tab} onValueChange={onTabChange} className={cn("min-w-0", fill && "flex min-h-0 flex-1 flex-col")}>
+      <div className={cn("no-scrollbar overflow-x-auto border-b", fill && "px-6 pt-2")}>
+        <TabsList className="h-auto justify-start gap-1 rounded-none bg-transparent p-0">
+          {TABS.filter(([value]) => profile || value !== "profile").map(([value, label]) => (
+            <TabsTrigger key={value} value={value}
+              className="gap-2 rounded-none border-b-2 border-transparent px-3 py-2.5 hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+              {label}
+              {!!counts[value] && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-foreground">{counts[value]}</span>}
+            </TabsTrigger>
+          ))}
+        </TabsList>
       </div>
       <div className={fill ? "min-h-0 flex-1 overflow-y-auto px-6 py-4" : "pt-4"}>
         <TabsContent value="profile" className="mt-0">
-          <Loaded query={info}>{(data) => <Profile student={data.studentInfo} />}</Loaded>
+          <StudentProfile info={info} />
         </TabsContent>
 
         <TabsContent value="payments" className="mt-0">
