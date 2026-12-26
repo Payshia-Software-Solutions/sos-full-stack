@@ -188,7 +188,7 @@ class TempLmsUserController
         $endDate = isset($_GET['end_date']) && $_GET['end_date'] !== '' ? $_GET['end_date'] : null;
         $offset = ($page - 1) * $limit;
 
-        $result = $this->model->getUsersByApprovalStatus($status, $limit, $offset, $search, $startDate, $endDate);
+        $result = $this->model->getUsersByApprovalStatus($status, $limit, $offset, $search, $startDate, $endDate, ($_GET['with_slips'] ?? '') === '1');
         echo json_encode($result);
     }
 
@@ -465,11 +465,7 @@ class TempLmsUserController
             }
 
             // Send SMS
-            // Get Course Name
-            $courseStmt = $GLOBALS['pdo']->prepare("SELECT course_name FROM course WHERE course_code = ?");
-            $courseStmt->execute([$tempUser['selected_course']]);
-            $courseInfo = $courseStmt->fetch(PDO::FETCH_ASSOC);
-            $courseName = $courseInfo ? $courseInfo['course_name'] : $tempUser['selected_course'];
+            $courseName = $this->model->getActivationCourseName($tempUser);
 
             // Get Temp Password
             $userStmt = $GLOBALS['pdo']->prepare("SELECT temp_password FROM users WHERE username = ?");
