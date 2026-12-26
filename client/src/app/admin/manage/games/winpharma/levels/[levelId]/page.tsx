@@ -9,7 +9,7 @@ import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -174,9 +174,7 @@ export default function ManageWinPharmaLevelTasksPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['winPharmaTasks', levelId] });
             toast({ title: 'Resource Deleted' });
-            setTaskToDelete(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Delete Failed', description: err.message }),
     });
     
     const filteredTasks = useMemo(() => {
@@ -242,20 +240,15 @@ export default function ManageWinPharmaLevelTasksPage() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={!!taskToDelete} onOpenChange={() => setTaskToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete "{taskToDelete?.resource_title}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isMutating}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(taskToDelete!.resource_id || taskToDelete!.id!)} disabled={isMutating}>
-                             {isMutating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!taskToDelete}
+                onOpenChange={() => setTaskToDelete(null)}
+                title={`Delete "${taskToDelete?.resource_title}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete resource"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(taskToDelete!.resource_id || taskToDelete!.id!)}
+            />
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>

@@ -14,16 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { getCareSavedAnswers, createCareSavedAnswer, updateCareSavedAnswer, deleteCareSavedAnswer } from '@/lib/actions/games';
 import type { CareSavedAnswer } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 
 const ANSWER_TYPES = ["Additional", "Name", "DrugName", "DosageForm", "MealType", "UsingType", "Quantity"];
 
@@ -125,12 +116,6 @@ export default function ManageSavedAnswersPage() {
             queryClient.invalidateQueries({ queryKey: ['allCareSavedAnswers'] });
             toast({ title: 'Option Deleted' });
         },
-        onError: (err: Error) => {
-            toast({ variant: 'destructive', title: 'Delete Failed', description: err.message });
-        },
-        onSettled: () => {
-            setAnswerToDelete(null);
-        }
     });
 
     const openDialog = (answer: CareSavedAnswer | null = null) => {
@@ -166,28 +151,15 @@ export default function ManageSavedAnswersPage() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={!!answerToDelete} onOpenChange={(open) => !open && setAnswerToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently delete the option "{answerToDelete?.answer}". 
-                            Note: This does not affect past prescriptions that already saved this text.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={() => answerToDelete && deleteMutation.mutate(answerToDelete.id)}
-                            disabled={deleteMutation.isPending}
-                            className="bg-red-600 hover:bg-red-700"
-                        >
-                            {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Trash2 className="mr-2 h-4 w-4"/>}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!answerToDelete}
+                onOpenChange={() => setAnswerToDelete(null)}
+                title={`Delete option "${answerToDelete?.answer}"?`}
+                description="Prescriptions that already use this text keep it. This cannot be undone."
+                confirmLabel="Delete option"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(answerToDelete!.id)}
+            />
 
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-border pb-4">
                 <div>

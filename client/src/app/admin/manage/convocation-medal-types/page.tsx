@@ -12,10 +12,8 @@ import {
     deleteConvocationMedalType 
 } from '@/lib/actions/certificates';
 import type { ConvocationMedalType } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -24,11 +22,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { PlusCircle, Edit, Trash2, Loader2, ArrowLeft, Award, Sparkles, CheckCircle2 } from 'lucide-react';
-import Link from 'next/link';
+import { PlusCircle, Edit, Trash2, Loader2, Award } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { format, parseISO } from 'date-fns';
 
 const COLOR_OPTIONS = [
     { label: 'Gold (Highest Honor / 1st Place)', value: 'gold', badgeClass: 'bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-400/30' },
@@ -66,13 +61,15 @@ const medalSchema = z.object({
 
 type MedalFormValues = z.infer<typeof medalSchema>;
 
+const statusOf = (medal: ConvocationMedalType) => (String(medal.is_active) === '1' || medal.is_active === true ? 'Active' : 'Inactive');
+
 export default function ConvocationMedalTypesPage() {
     const queryClient = useQueryClient();
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [selectedMedal, setSelectedMedal] = useState<ConvocationMedalType | null>(null);
     const [medalToDelete, setMedalToDelete] = useState<ConvocationMedalType | null>(null);
 
-    const { data: medalTypes, isLoading, isError, error } = useQuery<ConvocationMedalType[]>({
+    const medalTypes = useQuery<ConvocationMedalType[]>({
         queryKey: ['convocationMedalTypes'],
         queryFn: () => getConvocationMedalTypes(false),
     });
@@ -135,18 +132,30 @@ export default function ConvocationMedalTypesPage() {
         },
     });
 
-    const deleteMutation = useMutation({
-        mutationFn: (id: number) => deleteConvocationMedalType(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['convocationMedalTypes'] });
-            toast({ title: 'Success', description: 'Medal type deleted successfully.' });
-            setMedalToDelete(null);
+    const columns: DataTableColumn<ConvocationMedalType>[] = [
+        { key: 'id', header: '#', cell: (medal) => <span className="text-muted-foreground">{medal.id}</span>, sortValue: (medal) => Number(medal.id) },
+        {
+            key: 'name', header: 'Medal', sortValue: (medal) => medal.name,
+            cell: (medal) => (
+                <Badge variant="outline" className={cn('gap-1.5 border', getMedalBadgeClass(medal.color))}>
+                    <Award className="h-3.5 w-3.5 shrink-0" />{medal.name}
+                </Badge>
+            ),
         },
-        onError: (err: Error) => {
-            toast({ variant: 'destructive', title: 'Error', description: err.message });
-            setMedalToDelete(null);
+        { key: 'description', header: 'Description', cell: (medal) => medal.description || '-', optional: 'shown' },
+        { key: 'color', header: 'Color', cell: (medal) => <span className="capitalize">{medal.color || 'gold'}</span>, sortValue: (medal) => medal.color, optional: 'hidden' },
+        { key: 'status', header: 'Status', cell: (medal) => <StatusBadge status={statusOf(medal)} />, sortValue: statusOf },
+        { key: 'created', header: 'Created', cell: (medal) => <span className="whitespace-nowrap">{medal.created_at?.slice(0, 10) ?? '-'}</span>, sortValue: (medal) => medal.created_at, optional: 'shown' },
+        {
+            key: 'actions', header: 'Actions', align: 'right',
+            cell: (medal) => (
+                <RowButtons>
+                    <RowButton label={`Edit ${medal.name}`} icon={Edit} onClick={() => handleEdit(medal)} />
+                    <RowButton label={`Delete ${medal.name}`} icon={Trash2} destructive onClick={() => setMedalToDelete(medal)} />
+                </RowButtons>
+            ),
         },
-    });
+    ];
 
     const onSubmit = (data: MedalFormValues) => {
         saveMutation.mutate(data);
@@ -156,156 +165,25 @@ export default function ConvocationMedalTypesPage() {
     const watchName = form.watch('name');
 
     return (
-        <div className="w-full p-4 md:p-8 space-y-6 pb-20">
-            {/* Header */}
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4 border-b pb-6">
-                <div>
-                    <div className="flex items-center gap-3 mb-2">
-                        <Button asChild variant="ghost" size="sm" className="h-8 px-2 text-muted-foreground hover:text-foreground">
-                            <Link href="/admin/manage/convocation">
-                                <ArrowLeft className="mr-1 h-4 w-4" /> Convocation Bookings
-                            </Link>
-                        </Button>
-                        <span className="text-muted-foreground">/</span>
-                        <span className="text-xs font-semibold text-primary">Medal Types Master</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center">
-                            <Award className="h-6 w-6" />
-                        </div>
-                        <div>
-                            <h1 className="text-2xl font-bold tracking-tight">Convocation Medal Types</h1>
-                            <p className="text-sm text-muted-foreground">Configure medals, honors, and academic awards awarded during convocation ceremonies.</p>
-                        </div>
-                    </div>
-                </div>
+        <div className="space-y-8 p-4 pb-20 md:p-8">
+            <PageHeader title="Medal Types" description="The awards that a convocation booking can have."
+                actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" />Add Medal Type</Button>} />
 
-                <div className="flex items-center gap-2">
-                    <Button onClick={handleCreate} className="font-semibold shadow-sm">
-                        <PlusCircle className="mr-2 h-4 w-4" /> Add Medal Type
-                    </Button>
-                </div>
-            </header>
-
-            {/* List Table Card */}
-            <Card className="shadow-sm border">
-                <CardHeader className="pb-3">
-                    <div className="flex justify-between items-center">
-                        <div>
-                            <CardTitle className="text-lg">Configured Medal Types</CardTitle>
-                            <CardDescription>All academic awards available for convocation bookings.</CardDescription>
-                        </div>
-                        <Badge variant="outline" className="font-mono text-xs">
-                            {medalTypes?.length || 0} Total Types
-                        </Badge>
-                    </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader>
-                                <TableRow className="bg-muted/30">
-                                    <TableHead className="w-[80px]">ID</TableHead>
-                                    <TableHead className="min-w-[200px]">Medal Badge Preview</TableHead>
-                                    <TableHead className="min-w-[220px]">Description</TableHead>
-                                    <TableHead className="w-[140px]">Color Theme</TableHead>
-                                    <TableHead className="w-[120px]">Status</TableHead>
-                                    <TableHead className="w-[150px]">Created</TableHead>
-                                    <TableHead className="w-[100px] text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading ? (
-                                    Array.from({ length: 4 }).map((_, i) => (
-                                        <TableRow key={i}>
-                                            <TableCell><Skeleton className="h-4 w-8" /></TableCell>
-                                            <TableCell><Skeleton className="h-6 w-32" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-48" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-16" /></TableCell>
-                                            <TableCell><Skeleton className="h-6 w-16" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-24" /></TableCell>
-                                            <TableCell><Skeleton className="h-8 w-16 ml-auto" /></TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : isError ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="text-center py-8 text-destructive">
-                                            {error?.message || "Failed to load medal types."}
-                                        </TableCell>
-                                    </TableRow>
-                                ) : medalTypes && medalTypes.length > 0 ? (
-                                    medalTypes.map((medal) => {
-                                        const isActive = String(medal.is_active) === '1' || medal.is_active === true;
-                                        return (
-                                            <TableRow key={medal.id} className="hover:bg-muted/20">
-                                                <TableCell className="font-mono text-xs font-semibold text-muted-foreground">
-                                                    #{medal.id}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge 
-                                                        variant="outline" 
-                                                        className={cn(
-                                                            "px-2.5 py-1 text-xs font-bold gap-1.5 shadow-xs border inline-flex items-center",
-                                                            getMedalBadgeClass(medal.color)
-                                                        )}
-                                                    >
-                                                        <Award className="w-3.5 h-3.5 shrink-0" />
-                                                        {medal.name}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground max-w-[320px]">
-                                                    {medal.description || <span className="italic opacity-60">No description provided</span>}
-                                                </TableCell>
-                                                <TableCell>
-                                                    <span className="text-xs font-mono uppercase bg-muted px-2 py-0.5 rounded">
-                                                        {medal.color || 'gold'}
-                                                    </span>
-                                                </TableCell>
-                                                <TableCell>
-                                                    <Badge variant={isActive ? "default" : "secondary"} className={cn("text-[10px] font-semibold", isActive ? "bg-green-600" : "bg-muted text-muted-foreground")}>
-                                                        {isActive ? "Active" : "Disabled"}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-xs text-muted-foreground font-mono">
-                                                    {medal.created_at ? format(parseISO(medal.created_at), 'yyyy-MM-dd') : '—'}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex items-center justify-end gap-1">
-                                                        <Button 
-                                                            size="icon" 
-                                                            variant="ghost" 
-                                                            className="h-8 w-8 text-muted-foreground hover:text-foreground"
-                                                            onClick={() => handleEdit(medal)}
-                                                        >
-                                                            <Edit className="h-4 w-4" />
-                                                        </Button>
-                                                        <Button 
-                                                            size="icon" 
-                                                            variant="ghost" 
-                                                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                                                            onClick={() => setMedalToDelete(medal)}
-                                                        >
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })
-                                ) : (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="text-center py-12 text-muted-foreground">
-                                            <Award className="w-10 h-10 mx-auto mb-2 opacity-40 text-amber-500" />
-                                            <p className="font-semibold text-sm">No Medal Types Found</p>
-                                            <p className="text-xs mt-1">Click "Add Medal Type" above to create your first award category.</p>
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </CardContent>
-            </Card>
+            <DataTable
+                rows={medalTypes.data}
+                columns={columns}
+                getRowId={(medal) => String(medal.id)}
+                rowAction={(medal) => () => handleEdit(medal)}
+                saveColumnsAs="medal-types"
+                loading={medalTypes.isPending}
+                error={medalTypes.error?.message}
+                onRetry={medalTypes.refetch}
+                searchText={(medal) => `${medal.name} ${medal.description ?? ''}`}
+                searchPlaceholder="Search by name or description"
+                filters={[{ key: 'status', label: 'Status', value: statusOf, options: ['Active', 'Inactive'] }]}
+                emptyTitle="No medal types yet"
+                emptyDescription="Use Add Medal Type to add the first one."
+            />
 
             {/* Create / Edit Dialog */}
             <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
@@ -405,28 +283,14 @@ export default function ConvocationMedalTypesPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Delete Confirmation Alert */}
-            <AlertDialog open={!!medalToDelete} onOpenChange={() => setMedalToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Medal Type?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Are you sure you want to delete <strong>"{medalToDelete?.name}"</strong>? Existing bookings with this medal will retain their record, but it will no longer be selectable for new bookings.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={() => medalToDelete && deleteMutation.mutate(medalToDelete.id)} 
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            disabled={deleteMutation.isPending}
-                        >
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={medalToDelete !== null} onOpenChange={(open) => !open && setMedalToDelete(null)}
+                title="Delete this medal type?" description={`"${medalToDelete?.name}" can no longer be picked for new bookings. Existing bookings keep it.`}
+                confirmLabel="Delete medal type" destructive
+                onConfirm={async () => {
+                    await deleteConvocationMedalType(medalToDelete!.id);
+                    queryClient.invalidateQueries({ queryKey: ['convocationMedalTypes'] });
+                    toast({ title: 'Medal type deleted' });
+                }} />
         </div>
     );
 }

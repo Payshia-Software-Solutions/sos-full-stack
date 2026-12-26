@@ -80,8 +80,11 @@ export default function PaymentRequestsPage() {
   const columns: DataTableColumn<PaymentRequest>[] = [
     { key: "id", header: "Request ID", cell: (r) => r.id, sortable: true },
     { key: "unique_number", header: "Reference #", cell: (r) => <span className="font-medium">{r.unique_number}</span>, sortable: true },
-    { key: "payment_reson", header: "Reason", cell: (r) => reasonLabel(r.payment_reson) },
-    { key: "paid_date", header: "Paid date", cell: (r) => r.paid_date, sortable: true },
+    { key: "payment_reson", header: "Reason", cell: (r) => reasonLabel(r.payment_reson), optional: "shown" },
+    { key: "bank", header: "Bank", cell: (r) => r.bank || "-", optional: "hidden" },
+    { key: "branch", header: "Branch", cell: (r) => r.branch || "-", optional: "hidden" },
+    { key: "payment_reference", header: "Payment reference", cell: (r) => r.payment_reference || "-", optional: "hidden" },
+    { key: "paid_date", header: "Paid date", cell: (r) => <span className="whitespace-nowrap">{r.paid_date}</span>, sortable: true, optional: "shown" },
     { key: "payment_status", header: "Status", cell: (r) => <StatusBadge status={r.payment_status} /> },
     {
       key: "paid_amount", header: "Amount (LKR)", align: "right", sortable: true,
@@ -90,7 +93,7 @@ export default function PaymentRequestsPage() {
     {
       key: "actions", header: "Actions", align: "right",
       cell: (r) => (
-        <Button variant="outline" size="sm" onClick={() => setManaged(r)} disabled={r.payment_status !== "Pending"}
+        <Button variant="outline" size="sm" className="h-7" onClick={() => setManaged(r)} disabled={r.payment_status !== "Pending"}
           aria-label={`Manage request ${r.id}`}>
           Manage
         </Button>
@@ -154,6 +157,8 @@ export default function PaymentRequestsPage() {
         rows={list.data?.rows}
         columns={columns}
         getRowId={(r) => String(r.id)}
+        rowAction={(r) => (r.payment_status === "Pending" ? () => setManaged(r) : undefined)}
+        saveColumnsAs="payment-requests"
         remote={{ query, onQueryChange: setQuery, total: list.data?.total ?? 0, updating: list.isPlaceholderData }}
         loading={list.isPending}
         error={list.error?.message}

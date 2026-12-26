@@ -125,6 +125,73 @@
     --sidebar-border: 204 14% 17%;
     --sidebar-ring: 172 66% 50%;
   }
+  /* The other dark themes change only what differs from the block above. Chosen in ThemePicker, see lib/admin-theme.ts. */
+  .admin-theme.dark[data-dark-theme="dimmed"] {
+    --background: 215 15% 16%;            /* #22272E */
+    --foreground: 212 20% 84%;
+    --card: 214 13% 20%;                  /* #2D333B */
+    --card-foreground: 212 20% 84%;
+    --popover: 214 13% 21%;
+    --popover-foreground: 212 20% 84%;
+    --primary: 173 47% 55%;               /* Softer teal #57C2B5 */
+    --primary-foreground: 176 84% 8%;
+    --secondary: 213 12% 27%;
+    --secondary-foreground: 212 20% 86%;
+    --muted: 213 12% 25%;
+    --muted-foreground: 212 14% 70%;
+    --accent: 180 18% 26%;
+    --accent-foreground: 171 45% 80%;
+    --border: 213 12% 30%;
+    --input: 213 12% 34%;
+    --ring: 173 47% 55%;
+    --chart-1: 173 47% 55%;
+    --sidebar-background: 215 15% 14%;
+    --sidebar-foreground: 212 16% 78%;
+    --sidebar-primary: 173 47% 55%;
+    --sidebar-primary-foreground: 176 84% 8%;
+    --sidebar-accent: 180 18% 24%;
+    --sidebar-accent-foreground: 171 45% 80%;
+    --sidebar-border: 213 12% 25%;
+    --sidebar-ring: 173 47% 55%;
+  }
+  .admin-theme.dark[data-dark-theme="orange"] {
+    --background: 0 0% 3%;                /* #080808 */
+    --foreground: 0 0% 95%;
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 95%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 95%;
+    --primary: 25 95% 53%;                /* Orange #F97316; text on it is black */
+    --primary-foreground: 0 0% 5%;
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 95%;
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 65%;
+    --accent: 24 45% 14%;
+    --accent-foreground: 31 97% 72%;
+    --border: 0 0% 19%;
+    --input: 0 0% 23%;
+    --ring: 25 95% 53%;
+    --chart-1: 25 95% 53%;
+    --sidebar-background: 0 0% 5%;
+    --sidebar-foreground: 0 0% 82%;
+    --sidebar-primary: 25 95% 53%;
+    --sidebar-primary-foreground: 0 0% 5%;
+    --sidebar-accent: 24 45% 14%;
+    --sidebar-accent-foreground: 31 97% 72%;
+    --sidebar-border: 0 0% 15%;
+    --sidebar-ring: 25 95% 53%;
+  }
+  /* Tables made straight from ui/table get the compact rows of DataTable. Cells with their own padding keep it. */
+  .admin-theme th.h-12.px-4 {
+    height: 2.5rem;
+    font-weight: 600;
+    color: hsl(var(--foreground));
+  }
+  .admin-theme td.p-4.align-middle:not([class*="py-"]) {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
   /* Slim scrollbars: no arrows, no track, a brighter thumb on hover */
   .admin-theme ::-webkit-scrollbar {
     width: 10px;

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { AlertDialog, AlertDialogAction, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,16 +13,17 @@ import { Loader2, Edit2, Save, X } from "lucide-react";
 import { LMS_API_URL } from "@/lib/config";
 import { useAuth } from "@/contexts/AuthContext";
 
-export function UserActionDialog({ user, courses, onSuccess }: { user: any, courses: any[], onSuccess: () => void }) {
+export function UserActionDialog({ user, courses, chosenCourse, onSuccess }: { user: any, courses: any[], chosenCourse?: string, onSuccess: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editedUser, setEditedUser] = useState(user);
   const [selectedCourse, setSelectedCourse] = useState(user.selected_course || "");
-  const [loadingAction, setLoadingAction] = useState<'reject' | 'activate' | 'update' | null>(null);
+  const [loadingAction, setLoadingAction] = useState<'activate' | 'update' | null>(null);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [loadingEnrollments, setLoadingEnrollments] = useState(false);
   const [activationError, setActivationError] = useState<string | null>(null);
   const { toast } = useToast();
+  const { confirm, confirmDialog } = useConfirm();
   const { user: adminUser } = useAuth();
 
   const fetchEnrollments = async () => {
@@ -77,50 +78,36 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
     }
   };
 
-  const handleReject = async () => {
-    if (!confirm(`Are you sure you want to reject ${user.first_name}?`)) return;
-    setLoadingAction('reject');
-    try {
-      const res = await fetch(`${LMS_API_URL}/temp-users/${user.id}/reject`, {
-        method: "POST",
-      });
-      if (res.ok) {
-        toast({ description: "User rejected." });
-        setIsOpen(false);
-        onSuccess();
-      } else {
-        toast({ description: "Failed to reject user", variant: "destructive" });
-      }
-    } catch (error) {
-      toast({ description: "Network error", variant: "destructive" });
-    } finally {
-      setLoadingAction(null);
-    }
-  };
+  const handleReject = () => confirm({
+    title: `Reject ${user.first_name}?`,
+    description: `Registration REF #${user.id} is marked as rejected and no student account is made.`,
+    confirmLabel: "Reject registration",
+    destructive: true,
+    onConfirm: async () => {
+      const res = await fetch(`${LMS_API_URL}/temp-users/${user.id}/reject`, { method: "POST" });
+      if (!res.ok) throw new Error("The registration was not rejected. Try again.");
+      toast({ description: "User rejected." });
+      setIsOpen(false);
+      onSuccess();
+    },
+  });
 
-  const handleReverse = async () => {
-    if (!confirm('Are you sure you want to reverse this activation? This will delete the user account and course enrollment.')) {
-      return;
-    }
-    setLoadingAction('reverse');
-    try {
-      const res = await fetch(`${LMS_API_URL}/temp-users/${user.id}/reverse`, {
-        method: "POST",
-      });
-      if (res.ok) {
-        toast({ description: "Activation reversed successfully." });
-        setIsOpen(false);
-        onSuccess();
-      } else {
-        const data = await res.json();
-        toast({ description: `Reverse failed: ${data.error}`, variant: "destructive" });
+  const handleReverse = () => confirm({
+    title: `Reverse the activation of ${user.first_name}?`,
+    description: "The student account and the course enrollment are deleted.",
+    confirmLabel: "Reverse activation",
+    destructive: true,
+    onConfirm: async () => {
+      const res = await fetch(`${LMS_API_URL}/temp-users/${user.id}/reverse`, { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "The activation was not reversed. Try again.");
       }
-    } catch (error) {
-      toast({ description: "Network error", variant: "destructive" });
-    } finally {
-      setLoadingAction(null);
-    }
-  };
+      toast({ description: "Activation reversed successfully." });
+      setIsOpen(false);
+      onSuccess();
+    },
+  });
 
   const handleActivate = async () => {
     if (!selectedCourse) {
@@ -165,7 +152,7 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
       }
     }}>
       <DialogTrigger asChild>
-        <Button size="sm" variant={user.aprroved_status === 'Approved' ? "secondary" : "default"}>
+        <Button size="sm" className="h-7" variant={user.aprroved_status === 'Approved' ? "outline" : "default"}>
           {user.aprroved_status === 'Approved' ? 'View Details' : 'Review & Activate'}
         </Button>
       </DialogTrigger>
@@ -242,6 +229,13 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
                   <div className="font-medium mt-1">{editedUser.city || '-'}, {editedUser.district || '-'}</div>
                 )}
               </div>
+
+              {chosenCourse && (
+                <div className="col-span-2">
+                  <Label className="text-muted-foreground text-xs">Course chosen by the student</Label>
+                  <div className="font-medium mt-1">{chosenCourse}</div>
+                </div>
+              )}
 
               <div className="col-span-2">
                 <Label className="text-muted-foreground text-xs">Full Name</Label>
@@ -394,7 +388,6 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
                   onClick={handleReject}
                   disabled={loadingAction !== null}
                 >
-                  {loadingAction === 'reject' ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                   Reject
                 </Button>
                  {!user.existing_approved_index && (
@@ -408,6 +401,10 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
                   </Button>
                 )}
               </div>
+            )}
+
+            {activationError && (
+              <p className="mt-3 text-sm text-destructive dark:text-red-400" role="alert">Not activated. {activationError}</p>
             )}
 
             {user.aprroved_status === 'Approved' && (
@@ -426,7 +423,6 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
                   onClick={handleReverse}
                   disabled={loadingAction !== null}
                 >
-                  {loadingAction === 'reverse' ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                   Reverse Activation
                 </Button>
               </div>
@@ -435,21 +431,7 @@ export function UserActionDialog({ user, courses, onSuccess }: { user: any, cour
         </div>
       </DialogContent>
 
-      <AlertDialog open={!!activationError} onOpenChange={(open) => { if (!open) setActivationError(null); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="text-destructive flex items-center gap-2">
-               Activation Failed
-            </AlertDialogTitle>
-            <AlertDialogDescription className="text-base text-foreground mt-2">
-              {activationError}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setActivationError(null)}>OK</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDialog}
     </Dialog>
   );
 }

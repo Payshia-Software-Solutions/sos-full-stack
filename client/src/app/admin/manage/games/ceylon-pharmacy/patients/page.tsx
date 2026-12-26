@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, ArrowRight, User, PlusCircle, AlertTriangle, Search, Trash2, Loader2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, User, PlusCircle, AlertTriangle, Search, Trash2 } from "lucide-react";
 import Link from 'next/link';
 import { getCeylonPharmacyPrescriptions, deleteGamePatient } from '@/lib/actions/games';
 import type { GamePatient } from '@/lib/types';
@@ -15,16 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/hooks/use-toast';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 
 export default function ManagePatientsPage() {
     const router = useRouter();
@@ -45,12 +36,6 @@ export default function ManagePatientsPage() {
             queryClient.invalidateQueries({ queryKey: ['allCeylonPharmacyPatients'] });
             toast({ title: "Patient Deleted", description: "The patient record has been successfully removed." });
         },
-        onError: (err: Error) => {
-            toast({ variant: 'destructive', title: 'Deletion Failed', description: err.message });
-        },
-        onSettled: () => {
-            setPatientToDelete(null);
-        }
     });
     
     const sortedPatients = useMemo(() => {
@@ -72,23 +57,15 @@ export default function ManagePatientsPage() {
 
     return (
         <div className="p-4 md:p-8 space-y-6 pb-20">
-            <AlertDialog open={!!patientToDelete} onOpenChange={() => setPatientToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently delete the patient "{patientToDelete?.Pres_Name}". This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(patientToDelete!.prescription_id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!patientToDelete}
+                onOpenChange={() => setPatientToDelete(null)}
+                title={`Delete patient "${patientToDelete?.Pres_Name}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete patient"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(patientToDelete!.prescription_id)}
+            />
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                  <div>

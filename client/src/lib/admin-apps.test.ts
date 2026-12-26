@@ -14,8 +14,8 @@ describe('admin apps', () => {
   });
 
   it('hide pages and apps the user cannot open', () => {
-    const apps = visibleApps((href) => href === '/admin/chat');
-    expect(apps.map((app) => [app.name, app.pages.map((page) => page.title)])).toEqual([['Support', ['Chats']]]);
+    const apps = visibleApps((href) => href === '/admin/tickets/performance');
+    expect(apps.map((app) => [app.name, app.pages.map((page) => page.title)])).toEqual([['Support', ['Staff Performance']]]);
   });
 
   it('find the app, page and sub page of a path', () => {

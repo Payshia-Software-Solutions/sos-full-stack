@@ -9,9 +9,9 @@ import { toast } from '@/hooks/use-toast';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { PlusCircle, Search, Loader2, AlertTriangle, BookOpen } from 'lucide-react';
+import { PlusCircle, Search, AlertTriangle, BookOpen } from 'lucide-react';
 import { CourseList } from '@/components/admin/courses/CourseList';
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/components/admin/ui';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -34,10 +34,6 @@ export function CoursePageClient() {
             queryClient.invalidateQueries({ queryKey: ['parentCourses'] });
             toast({ title: 'Success', description: 'Course deleted successfully.' });
         },
-        onError: (error: Error) => {
-            toast({ variant: 'destructive', title: 'Error', description: error.message });
-        },
-        onSettled: () => setCourseToDelete(null),
     });
 
     const filteredCourses = courses?.filter(course =>
@@ -47,23 +43,15 @@ export function CoursePageClient() {
 
     return (
         <div className="p-4 md:p-8 space-y-6 pb-20">
-             <AlertDialog open={!!courseToDelete} onOpenChange={() => setCourseToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This action will permanently delete the course "{courseToDelete?.course_name}". This cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(courseToDelete!.id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                             Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+             <ConfirmDialog
+                 open={!!courseToDelete}
+                 onOpenChange={() => setCourseToDelete(null)}
+                 title={`Delete course "${courseToDelete?.course_name}"?`}
+                 description="This cannot be undone."
+                 confirmLabel="Delete course"
+                 destructive
+                 onConfirm={() => deleteMutation.mutateAsync(courseToDelete!.id)}
+             />
 
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">

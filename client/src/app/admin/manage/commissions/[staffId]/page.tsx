@@ -2,17 +2,15 @@
 "use client";
 
 import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from '@/hooks/use-toast';
-import { PlusCircle, Edit, Trash2, ArrowLeft, Loader2 } from 'lucide-react';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, type DataTableColumn } from '@/components/admin/ui';
+import { PlusCircle, Edit, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { getStaffMembers } from '@/lib/actions/users';
 import type { StaffMember } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -69,7 +67,6 @@ const CommissionForm = ({ commission, onSave, onClose }: { commission: Commissio
 };
 
 export default function StaffCommissionDetailsPage() {
-    const router = useRouter();
     const params = useParams();
     const staffId = params.staffId as string;
 
@@ -117,8 +114,21 @@ export default function StaffCommissionDetailsPage() {
     const handleDelete = (id: string) => {
         setCommissions(prev => prev.filter(c => c.id !== id));
         toast({ title: "Commission Deleted" });
-        setCommissionToDelete(null);
     }
+
+    const columns: DataTableColumn<Commission>[] = [
+        { key: "task", header: "Task", cell: (item) => <span className="font-medium">{item.task}</span>, sortValue: (item) => item.task },
+        { key: "rate", header: "Rate (LKR)", align: "right", cell: (item) => item.rate.toFixed(2), sortValue: (item) => item.rate },
+        {
+            key: "actions", header: "Actions", align: "right",
+            cell: (item) => (
+                <RowButtons>
+                    <RowButton label={`Edit ${item.task}`} icon={Edit} onClick={() => handleEdit(item)} />
+                    <RowButton label={`Delete ${item.task}`} icon={Trash2} destructive onClick={() => setCommissionToDelete(item)} />
+                </RowButtons>
+            ),
+        },
+    ];
 
     if(isLoadingStaff) {
         return <div className="p-8"><Skeleton className="h-64 w-full" /></div>
@@ -130,44 +140,25 @@ export default function StaffCommissionDetailsPage() {
 
 
   return (
-    <div className="p-4 md:p-8 space-y-6 pb-20">
+    <div className="p-4 md:p-8 space-y-8 pb-20">
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
         <DialogContent><DialogHeader><DialogTitle>{selectedCommission ? "Edit" : "Create"} Commission</DialogTitle><DialogDescription>Define a commissionable task and its rate for {staffMember.name}.</DialogDescription></DialogHeader><CommissionForm commission={selectedCommission} onSave={handleSave} onClose={() => setIsFormOpen(false)} /></DialogContent>
       </Dialog>
-      <AlertDialog open={!!commissionToDelete} onOpenChange={() => setCommissionToDelete(null)}>
-        <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This will permanently delete the commission for "{commissionToDelete?.task}".</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => handleDelete(commissionToDelete!.id)}>Delete</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
-    </AlertDialog>
+      <ConfirmDialog open={!!commissionToDelete} onOpenChange={() => setCommissionToDelete(null)}
+        title="Delete this rate?" description={`The commission for "${commissionToDelete?.task}" is removed.`}
+        confirmLabel="Delete rate" destructive onConfirm={() => handleDelete(commissionToDelete!.id)} />
 
-      <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-        <div>
-           <Button variant="ghost" onClick={() => router.push('/admin/manage/commissions')} className="-ml-4"><ArrowLeft className="mr-2 h-4 w-4"/> Back to Staff List</Button>
-           <h1 className="text-3xl font-headline font-semibold mt-2">Individual Staff Commissions</h1>
-           <p className="text-muted-foreground">Set and adjust task-based commissions for {staffMember.name}.</p>
-        </div>
-        <Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add New Rate</Button>
-      </header>
+      <PageHeader title={`Commissions of ${staffMember.name}`} description="What this staff member earns for each task."
+        actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add Rate</Button>} />
 
-      <Card className="shadow-lg">
-        <CardHeader><CardTitle>Commission Rates for {staffMember.name}</CardTitle></CardHeader>
-        <CardContent>
-            <div className="relative w-full overflow-auto border rounded-lg">
-                <Table>
-                    <TableHeader><TableRow><TableHead>Task Name</TableHead><TableHead>Commission Rate (LKR)</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
-                    <TableBody>
-                        {commissions.length > 0 ? commissions.map((item) => (
-                            <TableRow key={item.id}>
-                                <TableCell className="font-medium">{item.task}</TableCell>
-                                <TableCell>{item.rate.toFixed(2)}</TableCell>
-                                <TableCell className="text-right"><Button variant="ghost" size="icon" onClick={() => handleEdit(item)}><Edit className="h-4 w-4"/></Button><Button variant="ghost" size="icon" className="text-destructive" onClick={() => setCommissionToDelete(item)}><Trash2 className="h-4 w-4"/></Button></TableCell>
-                            </TableRow>
-                        )) : (
-                            <TableRow><TableCell colSpan={3} className="text-center h-24">No commission rates defined for this staff member yet.</TableCell></TableRow>
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
-        </CardContent>
-      </Card>
+      <DataTable
+        rows={commissions}
+        columns={columns}
+        getRowId={(item) => item.id}
+        rowAction={(item) => () => handleEdit(item)}
+        emptyTitle="No commission rates yet"
+        emptyDescription="Use Add Rate to add the first one."
+      />
     </div>
   );
 }

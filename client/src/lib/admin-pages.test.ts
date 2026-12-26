@@ -46,7 +46,7 @@ describe('canOpenAdminPath', () => {
   });
 
   it('opens everything for full access and nothing while access is unknown', () => {
-    expect(canOpenAdminPath({ pages: null, can_manage: false }, '/admin/chat')).toBe(true);
-    expect(canOpenAdminPath(undefined, '/admin/chat')).toBe(false);
+    expect(canOpenAdminPath({ pages: null, can_manage: false }, '/admin/tickets')).toBe(true);
+    expect(canOpenAdminPath(undefined, '/admin/tickets')).toBe(false);
   });
 });

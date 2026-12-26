@@ -8,9 +8,6 @@ import {
   Ticket,
   ChevronRight,
   LogOut,
-  Moon,
-  Sun,
-  MessageSquare,
   LayoutGrid,
   Shield,
   Home,
@@ -19,18 +16,16 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { useTheme } from "next-themes";
+import { ThemePicker } from "@/components/admin/ThemePicker";
 import { Button } from "@/components/ui/button";
 
 export default function AdminMorePage() {
   const { user, logout, isImpersonating } = useAuth();
-  const { theme, setTheme } = useTheme();
   const { can } = useAdminAccess();
 
   const navItems = [
     { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/admin/tickets", label: "Tickets", icon: Ticket },
-    { href: "/admin/chat", label: "Chats", icon: MessageSquare },
     { href: "/admin/manage", label: "Apps", icon: LayoutGrid },
     { href: "/admin/user-access", label: "User Access", icon: UserCog },
   ].filter((item) => can(item.href));
@@ -40,10 +35,6 @@ export default function AdminMorePage() {
   if (!isImpersonating) {
       navItems.push(studentViewItem);
   }
-
-  const toggleTheme = () => {
-    setTheme(theme === 'light' ? 'dark' : 'light');
-  };
 
   return (
     <div className="p-4 md:p-8 space-y-6 pb-20">
@@ -85,17 +76,16 @@ export default function AdminMorePage() {
         </CardContent>
       </Card>
 
+      <Card className="shadow-lg">
+        <CardContent className="space-y-3 p-4">
+          <h2 className="font-semibold">Theme</h2>
+          <ThemePicker />
+        </CardContent>
+      </Card>
+
        <Card className="shadow-lg">
         <CardContent className="p-2">
             <div className="space-y-1">
-                 <button onClick={toggleTheme} className="w-full flex items-center justify-between p-3 rounded-md hover:bg-muted transition-colors group">
-                  <div className="flex items-center gap-4">
-                    {theme === 'light' ? <Sun className="h-6 w-6 text-primary" /> : <Moon className="h-6 w-6 text-primary" />}
-                    <span className="font-medium">Toggle Theme</span>
-                  </div>
-                  <ChevronRight className="h-5 w-5 text-muted-foreground group-hover:translate-x-1 transition-transform" />
-                </button>
-
                  <button onClick={logout} className="w-full flex items-center justify-between p-3 rounded-md hover:bg-muted transition-colors group text-destructive">
                   <div className="flex items-center gap-4">
                     <LogOut className="h-6 w-6" />

@@ -16,18 +16,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { PlusCircle, Edit, Trash2, Megaphone, Loader2, AlertTriangle, FileText } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
-import { Alert, AlertTitle as ShadcnAlertTitle } from "@/components/ui/alert"; // Renamed to avoid conflict with AlertDialogTitle
+import { useConfirm } from "@/components/admin/ui";
+import { Alert, AlertTitle as ShadcnAlertTitle } from "@/components/ui/alert";
 
 const AnnouncementForm = ({
   announcement,
@@ -123,14 +113,12 @@ export default function AdminAnnouncementsPage() {
     queryFn: getAnnouncements,
   });
 
+  const { confirm, confirmDialog } = useConfirm();
   const deleteMutation = useMutation({
     mutationFn: deleteAnnouncement,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["announcements"] });
       toast({ title: "Success", description: "Announcement deleted." });
-    },
-    onError: (error: Error) => {
-      toast({ variant: "destructive", title: "Error", description: error.message });
     },
   });
 
@@ -144,12 +132,9 @@ export default function AdminAnnouncementsPage() {
     setIsFormOpen(true);
   };
   
-  const handleDelete = (id: string) => {
-    deleteMutation.mutate(id);
-  }
-
   return (
     <div className="p-4 md:p-8 space-y-8 pb-20">
+      {confirmDialog}
       <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
         <DialogContent>
           <DialogHeader>
@@ -211,17 +196,15 @@ export default function AdminAnnouncementsPage() {
                                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(announcement)}>
                                                 <Edit className="h-4 w-4" />
                                             </Button>
-                                            <AlertDialog>
-                                                <AlertDialogTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive">
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </Button>
-                                                </AlertDialogTrigger>
-                                                <AlertDialogContent>
-                                                    <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action cannot be undone. This will permanently delete the announcement.</AlertDialogDescription></AlertDialogHeader>
-                                                    <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={() => handleDelete(announcement.id)}>Delete</AlertDialogAction></AlertDialogFooter>
-                                                </AlertDialogContent>
-                                            </AlertDialog>
+                                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" aria-label={`Delete ${announcement.title}`} onClick={() => confirm({
+                                                title: `Delete announcement "${announcement.title}"?`,
+                                                description: "This cannot be undone.",
+                                                confirmLabel: "Delete announcement",
+                                                destructive: true,
+                                                onConfirm: () => deleteMutation.mutateAsync(announcement.id),
+                                            })}>
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
                                         </div>
                                     </div>
                                 </CardHeader>

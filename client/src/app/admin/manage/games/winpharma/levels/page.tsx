@@ -9,7 +9,7 @@ import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent,SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -153,9 +153,7 @@ export default function ManageWinPharmaLevelsPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['winPharmaLevels'] });
             toast({ title: "Level Deleted" });
-            setLevelToDelete(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Delete Failed', description: err.message }),
     });
 
     const handleCreate = () => {
@@ -214,24 +212,15 @@ export default function ManageWinPharmaLevelsPage() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={!!levelToDelete} onOpenChange={() => setLevelToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete the level "{levelToDelete?.level_name}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={() => deleteMutation.mutate(levelToDelete!.id || levelToDelete!.level_id!)} 
-                            disabled={deleteMutation.isPending}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                             {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!levelToDelete}
+                onOpenChange={() => setLevelToDelete(null)}
+                title={`Delete level "${levelToDelete?.level_name}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete level"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(levelToDelete!.id || levelToDelete!.level_id!)}
+            />
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>

@@ -48,3 +48,22 @@ export const pageBounds = (total: number, page: number, pageSize: number) => {
   const start = (current - 1) * pageSize;
   return { page: current, pageCount, start, end: Math.min(start + pageSize, total) };
 };
+
+export type RowGroup<T> = { label: string; rows: T[] };
+
+/** Rows put together by a label, in label order. Rows without one come last. */
+export const groupRows = <T>(rows: T[], value: (row: T) => string | null | undefined): RowGroup<T>[] => {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const label = value(row) || "";
+    const group = groups.get(label);
+    if (group) group.push(row);
+    else groups.set(label, [row]);
+  }
+  return [...groups]
+    .sort(([a], [b]) => compareValues(a, b, false))
+    .map(([label, rows]) => ({ label: label || "None", rows }));
+};
+
+export const sumRows = <T>(rows: T[], value: (row: T) => SortValue): number =>
+  rows.reduce((sum, row) => sum + (Number(value(row)) || 0), 0);

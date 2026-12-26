@@ -9,21 +9,17 @@ import * as z from 'zod';
 import { format, parseISO } from 'date-fns';
 import { getConvocationCeremonies, createConvocationCeremony, updateConvocationCeremony, deleteConvocationCeremony } from '@/lib/actions/certificates';
 import type { ConvocationCeremony } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { PlusCircle, Edit, Trash2, Loader2, AlertTriangle, GraduationCap, Package, Users, Award, FileUp, Medal } from 'lucide-react';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
+import { PlusCircle, Edit, Trash2, Loader2, Package, Users, Award, FileUp, Medal } from 'lucide-react';
 import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
 import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { CsvUploadDialog } from '@/components/admin/convocation/CsvUploadDialog';
 
@@ -181,6 +177,15 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
 };
 
 
+const CEREMONY_PAGES = [
+    { label: 'Registrations', icon: Users, href: (id: string) => `/admin/manage/convocation?ceremonyId=${id}` },
+    { label: 'Generate', icon: Award, href: (id: string) => `/admin/manage/convocation-generate?ceremonyId=${id}` },
+    { label: 'Packages', icon: Package, href: (id: string) => `/admin/manage/convocation-ceremonies/${id}` },
+    { label: 'Medals', icon: Medal, href: (id: string) => `/admin/manage/convocation-medals?ceremonyId=${id}` },
+];
+
+const bookingOf = (c: ConvocationCeremony) => (String(c.accept_booking) === '1' ? 'Open' : 'Closed');
+
 export default function ManageConvocationCeremoniesPage() {
     const queryClient = useQueryClient();
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -189,19 +194,9 @@ export default function ManageConvocationCeremoniesPage() {
     const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
     const [ceremonyForUpload, setCeremonyForUpload] = useState<ConvocationCeremony | null>(null);
 
-    const { data: ceremonies, isLoading, isError, error } = useQuery<ConvocationCeremony[]>({
+    const ceremonies = useQuery<ConvocationCeremony[]>({
         queryKey: ['convocationCeremonies'],
         queryFn: getConvocationCeremonies,
-    });
-    
-    const deleteMutation = useMutation({
-        mutationFn: deleteConvocationCeremony,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
-            toast({ title: 'Success', description: 'Ceremony deleted successfully.' });
-        },
-        onError: (error: Error) => toast({ variant: 'destructive', title: 'Error', description: error.message }),
-        onSettled: () => setCeremonyToDelete(null),
     });
     
     const handleCreate = () => {
@@ -214,8 +209,39 @@ export default function ManageConvocationCeremoniesPage() {
         setIsFormOpen(true);
     };
 
+    const columns: DataTableColumn<ConvocationCeremony>[] = [
+        { key: 'name', header: 'Event', cell: (c) => <span className="font-medium">{c.convocation_name}</span>, sortValue: (c) => c.convocation_name },
+        { key: 'date', header: 'Date', cell: (c) => <span className="whitespace-nowrap">{c.held_on?.slice(0, 10)}</span>, sortValue: (c) => c.held_on },
+        { key: 'cutoff', header: 'List cutoff', cell: (c) => <span className="whitespace-nowrap">{c.list_cutoff_at?.slice(0, 10) ?? 'Not set'}</span>, optional: 'hidden' },
+        { key: 'finalized', header: 'List finalized', cell: (c) => <span className="whitespace-nowrap">{c.list_finalized_at?.slice(0, 16) ?? 'No'}</span>, optional: 'shown' },
+        { key: 'sessions', header: 'Sessions', align: 'right', cell: (c) => c.session_count, optional: 'hidden' },
+        { key: 'seats', header: 'Student seats', align: 'right', cell: (c) => c.student_seats, optional: 'shown' },
+        { key: 'price', header: 'Parent seat (LKR)', align: 'right', cell: (c) => Number(c.parent_seat_price || 750).toLocaleString(), optional: 'hidden' },
+        { key: 'tokens', header: 'Tokens', align: 'right', cell: (c) => c.refreshment_tokens || '0', optional: 'hidden' },
+        { key: 'booking', header: 'Booking', cell: (c) => <StatusBadge status={bookingOf(c)} tone={bookingOf(c) === 'Open' ? 'success' : 'neutral'} /> },
+        {
+            key: 'actions', header: 'Actions', align: 'right',
+            cell: (c) => (
+                <div className="flex flex-wrap items-center justify-end gap-1">
+                    {CEREMONY_PAGES.map(({ label, icon: Icon, href }) => (
+                        <Button key={label} asChild variant="outline" size="sm">
+                            <Link href={href(c.id)}><Icon className="mr-2 h-4 w-4" />{label}</Link>
+                        </Button>
+                    ))}
+                    <FinalReportButton convocationId={String(c.id)} sessionCount={Number(c.session_count)} />
+                    <FinalizeListButton convocationId={String(c.id)} finalizedAt={c.list_finalized_at} />
+                    <Button variant="outline" size="sm" onClick={() => { setCeremonyForUpload(c); setIsUploadDialogOpen(true); }}>
+                        <FileUp className="mr-2 h-4 w-4" />CSV Upload
+                    </Button>
+                    <RowButton label={`Edit ${c.convocation_name}`} icon={Edit} onClick={() => handleEdit(c)} />
+                    <RowButton label={`Delete ${c.convocation_name}`} icon={Trash2} destructive onClick={() => setCeremonyToDelete(c)} />
+                </div>
+            ),
+        },
+    ];
+
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
+        <div className="p-4 md:p-8 space-y-8 pb-20">
             <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -237,133 +263,33 @@ export default function ManageConvocationCeremoniesPage() {
                 convocationName={ceremonyForUpload?.convocation_name || ''}
             />
 
-            <AlertDialog open={!!ceremonyToDelete} onOpenChange={() => setCeremonyToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete "{ceremonyToDelete?.convocation_name}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(ceremonyToDelete!.id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={ceremonyToDelete !== null} onOpenChange={(open) => !open && setCeremonyToDelete(null)}
+                title="Delete this ceremony?" description={`"${ceremonyToDelete?.convocation_name}" is deleted for good.`}
+                confirmLabel="Delete ceremony" destructive
+                onConfirm={async () => {
+                    await deleteConvocationCeremony(ceremonyToDelete!.id);
+                    queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
+                    toast({ title: 'Ceremony deleted' });
+                }} />
 
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                    <h1 className="text-3xl font-headline font-semibold">Manage Convocation Ceremonies</h1>
-                    <p className="text-muted-foreground">View, create, and manage convocation events.</p>
-                </div>
-                <Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add New Ceremony</Button>
-            </header>
+            <PageHeader title="Convocation Ceremonies" description="Every convocation, its seats, and its student list."
+                actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add Ceremony</Button>} />
 
-            <Card className="shadow-lg">
-                <CardHeader>
-                    <CardTitle>All Ceremonies</CardTitle>
-                    <CardDescription>{isLoading ? "Loading..." : `${ceremonies?.length || 0} ceremonies found.`}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                     {isLoading ? (
-                        <div className="space-y-2">
-                            <Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" />
-                        </div>
-                    ) : isError ? (
-                         <div className="p-4 text-destructive"><AlertTriangle className="inline-block mr-2" />Error: {(error as Error).message}</div>
-                    ) : (
-                        <div className="relative w-full overflow-auto border rounded-lg">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Event Name</TableHead>
-                                        <TableHead>Date</TableHead>
-                                        <TableHead>List Cutoff</TableHead>
-                                        <TableHead>Finalized</TableHead>
-                                        <TableHead>Sessions</TableHead>
-                                        <TableHead>Student Seats</TableHead>
-                                        <TableHead>Parent Seat Price</TableHead>
-                                        <TableHead>Refreshment Tokens</TableHead>
-                                        <TableHead>Booking Status</TableHead>
-                                        <TableHead className="text-right">Actions</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {ceremonies && ceremonies.length > 0 ? (
-                                        ceremonies.map(c => (
-                                            <TableRow key={c.id}>
-                                                <TableCell className="font-medium">{c.convocation_name}</TableCell>
-                                                <TableCell>{format(new Date(c.held_on), 'PPP')}</TableCell>
-                                                <TableCell>
-                                                    {c.list_cutoff_at ? (
-                                                        <div className="flex flex-col">
-                                                            <span>{format(new Date(c.list_cutoff_at.replace(' ', 'T')), 'PPP')}</span>
-                                                        </div>
-                                                    ) : <span className="text-muted-foreground">Not set</span>}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {c.list_finalized_at ? (
-                                                        <div className="flex flex-col">
-                                                            <span>{format(new Date(c.list_finalized_at.replace(' ', 'T')), 'PPP')}</span>
-                                                            <span className="text-xs text-muted-foreground">{format(new Date(c.list_finalized_at.replace(' ', 'T')), 'p')}</span>
-                                                        </div>
-                                                    ) : <span className="text-muted-foreground">Not finalized</span>}
-                                                </TableCell>
-                                                <TableCell>{c.session_count}</TableCell>
-                                                <TableCell>{c.student_seats}</TableCell>
-                                                <TableCell>LKR {Number(c.parent_seat_price || 750).toLocaleString()}</TableCell>
-                                                <TableCell>{c.refreshment_tokens || '0'}</TableCell>
-                                                <TableCell>
-                                                    <Badge variant={String(c.accept_booking) === '1' ? 'default' : 'secondary'}>
-                                                        {String(c.accept_booking) === '1' ? 'Open' : 'Closed'}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-right space-x-1">
-                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation?ceremonyId=${c.id}`}>
-                                                            <Users className="mr-2 h-4 w-4" /> Registrations
-                                                        </Link>
-                                                    </Button>
-                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation-generate?ceremonyId=${c.id}`}>
-                                                            <Award className="mr-2 h-4 w-4" /> Generate
-                                                        </Link>
-                                                    </Button>
-                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation-ceremonies/${c.id}`}>
-                                                            <Package className="mr-2 h-4 w-4" /> Packages
-                                                        </Link>
-                                                    </Button>
-                                                    <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation-medals?ceremonyId=${c.id}`}>
-                                                            <Medal className="mr-2 h-4 w-4" /> Medals
-                                                        </Link>
-                                                    </Button>
-                                                    <FinalReportButton convocationId={String(c.id)} sessionCount={Number(c.session_count)} />
-                                                    <FinalizeListButton convocationId={String(c.id)} finalizedAt={c.list_finalized_at} />
-                                                    <Button variant="outline" size="sm" onClick={() => {
-                                                        setCeremonyForUpload(c);
-                                                        setIsUploadDialogOpen(true);
-                                                    }}>
-                                                        <FileUp className="mr-2 h-4 w-4" /> CSV Upload
-                                                    </Button>
-                                                    <Button variant="ghost" size="icon" onClick={() => handleEdit(c)}><Edit className="h-4 w-4"/></Button>
-                                                    <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setCeremonyToDelete(c)}><Trash2 className="h-4 w-4"/></Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    ) : (
-                                        <TableRow>
-                                            <TableCell colSpan={10} className="text-center h-24">No ceremonies found.</TableCell>
-                                        </TableRow>
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+            <DataTable
+                rows={ceremonies.data}
+                columns={columns}
+                getRowId={(c) => String(c.id)}
+                rowAction={(c) => () => handleEdit(c)}
+                saveColumnsAs="convocation-ceremonies"
+                loading={ceremonies.isPending}
+                error={ceremonies.error?.message}
+                onRetry={ceremonies.refetch}
+                searchText={(c) => c.convocation_name}
+                searchPlaceholder="Search by name"
+                filters={[{ key: 'booking', label: 'Booking', value: bookingOf, options: ['Open', 'Closed'] }]}
+                emptyTitle="No ceremonies yet"
+                emptyDescription="Use Add Ceremony to add the first one."
+            />
         </div>
     );
 }

@@ -4,6 +4,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { useConfirm } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -27,17 +28,6 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { LMS_API_URL } from '@/lib/config';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 
 const ITEMS_PER_PAGE = 25;
 const LOCAL_STORAGE_KEY = 'deliveryOrderDefaults';
@@ -468,6 +458,7 @@ const BatchReminderDialog = ({
     const [isBulkSendingSms, setIsBulkSendingSms] = useState(false);
     const [bulkProgress, setBulkProgress] = useState<{ total: number; sent: number; failed: number } | null>(null);
 
+    const { confirm, confirmDialog } = useConfirm();
     const validPhoneStudents = useMemo(() => {
         return students.filter(s => !!s.telephone_1);
     }, [students]);
@@ -492,11 +483,15 @@ const BatchReminderDialog = ({
         setSentStudentIds(prev => new Set(prev).add(student.username || student.student_id));
     };
 
-    const handleBulkSendSMS = async () => {
-        if (!confirm(`Are you sure you want to send SMS to ${validPhoneStudents.length} students?`)) {
-            return;
-        }
+    const handleBulkSendSMS = () => confirm({
+        title: `Send an SMS to ${validPhoneStudents.length} students?`,
+        description: `Each student in ${selectedBatch.name} with a phone number gets this reminder. A sent SMS cannot be taken back.`,
+        confirmLabel: 'Send SMS',
+        // Not awaited: the popup closes and the progress shows behind it
+        onConfirm: () => { void sendBulkSMS(); },
+    });
 
+    const sendBulkSMS = async () => {
         setIsBulkSendingSms(true);
         setBulkProgress({ total: validPhoneStudents.length, sent: 0, failed: 0 });
 
@@ -658,6 +653,7 @@ const BatchReminderDialog = ({
                     </DialogClose>
                 </DialogFooter>
             </DialogContent>
+            {confirmDialog}
         </Dialog>
     );
 };
@@ -699,10 +695,9 @@ const ReceivedStatusCell = ({ order, selectedBatch }: { order: DeliveryOrder, se
             toast({ title: 'Status Updated', description: `Order for ${order.full_name} marked as ${variables.status}.` });
             queryClient.invalidateQueries({ queryKey: ['deliveryOrdersByCourse', selectedBatch.courseCode] });
         },
-        onError: (error: Error) => {
-            toast({ variant: 'destructive', title: 'Update Failed', description: error.message });
-        }
     });
+
+    const { confirm, confirmDialog } = useConfirm();
 
     if (!order) {
         return <span className="text-xs text-muted-foreground">--</span>;
@@ -721,27 +716,15 @@ const ReceivedStatusCell = ({ order, selectedBatch }: { order: DeliveryOrder, se
                 {order.received_date && (
                     <span className="text-xs text-muted-foreground">{format(new Date(order.received_date), 'yyyy-MM-dd')}</span>
                 )}
-                 <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                        <Button size="xs" variant="ghost" className="h-auto p-1 text-xs text-muted-foreground" disabled={updateStatusMutation.isPending}>
-                            Revert
-                        </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>Revert Status?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                Are you sure you want to change the status for {order.full_name} back to "Not Received"?
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => updateStatusMutation.mutate({ orderId: order.id, status: 'Not Received' })}>
-                                Confirm Revert
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                 <Button size="xs" variant="ghost" className="h-auto p-1 text-xs text-muted-foreground" onClick={() => confirm({
+                     title: 'Set back to "Not Received"?',
+                     description: `Order of ${order.full_name}. You can mark it as received again later.`,
+                     confirmLabel: 'Set to Not Received',
+                     onConfirm: () => updateStatusMutation.mutateAsync({ orderId: order.id, status: 'Not Received' }),
+                 })}>
+                     Revert
+                 </Button>
+                 {confirmDialog}
             </div>
         );
     }
@@ -749,27 +732,15 @@ const ReceivedStatusCell = ({ order, selectedBatch }: { order: DeliveryOrder, se
     return (
          <div className="flex flex-col items-start gap-2">
             <Badge variant="secondary">{order.order_recived_status || "Not yet received"}</Badge>
-             <AlertDialog>
-                <AlertDialogTrigger asChild>
-                    <Button size="sm" variant="outline" disabled={updateStatusMutation.isPending}>
-                        Mark as Received
-                    </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Confirm Reception</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Are you sure you want to mark this order for {order.full_name} as "Received"? This action can be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => updateStatusMutation.mutate({ orderId: order.id, status: 'Received' })}>
-                            Confirm
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+             <Button size="sm" variant="outline" onClick={() => confirm({
+                 title: 'Mark this order as received?',
+                 description: `Order of ${order.full_name}. You can revert this later.`,
+                 confirmLabel: 'Mark as received',
+                 onConfirm: () => updateStatusMutation.mutateAsync({ orderId: order.id, status: 'Received' }),
+             })}>
+                 Mark as Received
+             </Button>
+             {confirmDialog}
         </div>
     );
 };

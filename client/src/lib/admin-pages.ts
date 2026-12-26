@@ -20,7 +20,6 @@ export const ADMIN_PAGES: AdminPage[] = [
         ['/admin/tickets', 'Tickets', "Read and answer student support tickets."],
         ['/admin/tickets/categories', 'Ticket Categories', "Manage departments, icons, and issue categories for support tickets."],
         ['/admin/tickets/performance', 'Staff Performance', "See how many tickets each staff member handles."],
-        ['/admin/chat', 'Chats', "Live chats with students."],
         ['/admin/manage/leads', 'Lead Management', "Track student inquiries, manage conversion stages, and view CRM statistics."],
     ]),
     ...group('Student Management', [

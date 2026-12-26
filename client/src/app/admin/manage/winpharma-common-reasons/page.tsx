@@ -8,31 +8,20 @@ import {
     updateWinpharmaCommonReason,
     deleteWinpharmaCommonReason
 } from '@/lib/actions/games';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Edit2, Trash2, Loader2, MessageSquareQuote } from 'lucide-react';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, type DataTableColumn } from '@/components/admin/ui';
+import { Plus, Edit2, Trash2, Loader2 } from 'lucide-react';
 import {
     Dialog,
     DialogContent,
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Textarea } from '@/components/ui/textarea';
+
+type Reason = { id: string | number; reason: string };
 
 export default function WinPharmaCommonReasonsPage() {
     const queryClient = useQueryClient();
@@ -40,15 +29,14 @@ export default function WinPharmaCommonReasonsPage() {
     // Dialog States
     const [isAddOpen, setIsAddOpen] = useState(false);
     const [isEditOpen, setIsEditOpen] = useState(false);
-    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
     // Form States
     const [newReasonText, setNewReasonText] = useState("");
     const [editReasonData, setEditReasonData] = useState<{ id: string | number, reason: string } | null>(null);
-    const [deleteId, setDeleteId] = useState<string | number | null>(null);
+    const [toDelete, setToDelete] = useState<Reason | null>(null);
 
     // Fetch Data
-    const { data: commonReasons = [], isLoading } = useQuery({
+    const reasons = useQuery<Reason[]>({
         queryKey: ['winpharmaCommonReasons'],
         queryFn: getWinpharmaCommonReasons,
     });
@@ -90,17 +78,6 @@ export default function WinPharmaCommonReasonsPage() {
         onError: (err: any) => toast({ variant: "destructive", title: "Error", description: err.message })
     });
 
-    const deleteMutation = useMutation({
-        mutationFn: (id: string | number) => deleteWinpharmaCommonReason(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['winpharmaCommonReasons'] });
-            toast({ title: "Reason Deleted", description: "The reason has been removed permanently." });
-            setIsDeleteOpen(false);
-            setDeleteId(null);
-        },
-        onError: (err: any) => toast({ variant: "destructive", title: "Error", description: err.message })
-    });
-
     // Handlers
     const handleCreate = (e: React.FormEvent) => {
         e.preventDefault();
@@ -114,96 +91,43 @@ export default function WinPharmaCommonReasonsPage() {
         updateMutation.mutate(editReasonData);
     };
 
-    const handleDelete = () => {
-        if (deleteId) deleteMutation.mutate(deleteId);
+    const openEdit = (item: Reason) => {
+        setEditReasonData(item);
+        setIsEditOpen(true);
     };
 
-    if (isLoading) {
-        return (
-            <div className="p-8 space-y-6">
-                <Skeleton className="h-20 w-full rounded-2xl" />
-                <Skeleton className="h-96 w-full rounded-2xl" />
-            </div>
-        );
-    }
+    const columns: DataTableColumn<Reason>[] = [
+        { key: "id", header: "#", cell: (item) => <span className="text-muted-foreground">{item.id}</span>, sortValue: (item) => Number(item.id) },
+        { key: "reason", header: "Reason", cell: (item) => <div className="font-medium md:line-clamp-2" title={item.reason}>{item.reason}</div>, sortValue: (item) => item.reason },
+        {
+            key: "actions", header: "Actions", align: "right",
+            cell: (item) => (
+                <RowButtons>
+                    <RowButton label={`Edit reason ${item.id}`} icon={Edit2} onClick={() => openEdit(item)} />
+                    <RowButton label={`Delete reason ${item.id}`} icon={Trash2} destructive onClick={() => setToDelete(item)} />
+                </RowButtons>
+            ),
+        },
+    ];
 
     return (
-        <div className="p-4 md:p-8 space-y-8 w-full">
-            <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-                <div className="space-y-1">
-                    <h1 className="text-2xl md:text-3xl font-black tracking-tight text-foreground flex items-center gap-3">
-                        <MessageSquareQuote className="h-8 w-8 text-primary" /> Common Reasons Library
-                    </h1>
-                    <p className="text-muted-foreground font-medium text-sm">
-                        Manage standardized feedback templates for student submissions.
-                    </p>
-                </div>
-                <Button 
-                    onClick={() => setIsAddOpen(true)}
-                    className="h-12 px-6 rounded-xl bg-primary hover:bg-[#0092A8] text-white font-bold"
-                >
-                    <Plus className="h-5 w-5 mr-2" /> Add New Reason
-                </Button>
-            </header>
+        <div className="space-y-8 p-4 pb-20 md:p-8">
+            <PageHeader title="Common Reasons" description="Ready-made feedback to pick when grading WinPharma submissions."
+                actions={<Button onClick={() => setIsAddOpen(true)}><Plus className="mr-2 h-4 w-4" />Add Reason</Button>} />
 
-            <Card className="border-none shadow-xl ring-1 ring-black/5 rounded-3xl overflow-hidden bg-white dark:bg-zinc-950">
-                <CardHeader className="p-6 border-b border-zinc-100 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/20">
-                    <h2 className="text-sm font-bold uppercase tracking-widest text-muted-foreground mt-0">Configured Templates</h2>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="bg-zinc-50/50 dark:bg-zinc-900/50 border-zinc-100 dark:border-zinc-800">
-                                <TableHead className="w-[100px] font-black uppercase text-[11px] tracking-widest pl-8">ID</TableHead>
-                                <TableHead className="font-black uppercase text-[11px] tracking-widest">Reason Text</TableHead>
-                                <TableHead className="w-[200px] text-right pr-8 font-black uppercase text-[11px] tracking-widest">Actions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {commonReasons.length === 0 ? (
-                                <TableRow>
-                                    <TableCell colSpan={3} className="h-32 text-center text-muted-foreground font-medium">
-                                        No reasons configured. Click "Add New Reason" to start.
-                                    </TableCell>
-                                </TableRow>
-                            ) : (
-                                commonReasons.map((item: any) => (
-                                    <TableRow key={item.id} className="border-zinc-100 dark:border-zinc-800 group transition-colors">
-                                        <TableCell className="font-medium text-muted-foreground pl-8">{item.id}</TableCell>
-                                        <TableCell className="font-semibold text-foreground py-4">
-                                            {item.reason}
-                                        </TableCell>
-                                        <TableCell className="text-right pr-8 space-x-2">
-                                            <Button 
-                                                variant="outline" 
-                                                size="sm" 
-                                                onClick={() => {
-                                                    setEditReasonData(item);
-                                                    setIsEditOpen(true);
-                                                }}
-                                                className="rounded-lg h-9 bg-transparent border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                                            >
-                                                <Edit2 className="h-4 w-4" />
-                                            </Button>
-                                            <Button 
-                                                variant="outline" 
-                                                size="sm" 
-                                                onClick={() => {
-                                                    setDeleteId(item.id);
-                                                    setIsDeleteOpen(true);
-                                                }}
-                                                className="rounded-lg h-9 bg-transparent border-red-200 dark:border-red-900/50 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950 dark:text-red-400"
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
+            <DataTable
+                rows={reasons.data}
+                columns={columns}
+                getRowId={(item) => String(item.id)}
+                rowAction={(item) => () => openEdit(item)}
+                loading={reasons.isPending}
+                error={reasons.error?.message}
+                onRetry={reasons.refetch}
+                searchText={(item) => item.reason}
+                searchPlaceholder="Search reasons"
+                emptyTitle="No reasons yet"
+                emptyDescription="Use Add Reason to add the first one."
+            />
 
             {/* CREATE DIALOG */}
             <Dialog open={isAddOpen} onOpenChange={(open) => {
@@ -268,28 +192,14 @@ export default function WinPharmaCommonReasonsPage() {
                 </DialogContent>
             </Dialog>
 
-            {/* DELETE ALERT */}
-            <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-                <AlertDialogContent className="rounded-[2rem] border-none shadow-2xl bg-background">
-                    <AlertDialogHeader>
-                        <AlertDialogTitle className="text-xl font-black">Are you absolutely sure?</AlertDialogTitle>
-                        <AlertDialogDescription className="font-medium">
-                            This action cannot be undone. This will permanently delete the common reason from the database and it will no longer be available in the grading console.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter className="mt-6">
-                        <AlertDialogCancel className="rounded-xl border-none bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 font-bold">Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={(e) => { e.preventDefault(); handleDelete(); }}
-                            disabled={deleteMutation.isPending}
-                            className="rounded-xl bg-red-600 text-white hover:bg-red-700 font-bold"
-                        >
-                            {deleteMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                            Delete Forever
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}
+                title="Delete this reason?" description={`"${toDelete?.reason}" can no longer be picked when grading.`}
+                confirmLabel="Delete reason" destructive
+                onConfirm={async () => {
+                    await deleteWinpharmaCommonReason(toDelete!.id);
+                    queryClient.invalidateQueries({ queryKey: ['winpharmaCommonReasons'] });
+                    toast({ title: "Reason deleted" });
+                }} />
         </div>
     );
 }

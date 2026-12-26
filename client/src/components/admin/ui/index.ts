@@ -1,8 +1,10 @@
-export { ConfirmDialog } from "./ConfirmDialog";
-export { DataTable, type DataTableColumn, type DataTableFilter, type DataTableRemote } from "./DataTable";
+export { ConfirmDialog, useConfirm } from "./ConfirmDialog";
+export { DataTable, type DataTableColumn, type DataTableFilter, type DataTableGrouping, type DataTableRemote } from "./DataTable";
 export { EmptyState } from "./EmptyState";
+export { FormDialog } from "./FormDialog";
 export { FormField, FormSection } from "./FormSection";
 export { PageHeader } from "./PageHeader";
+export { RowButton, RowButtons } from "./RowButton";
 export { StatCard } from "./StatCard";
 export { StatusBadge } from "./StatusBadge";
 export { newTableQuery, type TableQuery } from "./table-state";

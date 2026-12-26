@@ -10,10 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-    AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
+import { useConfirm } from '@/components/admin/ui';
 import { toast } from '@/hooks/use-toast';
 import { getParentCourseList } from '@/lib/actions/courses';
 import { getConvocationMedalTypes } from '@/lib/actions/certificates';
@@ -111,13 +108,13 @@ export function MedalRulesSection({ convocationId }: { convocationId: string }) 
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ['medalSettings', convocationId] }),
         onError: (e: Error) => toast({ variant: 'destructive', title: 'Could not change mode', description: e.message }),
     });
+    const { confirm, confirmDialog } = useConfirm();
     const generate = useMutation({
         mutationFn: () => generateMedals(convocationId),
         onSuccess: r => {
             queryClient.invalidateQueries({ queryKey: ['medalSettings', convocationId] });
             toast({ title: 'Medals generated', description: `${r.inserted} auto medals for ${r.batches} batches` });
         },
-        onError: (e: Error) => toast({ variant: 'destructive', title: 'Generate failed', description: e.message }),
     });
     const report = useMutation({
         mutationFn: () => getMedalReport(convocationId),
@@ -157,27 +154,18 @@ export function MedalRulesSection({ convocationId }: { convocationId: string }) 
                         </SelectContent>
                     </Select>
                     {current === 'generate' && (
-                        <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                                <Button size="sm" disabled={generate.isPending}>
-                                    {generate.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wand2 className="h-4 w-4 mr-1" />}
-                                    Generate medals
-                                </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                                <AlertDialogHeader>
-                                    <AlertDialogTitle>Generate medals?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                        Auto medals of every booking in this convocation are replaced from the current results.
-                                        Merit medals and hand-edited medals are kept.
-                                    </AlertDialogDescription>
-                                </AlertDialogHeader>
-                                <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={() => generate.mutate()}>Generate</AlertDialogAction>
-                                </AlertDialogFooter>
-                            </AlertDialogContent>
-                        </AlertDialog>
+                        <>
+                            <Button size="sm" disabled={generate.isPending} onClick={() => confirm({
+                                title: 'Generate medals?',
+                                description: 'Auto medals of every booking in this convocation are replaced from the current results. Merit medals and hand-edited medals are kept.',
+                                confirmLabel: 'Generate medals',
+                                onConfirm: () => generate.mutateAsync(),
+                            })}>
+                                {generate.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Wand2 className="h-4 w-4 mr-1" />}
+                                Generate medals
+                            </Button>
+                            {confirmDialog}
+                        </>
                     )}
                     <Button size="sm" variant="outline" disabled={report.isPending} onClick={() => report.mutate()}>
                         {report.isPending ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Download className="h-4 w-4 mr-1" />}

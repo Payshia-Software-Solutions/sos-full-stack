@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { statusTone } from './status';
-import { compareValues, filterRows, pageBounds } from './table-state';
+import { compareValues, filterRows, groupRows, pageBounds, sumRows } from './table-state';
 
 describe('statusTone', () => {
   it('ignores case, spaces and underscores', () => {
@@ -29,6 +29,13 @@ describe('table state', () => {
     expect(sort(true)).toEqual(['PA10', 'PA9', null]);
     expect(compareValues(9, 10, false)).toBeLessThan(0);
     expect(compareValues(0, null, false)).toBeLessThan(0);
+  });
+  it('groups in label order with unlabelled rows last', () => {
+    const groups = groupRows([{ c: 'B', n: 1 }, { c: null, n: 2 }, { c: 'A', n: 3 }, { c: 'B', n: 4 }], (r) => r.c);
+    expect(groups.map((g) => [g.label, g.rows.map((r) => r.n)])).toEqual([['A', [3]], ['B', [1, 4]], ['None', [2]]]);
+  });
+  it('adds up numbers and number text, and skips the rest', () => {
+    expect(sumRows([1, '2.5', null, 'x'], (v) => v)).toBe(3.5);
   });
   it('keeps the page inside the list', () => {
     expect(pageBounds(120, 3, 50)).toEqual({ page: 3, pageCount: 3, start: 100, end: 120 });

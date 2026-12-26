@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { ThemePicker } from "@/components/admin/ThemePicker";
 import { toast } from "@/hooks/use-toast";
 import { Save, Bell, Shield, Send } from "lucide-react";
 
@@ -68,6 +69,16 @@ export default function AdminSettingsPage() {
         <h1 className="text-3xl font-headline font-semibold">Admin Settings</h1>
         <p className="text-muted-foreground">Configure system-wide settings for the admin panel.</p>
       </header>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Theme</CardTitle>
+          <CardDescription>Changes the admin side in this browser only. It applies at once, no need to save.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ThemePicker />
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <Card className="lg:col-span-2 shadow-lg">

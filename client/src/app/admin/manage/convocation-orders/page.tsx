@@ -14,17 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { AlertTriangle, CheckCircle, ClipboardList, Loader2, XCircle, Swords, Gem, Heart, FileDown, Brain } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from '@/components/admin/ui';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -196,7 +186,7 @@ const GameInfoCell = ({ studentNumber, convocationCourseIds }: { studentNumber: 
 // --- Action Component ---
 const EligibilityStatusCell = ({ registration }: { registration: FilteredConvocationRegistration }) => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
-    const [dialogContent, setDialogContent] = useState<{ title: string, description: React.ReactNode, onConfirm?: () => void }>({});
+    const [dialogContent, setDialogContent] = useState<{ title: string, description: React.ReactNode, onConfirm: () => Promise<unknown> } | null>(null);
     const queryClient = useQueryClient();
 
     const { data: fullStudentData, isLoading, isError, isFetching } = useQuery<FullStudentData, Error>({
@@ -224,7 +214,7 @@ const EligibilityStatusCell = ({ registration }: { registration: FilteredConvoca
         return { newEligibleEnrollments: newEnrollments, isUpdateAvailable: newEnrollments.length > 0 };
     }, [fullStudentData, registration.course_id]);
 
-    const { mutate: updateCourses, isPending: isUpdating } = useMutation({
+    const { mutateAsync: updateCourses } = useMutation({
         mutationFn: (payload: UpdateConvocationCoursesPayload) => updateConvocationCourses(payload),
         onSuccess: (data) => {
             toast({
@@ -232,15 +222,7 @@ const EligibilityStatusCell = ({ registration }: { registration: FilteredConvoca
                 description: data.message,
             });
             queryClient.invalidateQueries({ queryKey: ['filteredConvocation'] });
-            setIsDialogOpen(false);
         },
-        onError: (error: Error) => {
-            toast({
-                variant: 'destructive',
-                title: 'Update Failed',
-                description: error.message,
-            });
-        }
     });
 
     const openUpdateDialog = () => {
@@ -253,17 +235,17 @@ const EligibilityStatusCell = ({ registration }: { registration: FilteredConvoca
             const allCourseIds = [...currentCourses, ...newEligibleCourseIds];
             const allCourseIdsAsNumbers = allCourseIds.map(id => parseInt(id, 10)).filter(id => !isNaN(id));
 
-            updateCourses({
+            return updateCourses({
                 registrationId: registration.registration_id,
                 courseIds: allCourseIdsAsNumbers,
             });
         };
 
         setDialogContent({
-            title: "Update Available",
+            title: "Add these courses to the booking?",
             description: (
                  <div className="text-sm">
-                    <p className="mb-3">This student is eligible for the following additional course(s). Do you want to add them to this convocation booking?</p>
+                    <p className="mb-3">The student is now eligible for them, and they are not in the booking yet.</p>
                     <div className="space-y-4 rounded-md border bg-muted/50 p-3 max-h-60 overflow-y-auto">
                         {newEligibleEnrollments.map(enrollment => (
                             <div key={enrollment.parent_course_id}>
@@ -306,23 +288,7 @@ const EligibilityStatusCell = ({ registration }: { registration: FilteredConvoca
     if (isUpdateAvailable) {
         return (
             <>
-                <AlertDialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>{dialogContent.title}</AlertDialogTitle>
-                             <AlertDialogDescription asChild>
-                                {dialogContent.description || <div />}
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel disabled={isUpdating}>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={dialogContent.onConfirm} disabled={isUpdating}>
-                                {isUpdating && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                Update Booking
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                {dialogContent && <ConfirmDialog {...dialogContent} open={isDialogOpen} onOpenChange={setIsDialogOpen} confirmLabel="Update booking" />}
                 <Button variant="default" size="sm" onClick={openUpdateDialog}>Update Available</Button>
             </>
         );

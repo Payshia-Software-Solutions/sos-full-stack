@@ -10,7 +10,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/hooks/use-toast';
@@ -115,9 +115,7 @@ export default function ManageItemsPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['mediMindItems'] });
             toast({ title: 'Item Deleted' });
-            setItemToDelete(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Delete Failed', description: err.message }),
     });
     
     const filteredItems = useMemo(() => {
@@ -167,20 +165,15 @@ export default function ManageItemsPage() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={!!itemToDelete} onOpenChange={() => setItemToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete "{itemToDelete?.medicine_name}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isMutating}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(itemToDelete!.id)} disabled={isMutating}>
-                             {isMutating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!itemToDelete}
+                onOpenChange={() => setItemToDelete(null)}
+                title={`Delete "${itemToDelete?.medicine_name}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete item"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(itemToDelete!.id)}
+            />
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>

@@ -16,16 +16,7 @@ import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { searchStudents, getStudentFullInfo, updateUserStatus } from '@/lib/actions/users';
 import type { StudentSearchResult, FullStudentData, StudentBalance, StudentEnrollment, DeliveryOrder, CertificateRecord, ApiPaymentRecord } from '@/lib/types';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from '@/components/admin/ui';
 
 
 // --- End Type Definitions ---
@@ -350,13 +341,6 @@ export default function AdminQuickLinksPage() {
                     }
                 };
             });
-            setStatusConfirmOpen(false);
-        } catch (err: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Update Failed',
-                description: err.message || 'Failed to update user status.',
-            });
         } finally {
             setIsUpdatingStatus(false);
         }
@@ -525,40 +509,15 @@ export default function AdminQuickLinksPage() {
             )}
 
             {/* Status Change Confirmation Dialog */}
-            <AlertDialog open={statusConfirmOpen} onOpenChange={setStatusConfirmOpen}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle className={targetStatus === 'Inactive' ? 'text-rose-500' : 'text-emerald-500'}>
-                            {targetStatus === 'Inactive' ? 'Deactivate Student Account' : 'Activate Student Account'}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription className="space-y-2">
-                            <span>
-                                Are you sure you want to mark <strong>{studentData?.studentInfo?.full_name}</strong> ({studentData?.studentInfo?.student_id}) as <strong>{targetStatus}</strong>?
-                            </span>
-                            {targetStatus === 'Inactive' ? (
-                                <span className="block text-xs text-rose-400 mt-2">
-                                    The student will be blocked from logging into the portal immediately.
-                                </span>
-                            ) : (
-                                <span className="block text-xs text-emerald-400 mt-2">
-                                    The student will regain access and be allowed to log into the portal.
-                                </span>
-                            )}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isUpdatingStatus}>Cancel</AlertDialogCancel>
-                        <Button
-                            variant={targetStatus === 'Inactive' ? 'destructive' : 'default'}
-                            onClick={handleConfirmStatusChange}
-                            disabled={isUpdatingStatus}
-                        >
-                            {isUpdatingStatus && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                            Confirm {targetStatus}
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={statusConfirmOpen}
+                onOpenChange={setStatusConfirmOpen}
+                title={`${targetStatus === 'Inactive' ? 'Deactivate' : 'Activate'} the account of ${studentData?.studentInfo?.full_name}?`}
+                description={`${studentData?.studentInfo?.student_id} ${targetStatus === 'Inactive' ? 'can no longer log in to the portal, starting now.' : 'can log in to the portal again.'}`}
+                confirmLabel={targetStatus === 'Inactive' ? 'Deactivate account' : 'Activate account'}
+                destructive={targetStatus === 'Inactive'}
+                onConfirm={handleConfirmStatusChange}
+            />
         </div>
     );
 }

@@ -411,13 +411,6 @@ export const getChats = async (studentNumber: string): Promise<Chat[]> => {
     }
 };
 
-export const getAdminChats = async (): Promise<Chat[]> => {
-    const endpoint = '/chats';
-    const apiChats = await apiFetch<ApiChat[]>(endpoint);
-    if (!apiChats) return [];
-    return apiChats.map(mapApiChatToChat);
-};
-
 export const getChat = async (id: string): Promise<Chat> => {
     const apiChat = await apiFetch<ApiChat>(`/chats/${id}`);
     return mapApiChatToChat(apiChat);

@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Check, Copy, CreditCard, Download, Plus, Users } from "lucide-react";
 import {
-  ConfirmDialog, DataTable, EmptyState, FormField, FormSection, PageHeader, StatCard, StatusBadge,
+  ConfirmDialog, DataTable, EmptyState, FormDialog, FormField, FormSection, PageHeader, StatCard, StatusBadge,
   type DataTableColumn,
 } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ const SECTIONS = [
   ["status-badge", "StatusBadge"],
   ["data-table", "DataTable"],
   ["empty-state", "EmptyState"],
+  ["popups", "Popups"],
+  ["form-dialog", "FormDialog"],
   ["confirm-dialog", "ConfirmDialog"],
   ["form-section", "FormSection"],
 ] as const;
@@ -55,9 +57,14 @@ const PAYMENTS: SamplePayment[] = Array.from({ length: 23 }, (_, i) => ({
 const PAYMENT_COLUMNS: DataTableColumn<SamplePayment>[] = [
   { key: "id", header: "Student ID", cell: (p) => <span className="font-medium">{p.id}</span>, sortValue: (p) => p.id },
   { key: "student", header: "Name", cell: (p) => p.student, sortValue: (p) => p.student },
-  { key: "date", header: "Date", cell: (p) => p.date, sortValue: (p) => p.date },
+  { key: "date", header: "Date", cell: (p) => p.date, sortValue: (p) => p.date, optional: "shown" },
   { key: "status", header: "Status", cell: (p) => <StatusBadge status={p.status} /> },
-  { key: "amount", header: "Amount (LKR)", cell: (p) => p.amount.toLocaleString(), sortValue: (p) => p.amount, align: "right" },
+  { key: "amount", header: "Amount (LKR)", cell: (p) => p.amount.toLocaleString(), sortValue: (p) => p.amount, align: "right", total: true },
+];
+
+const PAYMENT_GROUPINGS = [
+  { key: "status", label: "Status", value: (p: SamplePayment) => p.status },
+  { key: "student", label: "Student", value: (p: SamplePayment) => p.student },
 ];
 
 const PAYMENT_FILTERS = [
@@ -113,12 +120,19 @@ const Note = ({ children }: { children: ReactNode }) => <p className="max-w-3xl 
 export default function DesignGuidePage() {
   const [confirming, setConfirming] = useState(false);
   const [failing, setFailing] = useState(true);
+  const [editing, setEditing] = useState(false);
   const [phone, setPhone] = useState("07712");
 
   const deleteSample = async () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     if (failing) throw new Error("The server did not answer. Try again.");
     toast({ title: "Order deleted", description: "This was a sample. Nothing was changed." });
+  };
+
+  const saveSample = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (failing) throw new Error("The server did not answer. Try again.");
+    toast({ title: "Category saved", description: "This was a sample. Nothing was changed." });
   };
 
   return (
@@ -142,7 +156,7 @@ export default function DesignGuidePage() {
         <div className="min-w-0 space-y-12">
           <Section id="colours" title="Colours">
             <Note>
-              Use these names, such as bg-primary or text-muted-foreground. They change with light and dark mode. Do not write
+              Use these names, such as bg-primary or text-muted-foreground. They change with the theme (Light, Dark, Dimmed, Orange and black). Do not write
               bg-emerald-600, bg-white or #0F766E in a page: those stay the same in dark mode. The values are in globals.css, under .admin-theme.
             </Note>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -246,9 +260,8 @@ export default function DesignGuidePage() {
 
           <Section id="data-table" title="DataTable">
             <Note>
-              Every list of records. Search, filters, sorting, pages, loading, errors and empty lists are built in. Leave out
-              bulkActions for no checkboxes. Define columns and filters outside the component. It keeps all rows in the browser. For
-              more than a few thousand rows pass remote, and let the server search, sort and page: see the Payment Requests page.
+              Every list of records, in the style of Odoo. Filters and groups show as chips in the search box. Ticking rows swaps the
+              search box for the actions. Click 1-8 / 23 to jump to a page. Loading, errors and empty lists are built in.
             </Note>
             <DataTable
               rows={PAYMENTS}
@@ -257,20 +270,36 @@ export default function DesignGuidePage() {
               searchText={searchPayment}
               searchPlaceholder="Search by student ID or name"
               filters={PAYMENT_FILTERS}
+              groupings={PAYMENT_GROUPINGS}
+              rowAction={(p) => () => toast({ title: `Opened ${p.id}`, description: "A real page opens the record here." })}
               pageSize={8}
-              toolbar={<Button variant="outline"><Download className="mr-2 h-4 w-4" />Export</Button>}
+              toolbar={<Button variant="ghost" size="sm"><Download className="mr-2 h-4 w-4" />Export</Button>}
               bulkActions={(selected, clear) => (
                 <Button size="sm" onClick={() => { toast({ title: `${selected.length} approved`, description: "This was a sample. Nothing was changed." }); clear(); }}>
                   Approve
                 </Button>
               )}
             />
+            <Card className="p-4 md:p-6">
+              <ul className="list-disc space-y-1.5 pl-5 text-sm">
+                <li>Put what staff look for first on the left: the name or number, then details. Amounts go on the right with align.</li>
+                <li>One line in each cell. Show 5 to 7 columns and mark the rest optional, so staff can turn them on.</li>
+                <li>Give rowAction when a row has a page or dialog. Keep the name a link too, for the keyboard and new tabs.</li>
+                <li>Use total only for numbers that make sense added up, such as amounts.</li>
+                <li>Start with what needs work: startFilters turns filters on when the page opens, such as Show: Active on Tickets.</li>
+                <li>Icon buttons in a row are RowButton, inside RowButtons. They need a label that names the record, such as Delete Batch 12. Other buttons in a row are h-7. Actions on many rows go in bulkActions.</li>
+                <li>For an export, give toolbar a function: it gets the rows that match the search and filters. Save them with downloadCsv from lib/csv.</li>
+                <li>For more than a few thousand rows pass remote, and let the server search, sort and page, as Payment Requests does. Groups and totals then do not show, because the browser has only one page.</li>
+              </ul>
+            </Card>
             <Card className="overflow-hidden">
               <CodeBlock code={`const columns: DataTableColumn<Payment>[] = [
   { key: "id", header: "Student ID", cell: (p) => p.id, sortValue: (p) => p.id },
   { key: "status", header: "Status", cell: (p) => <StatusBadge status={p.status} /> },
-  { key: "amount", header: "Amount (LKR)", cell: (p) => p.amount.toLocaleString(), sortValue: (p) => p.amount, align: "right" },
+  { key: "amount", header: "Amount (LKR)", cell: (p) => p.amount.toLocaleString(), sortValue: (p) => p.amount, align: "right", total: true },
+  { key: "bank", header: "Bank", cell: (p) => p.bank, optional: "hidden" },
 ];
+const groupings = [{ key: "status", label: "Status", value: (p: Payment) => p.status }];
 const filters = [
   { key: "status", label: "Status", value: (p: Payment) => p.status, options: ["Pending", "Approved", "Rejected"] },
 ];
@@ -288,6 +317,9 @@ const { data, isLoading, error, refetch } = useQuery({ queryKey: ["payments"], q
   searchText={searchText}
   searchPlaceholder="Search by student ID or name"
   filters={filters}
+  groupings={groupings}
+  rowAction={(p) => () => router.push("/admin/payments/" + p.id)}
+  saveColumnsAs="payments"
   bulkActions={(selected, clear) => <Button size="sm" onClick={() => approve(selected).then(clear)}>Approve</Button>}
   emptyTitle="No payment requests"
 />`} />
@@ -309,10 +341,89 @@ const { data, isLoading, error, refetch } = useQuery({ queryKey: ["payments"], q
             </Example>
           </Section>
 
+          <Section id="popups" title="Popups">
+            <Note>Use a popup for one short task, so the person does not lose their place in the list behind it.</Note>
+            <Card className="divide-y">
+              {[
+                ["Add or edit a record with up to about ten fields", "FormDialog"],
+                ["Delete, reject, send, or anything hard to undo", "ConfirmDialog, or useConfirm when a page has several"],
+                ["Say that something worked, or failed outside a popup", "toast"],
+                ["A long form, or something people link to or keep open", "Its own page"],
+              ].map(([need, answer]) => (
+                <div key={need} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 p-4 text-sm">
+                  <span>{need}</span>
+                  <span className="font-medium">{answer}</span>
+                </div>
+              ))}
+            </Card>
+            <Note>
+              Do not use the browser&apos;s confirm(), alert() or prompt(). Do not open a popup from a popup, except a ConfirmDialog.
+              The button names the action, such as &quot;Save category&quot;, not &quot;OK&quot;.
+            </Note>
+          </Section>
+
+          <Section id="form-dialog" title="FormDialog">
+            <Note>
+              The title and the buttons stay in place and the fields scroll. On a phone it fills the screen. It waits for the save, then
+              closes, or shows the error and keeps what was typed. A click beside it does not close it. Sizes: sm for one or two fields,
+              md for most forms, lg for a form with a table in it.
+            </Note>
+            <Example code={`<FormDialog
+  open={editing}
+  onOpenChange={setEditing}
+  title="Edit category"
+  description="Students pick a category when they open a ticket."
+  submitLabel="Save category"
+  onSubmit={() => saveMutation.mutateAsync(values)}
+>
+  <div className="grid gap-4 sm:grid-cols-2">
+    <FormField id="name" label="Name" required>
+      <Input id="name" required />
+    </FormField>
+    <FormField id="order" label="Position in the list">
+      <Input id="order" type="number" />
+    </FormField>
+    <FormField id="about" label="Description" wide>
+      <Textarea id="about" />
+    </FormField>
+  </div>
+</FormDialog>`}>
+              <div className="flex flex-wrap items-center gap-6">
+                <Button onClick={() => setEditing(true)}>Edit category</Button>
+                <div className="flex items-center gap-2">
+                  <Switch id="sample-fail-form" checked={failing} onCheckedChange={setFailing} />
+                  <Label htmlFor="sample-fail-form" className="font-normal">Make the sample fail</Label>
+                </div>
+              </div>
+              <FormDialog
+                open={editing}
+                onOpenChange={setEditing}
+                title="Edit category"
+                description="Students pick a category when they open a ticket."
+                submitLabel="Save category"
+                onSubmit={saveSample}
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <FormField id="guide-category" label="Name" required>
+                    <Input id="guide-category" required defaultValue="Payments" />
+                  </FormField>
+                  <FormField id="guide-order" label="Position in the list">
+                    <Input id="guide-order" type="number" defaultValue={3} />
+                  </FormField>
+                  <FormField id="guide-about" label="Description" wide>
+                    <Textarea id="guide-about" />
+                  </FormField>
+                </div>
+              </FormDialog>
+            </Example>
+          </Section>
+
           <Section id="confirm-dialog" title="ConfirmDialog">
             <Note>
               Before anything that is hard to undo. Name the record and what will be lost. It waits for the work to finish and shows the
-              error if it fails, so with useMutation pass mutateAsync.
+              error if it fails, so with useMutation pass mutateAsync. A page with several actions uses useConfirm: put confirmDialog in the page
+              once, then call confirm with the same props from each button. For an action on many records at once, typeToConfirm="REMOVE"
+              makes the person type that word first.
             </Note>
             <Example code={`<ConfirmDialog
   open={confirming}

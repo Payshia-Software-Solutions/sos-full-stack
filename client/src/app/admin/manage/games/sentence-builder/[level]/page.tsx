@@ -6,7 +6,7 @@ import { useRouter, useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ArrowLeft, PlusCircle, Edit, Trash2, BookText, AlertTriangle, Loader2 } from "lucide-react";
+import { ArrowLeft, PlusCircle, Edit, Trash2, BookText, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,7 +14,7 @@ import { toast } from '@/hooks/use-toast';
 import { Textarea } from '@/components/ui/textarea';
 import { getLevelById, getSentencesByLevel, createSentence, updateSentence, deleteSentence } from '@/lib/actions/sentence-builder';
 import type { Sentence, GameLevel } from '@/lib/types';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Skeleton } from '@/components/ui/skeleton';
 
 const SentenceForm = ({ sentence, onSave, onCancel, isSaving }: { sentence?: Sentence | null; onSave: (data: Omit<Sentence, 'id' | 'words'>) => void; onCancel: () => void; isSaving: boolean; }) => {
@@ -100,8 +100,6 @@ export default function ManageSentencesPage() {
             queryClient.invalidateQueries({ queryKey: ['sentencesForLevel', levelId] });
             toast({ title: 'Sentence Deleted' });
         },
-        onError: (err: Error) => toast({ variant: "destructive", title: 'Delete Failed', description: err.message }),
-        onSettled: () => setSentenceToDelete(null),
     });
 
     const handleSaveSentence = (data: Omit<Sentence, 'id' | 'words'>) => {
@@ -110,10 +108,6 @@ export default function ManageSentencesPage() {
         } else {
             saveMutation.mutate({ ...data, level_id: levelId });
         }
-    };
-
-    const handleDeleteSentence = (sentenceId: number) => {
-        deleteMutation.mutate(sentenceId);
     };
 
     const openForm = (sentence: Sentence | null = null) => {
@@ -156,21 +150,15 @@ export default function ManageSentencesPage() {
                     <SentenceForm sentence={sentenceToEdit} onSave={handleSaveSentence} onCancel={closeForm} isSaving={saveMutation.isPending} />
                 </DialogContent>
             </Dialog>
-            <AlertDialog open={!!sentenceToDelete} onOpenChange={() => setSentenceToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete the sentence "{sentenceToDelete?.correct_sentence}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => handleDeleteSentence(sentenceToDelete!.id)} disabled={deleteMutation.isPending}>
-                             {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>}
-                             Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!sentenceToDelete}
+                onOpenChange={() => setSentenceToDelete(null)}
+                title="Delete this sentence?"
+                description={`"${sentenceToDelete?.correct_sentence}" is deleted. This cannot be undone.`}
+                confirmLabel="Delete sentence"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(sentenceToDelete!.id)}
+            />
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>
                      <Button variant="ghost" onClick={() => router.push('/admin/manage/games/sentence-builder')} className="-ml-4">

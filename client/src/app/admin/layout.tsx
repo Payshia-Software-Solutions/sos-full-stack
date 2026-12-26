@@ -16,6 +16,7 @@ import { AdminBottomDock } from "@/components/admin/AdminBottomDock";
 import { AdminTopbar } from "@/components/admin/AdminTopbar";
 import { AdminPageGate } from "@/components/admin/AdminPageGate";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
+import { useAdminTheme } from "@/lib/admin-theme";
 
 
 // We need a sub-component to access the context values for conditional styling
@@ -93,11 +94,20 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const { darkTheme } = useAdminTheme();
+
   // On <html>, not a wrapper: dialogs and menus render outside this layout
   useEffect(() => {
     document.documentElement.classList.add("admin-theme");
     return () => document.documentElement.classList.remove("admin-theme");
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.darkTheme = darkTheme;
+    return () => {
+      delete document.documentElement.dataset.darkTheme;
+    };
+  }, [darkTheme]);
 
   return (
     <ProtectedRoute>

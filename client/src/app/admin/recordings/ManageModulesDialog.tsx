@@ -17,6 +17,7 @@ import { Settings, Plus, Edit, Trash2, Check, X, Loader2 } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getCourseContentModules, createCourseContentModule, updateCourseContentModule, deleteCourseContentModule } from "@/lib/actions/courses";
 import type { CourseContentModule } from "@/lib/types";
+import { useConfirm } from "@/components/admin/ui";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -33,6 +34,7 @@ export function ManageModulesDialog({ courseCode }: ManageModulesDialogProps) {
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const { confirm, confirmDialog } = useConfirm();
 
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -71,7 +73,6 @@ export function ManageModulesDialog({ courseCode }: ManageModulesDialogProps) {
       queryClient.invalidateQueries({ queryKey: ['courseModules', courseCode] });
       toast({ title: "Module Deleted", description: "The module and its contents were removed." });
     },
-    onError: () => toast({ variant: "destructive", title: "Error", description: "Failed to delete module." })
   });
 
   const handleCreate = () => {
@@ -169,11 +170,14 @@ export function ManageModulesDialog({ courseCode }: ManageModulesDialogProps) {
                         <Button 
                            variant="ghost" 
                            size="icon" 
-                           onClick={() => {
-                             if(confirm("Are you sure? This will delete all course content under this module as well.")) {
-                               deleteMutation.mutate(mod.id);
-                             }
-                           }} 
+                           onClick={() => confirm({
+                             title: `Delete module "${mod.title_name}"?`,
+                             description: "All course content in this module is deleted too. This cannot be undone.",
+                             confirmLabel: "Delete module",
+                             destructive: true,
+                             onConfirm: () => deleteMutation.mutateAsync(mod.id),
+                           })}
+                           aria-label={`Delete module ${mod.title_name}`}
                            className="h-8 w-8 text-destructive hover:text-destructive"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -187,6 +191,7 @@ export function ManageModulesDialog({ courseCode }: ManageModulesDialogProps) {
           </div>
         </div>
       </DialogContent>
+      {confirmDialog}
     </Dialog>
   );
 }
