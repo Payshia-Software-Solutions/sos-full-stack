@@ -1,62 +1,26 @@
-const CACHE_NAME = 'student-support-hub-v2';
-const urlsToCache = [
-  '/',
-  '/manifest.json',
-  '/favicon.ico',
-];
+// Makes the app installable and shows a page when there is no internet.
+// It must never keep a copy of pages or API answers: they hold data of students and payments,
+// and would stay on a shared computer after the logout.
+// lib/private-data.ts deletes every cache except this one.
+const OFFLINE_CACHE = 'sos-offline-v1';
+const OFFLINE_PAGE = '/offline.html';
 
-// Install a service worker
 self.addEventListener('install', (event) => {
-  console.log('Service Worker: Installing...');
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      console.log('Service Worker: Caching app shell');
-      return cache.addAll(urlsToCache);
-    })
-  );
+  // Do not wait until all tabs are closed: an older version kept copies of everything
+  self.skipWaiting();
+  event.waitUntil(caches.open(OFFLINE_CACHE).then((cache) => cache.add(new Request(OFFLINE_PAGE, { cache: 'reload' }))));
 });
 
-// Cache and return requests
-self.addEventListener('fetch', (event) => {
-  // We only want to cache GET requests.
-  if (event.request.method !== 'GET') {
-    return;
-  }
-  
-  event.respondWith(
-    // Try the network first
-    fetch(event.request)
-      .then((res) => {
-        // If the request was successful, cache it and return it
-        const resClone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, resClone);
-        });
-        return res;
-      })
-      .catch(() => {
-        // If the network fails, try to get it from the cache
-        return caches.match(event.request).then((res) => {
-            return res;
-        })
-      })
-  );
-});
-
-// Update a service worker
 self.addEventListener('activate', (event) => {
-  console.log('Service Worker: Activating...');
-  const cacheWhitelist = [CACHE_NAME];
   event.waitUntil(
-    caches.keys().then((cacheNames) => {
-      return Promise.all(
-        cacheNames.map((cacheName) => {
-          if (cacheWhitelist.indexOf(cacheName) === -1) {
-            console.log('Service Worker: Deleting old cache', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    })
+    caches.keys()
+      .then((names) => Promise.all(names.filter((name) => name !== OFFLINE_CACHE).map((name) => caches.delete(name))))
+      .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('fetch', (event) => {
+  // Only opening a page. The browser does everything else as if this file was not there.
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE_PAGE)));
 });

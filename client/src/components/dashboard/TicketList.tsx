@@ -1,6 +1,7 @@
 
 "use client";
 
+import { TICKET_FILTERS_KEY } from '@/lib/ticket-filters';
 import type { Ticket } from "@/lib/types";
 import { TicketListItem } from "./TicketListItem";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -29,7 +30,6 @@ interface TicketListProps {
 }
 
 const ITEMS_PER_PAGE = 9;
-const FILTERS_STORAGE_KEY = 'ticketListFilters';
 const VIEW_MODE_STORAGE_KEY = 'ticketListViewMode';
 
 type ViewMode = 'grid' | 'list' | 'table';
@@ -56,15 +56,15 @@ export function TicketList({ tickets: initialTickets, currentStaffId, initialSta
     if (initialStatusFilter && initialStatusFilter !== 'all') {
       setStatusFilter(initialStatusFilter);
       try {
-        const saved = localStorage.getItem(FILTERS_STORAGE_KEY);
+        const saved = localStorage.getItem(TICKET_FILTERS_KEY);
         const currentFilters = saved ? JSON.parse(saved) : {};
-        localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify({ ...currentFilters, statusFilter: initialStatusFilter }));
+        localStorage.setItem(TICKET_FILTERS_KEY, JSON.stringify({ ...currentFilters, statusFilter: initialStatusFilter }));
       } catch (error) {
         console.error("Failed to update status filter in local storage", error);
       }
     } else {
       try {
-          const savedFilters = localStorage.getItem(FILTERS_STORAGE_KEY);
+          const savedFilters = localStorage.getItem(TICKET_FILTERS_KEY);
           if (savedFilters) {
               const { searchTerm, statusFilter, priorityFilter, assignedToMeFilter } = JSON.parse(savedFilters);
               setSearchTerm(searchTerm || "");
@@ -87,7 +87,7 @@ export function TicketList({ tickets: initialTickets, currentStaffId, initialSta
     if (isMounted) {
         try {
             const filters = { searchTerm, statusFilter, priorityFilter, assignedToMeFilter };
-            localStorage.setItem(FILTERS_STORAGE_KEY, JSON.stringify(filters));
+            localStorage.setItem(TICKET_FILTERS_KEY, JSON.stringify(filters));
             localStorage.setItem(VIEW_MODE_STORAGE_KEY, viewMode);
         } catch (error) {
             console.error("Failed to save state to local storage", error);

@@ -10,6 +10,8 @@ import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { getStudentEnrollments } from '@/lib/actions/users';
 import { getStudentKycStatus } from '@/lib/actions/kyc';
 import { ADMIN_TOKEN_KEY } from '@/lib/actions/ai';
+import { deletePrivateData } from '@/lib/private-data';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -37,6 +39,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [staffUser, setStaffUser] = useState<UserProfile | null>(null);
   const isImpersonating = staffUser !== null;
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     try {
@@ -135,8 +138,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     sessionStorage.removeItem(SELECTED_COURSE_STORAGE_KEY);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
     setStaffUser(null);
+    // The next person who logs in here must not see the data of this one
+    queryClient.clear();
+    void deletePrivateData();
     router.push('/login');
-  }, [router]);
+  }, [router, queryClient]);
 
   const loginAsStudent = useCallback((studentProfile: UserProfile) => {
     if (user?.role !== 'staff') {
@@ -227,7 +233,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   // Handle hydration mismatch by ensuring the initial render matches the server (Preloader)
   if (!mounted || isLoading || !isAuthenticated) {
-    return <Preloader message="Loading your dashboard..." />;
+    return <Preloader message={mounted && !isLoading ? "Taking you to the login page..." : "Loading your dashboard..."} />;
   }
 
   return <>{children}</>;
