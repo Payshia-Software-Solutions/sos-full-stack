@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
-import { UserAccessDialog } from "@/components/admin/UserAccessDialog";
+import { Pencil, UserPlus } from "lucide-react";
+import { NewStaffDialog, UserAccessDialog } from "@/components/admin/UserAccessDialog";
 import { DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from "@/components/admin/ui";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
-import { getStaffAccess, saveStaffAccess, type StaffAccess } from "@/lib/actions/admin-access";
+import { createStaff, getStaffAccess, saveStaffAccess, type NewStaff, type StaffAccess } from "@/lib/actions/admin-access";
 import { ADMIN_PAGES } from "@/lib/admin-pages";
 
 const STAFF_KEY = ["staff-access"];
@@ -21,14 +22,23 @@ export default function UserAccessPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<StaffAccess | null>(null);
+  const [adding, setAdding] = useState(false);
   const staff = useQuery({ queryKey: STAFF_KEY, queryFn: getStaffAccess });
 
   const isSelf = (s: StaffAccess) => String(user?.id) === String(s.id);
 
-  const save = async (target: StaffAccess, pages: string[] | null, password: string) => {
-    await saveStaffAccess(target.id, { pages, admin_username: user?.username ?? "", admin_password: password });
+  const save = async (target: StaffAccess, userlevel: string, pages: string[] | null, password: string) => {
+    await saveStaffAccess(target.id, { userlevel, pages, admin_username: user?.username ?? "", admin_password: password });
     queryClient.invalidateQueries({ queryKey: STAFF_KEY });
-    toast({ title: "Access saved", description: `${fullName(target)} will see the change within 5 minutes.` });
+    toast(userlevel === target.userlevel
+      ? { title: "Access saved", description: `${fullName(target)} will see the change within 5 minutes.` }
+      : { title: "User level changed", description: `${fullName(target)} must log out and log in again.` });
+  };
+
+  const add = async (newStaff: NewStaff, name: string, pages: string[] | null, password: string) => {
+    await createStaff({ ...newStaff, pages, admin_username: user?.username ?? "", admin_password: password });
+    queryClient.invalidateQueries({ queryKey: STAFF_KEY });
+    toast({ title: "Staff user added", description: "student_username" in newStaff ? `${name} must log out and log in again.` : `${name} can log in now.` });
   };
 
   const columns: DataTableColumn<StaffAccess>[] = [
@@ -56,7 +66,8 @@ export default function UserAccessPage() {
 
   return (
     <div className="space-y-6 p-4 pb-20 md:p-8">
-      <PageHeader title="User Access" description="Choose which admin pages each staff user can open." />
+      <PageHeader title="User Access" description="The staff users, their level, and the admin pages that each one can open."
+        actions={<Button onClick={() => setAdding(true)}><UserPlus className="mr-2 h-4 w-4" />New staff user</Button>} />
 
       <DataTable
         rows={staff.data}
@@ -79,8 +90,9 @@ export default function UserAccessPage() {
 
       {editing && (
         <UserAccessDialog key={editing.id} staff={editing} name={fullName(editing)} onClose={() => setEditing(null)}
-          onSave={(pages, password) => save(editing, pages, password)} />
+          onSave={(level, pages, password) => save(editing, level, pages, password)} />
       )}
+      {adding && <NewStaffDialog onClose={() => setAdding(false)} onSave={add} />}
     </div>
   );
 }

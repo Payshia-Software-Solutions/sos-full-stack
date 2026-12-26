@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Eraser, Hash, Info, Loader2, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeft, Eraser, Hash, Info, RotateCcw, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 import { Button } from '@/components/ui/button';
@@ -13,12 +13,12 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ConfirmDialog } from '@/components/admin/ui';
+import { ConfirmDialog, LoadingProgress } from '@/components/admin/ui';
 import { toast } from '@/hooks/use-toast';
 import { getConvocationCeremonies } from '@/lib/actions/certificates';
-import { getFinalReport } from '@/lib/actions/convocation-report';
+import { finalReportLoadKey, getFinalReport } from '@/lib/actions/convocation-report';
 import { assignCeremonyNumbersWithProgress, clearConvocationCeremonyNumbers } from '@/lib/actions/convocation-finalize';
-import { buildCeremonyRows, ceremonyNumberErrors, keepCurrentNumbers, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
+import { buildCeremonyRows, ceremonyNumberErrors, keepCurrentNumbers, NOT_IN_LIST, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
 import type { ConvocationCeremony } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -153,7 +153,7 @@ export default function ConvocationCeremonyNumbersPage() {
             </div>
 
             {!ceremonyId && <p className="text-muted-foreground">Open this page from a convocation&apos;s registrations page.</p>}
-            {isLoading && <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading the final list…</div>}
+            {isLoading && <LoadingProgress loadKey={finalReportLoadKey(ceremonyId)} title="Loading the final list" description="Reading the bookings, results and medals of every student." />}
             {error && <p className="text-destructive">{(error as Error).message}</p>}
 
             {rows.length > 0 && (
@@ -204,7 +204,14 @@ export default function ConvocationCeremonyNumbersPage() {
                                     return [
                                         header && (
                                             <TableRow key={`h-${r.list}`} className="bg-muted/50 hover:bg-muted/50">
-                                                <TableCell colSpan={10} className="font-semibold text-primary">{r.list}</TableCell>
+                                                <TableCell colSpan={10} className="font-semibold text-primary">
+                                                    {r.list}
+                                                    {r.list === NOT_IN_LIST && (
+                                                        <p className="text-xs font-normal text-muted-foreground">
+                                                            These students have a booking, but no batch of the booked course was found for them. So there is no result, and they come last. Check that the student is enrolled, and that the student ID in the profile is the same as in the enrollment (such as PA/12/345).
+                                                        </p>
+                                                    )}
+                                                </TableCell>
                                             </TableRow>
                                         ),
                                         <TableRow key={r.reference_number}>
@@ -296,7 +303,7 @@ function ListOrderInfo() {
         ['Then each course', 'Advanced, then Certificate, then the other courses. Workshops are not graded and go by booking id.'],
         ['Inside a list', 'Grade by grade (A+ first). Same grade: the earlier booking id comes first, not the higher %.'],
         ['Late bookings', 'If a list cutoff is set, bookings made after it come after everyone else, in booking time order.'],
-        ['Not in the list', 'Active bookings with no matching enrollment come last, by booking id.'],
+        ['No batch enrollment', 'Active bookings with no matching enrollment come last, by booking id.'],
     ];
     return (
         <Dialog>

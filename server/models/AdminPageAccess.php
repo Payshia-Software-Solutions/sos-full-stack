@@ -10,6 +10,8 @@ class AdminPageAccess
 {
     const MAX_PAGES = 300;
     const TABLE_MISSING = '42S02';
+    const STAFF_LEVELS = ['Admin', 'Instructor', 'sp-winpharma'];
+    const STUDENT = 'Student';
 
     private $pdo;
 
@@ -73,6 +75,81 @@ class AdminPageAccess
         $this->pdo->prepare("INSERT INTO admin_page_access (user_id, pages, updated_by, updated_at) VALUES (?, ?, ?, ?)
             ON DUPLICATE KEY UPDATE pages = VALUES(pages), updated_by = VALUES(updated_by), updated_at = VALUES(updated_at)")
             ->execute([$userId, json_encode($pages, JSON_UNESCAPED_SLASHES), $updatedBy, date('Y-m-d H:i:s')]);
+    }
+
+    /** An active student who can become staff, or null. */
+    public function getStudent($username)
+    {
+        $stmt = $this->pdo->prepare("SELECT id, username, fname, lname FROM users WHERE username = ? AND userlevel = ? AND status = 'Active'");
+        $stmt->execute([$username, self::STUDENT]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public function usernameExists($username)
+    {
+        $stmt = $this->pdo->prepare("SELECT 1 FROM users WHERE username = ? OR userid = ? LIMIT 1");
+        $stmt->execute([$username, $username]);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    public function setLevel($userId, $level)
+    {
+        $this->pdo->prepare("UPDATE users SET userlevel = ? WHERE id = ?")->execute([$level, $userId]);
+    }
+
+    /**
+     * Creates a staff account that is not a student.
+     * The users table has no transactions, and a user without a page list has full access. So the account
+     * stays disabled until its page list is saved.
+     */
+    public function createStaff(array $user, $level, $pages, $createdBy)
+    {
+        $this->pdo->prepare("INSERT INTO users
+            (status_id, userid, fname, lname, batch_id, username, phone, email, password, userlevel, status, created_by, created_at, batch_lock)
+            VALUES ('', ?, ?, ?, '', ?, ?, ?, ?, ?, 'Disable', ?, ?, 'Active')")
+            ->execute([
+                $user['username'], $user['fname'], $user['lname'], $user['username'], $user['phone'], $user['email'],
+                password_hash($user['password'], PASSWORD_DEFAULT), $level, $createdBy, date('Y-m-d H:i:s'),
+            ]);
+        $id = (int)$this->pdo->lastInsertId();
+        $this->save($id, $pages, $createdBy);
+        $this->pdo->prepare("UPDATE users SET status = 'Active' WHERE id = ?")->execute([$id]);
+        return $id;
+    }
+
+    /** The clean values of a new account, or a string with the reason why they are not valid. */
+    public static function validateNewStaff(array $data)
+    {
+        $user = [];
+        foreach (['username', 'fname', 'lname', 'phone', 'email', 'password'] as $key) {
+            $value = $data[$key] ?? '';
+            if (!is_string($value)) {
+                return "$key is not valid";
+            }
+            $user[$key] = $key === 'password' ? $value : trim($value);
+        }
+        if (!preg_match('/^[A-Za-z][A-Za-z0-9._-]{2,49}$/D', $user['username'])) {
+            return 'The username needs 3 to 50 letters, numbers, dots or dashes, and starts with a letter';
+        }
+        if (stripos($user['username'], 'PA') === 0 && preg_match('/\d/', $user['username'])) {
+            return 'A username such as PA12345 is a student number. Choose another one';
+        }
+        foreach (['fname', 'lname'] as $key) {
+            // The users table cannot store Sinhala or Tamil letters
+            if (!preg_match('/^[\x20-\x7E]{1,50}$/D', $user[$key])) {
+                return 'Write the first and last name in English letters, 50 at most';
+            }
+        }
+        if ($user['phone'] !== '' && !preg_match('/^0\d{9}$/D', $user['phone'])) {
+            return 'The phone number needs 10 digits, such as 0712345678';
+        }
+        if ($user['email'] !== '' && !filter_var($user['email'], FILTER_VALIDATE_EMAIL)) {
+            return 'The email address is not valid';
+        }
+        if (strlen($user['password']) < 8 || strlen($user['password']) > 72) {
+            return 'The password needs 8 to 72 characters';
+        }
+        return $user;
     }
 
     /** Only an Admin who is not limited can change access, so a limited user can never widen it. */

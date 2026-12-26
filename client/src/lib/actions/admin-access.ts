@@ -26,11 +26,32 @@ export const getAdminAccess = (userId: string) => request<AdminAccess>(`${userId
 
 export const getStaffAccess = () => request<StaffAccess[]>('');
 
-export const saveStaffAccess = (userId: string, payload: {
+/** The pages to save, and the admin who saves them */
+interface SavedByAdmin {
     pages: string[] | null;
     admin_username: string;
     admin_password: string;
-}) => request<{ pages: string[] | null }>(`${userId}/`, {
+}
+
+/** A new account, or a student who becomes staff */
+export type NewStaff = { userlevel: string } & (
+    | { username: string; fname: string; lname: string; phone: string; email: string; password: string }
+    | { student_username: string }
+);
+
+export const findStudent = (username: string) =>
+    request<{ username: string; fname: string; lname: string }>(`student/${encodeURIComponent(username)}/`);
+
+export const createStaff = (payload: NewStaff & SavedByAdmin) => request<{ id: string }>('', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+});
+
+/** The user level Student ends the staff access. */
+export const saveStaffAccess = (userId: string, payload: {
+    userlevel: string;
+} & SavedByAdmin) => request<{ pages: string[] | null; userlevel: string }>(`${userId}/`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

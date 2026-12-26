@@ -1,12 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { format, parseISO } from "date-fns";
-import { Award, ChevronRight, Edit, FileUp, Hash, Medal, Package, Printer, UserPen, Users, type LucideIcon } from "lucide-react";
+import { Award, ChevronRight, Edit, FileUp, GraduationCap, Hash, Medal, Package, Printer, UserPen, Users, type LucideIcon } from "lucide-react";
 import { StatusBadge } from "@/components/admin/ui";
 import { CeremonySummary } from "@/components/admin/convocation/CeremonySummary";
+import { EligibleCoursesDialog } from "@/components/admin/convocation/EligibleCoursesDialog";
 import { FinalReportButton } from "@/components/admin/convocation/FinalReportButton";
 import { FinalizeListButton } from "@/components/admin/convocation/FinalizeListButton";
 import { Button } from "@/components/ui/button";
@@ -59,6 +60,7 @@ function TaskGroup({ title, children, footer }: { title: string; children: React
 export function CeremonyPanel({ ceremony, onEdit, onUpload }: { ceremony: ConvocationCeremony; onEdit: () => void; onUpload: () => void }) {
   const id = String(ceremony.id);
   const summary = useQuery({ queryKey: ["convocation-summary", id], queryFn: () => getConvocationSummary(id), staleTime: 60_000 });
+  const [showEligible, setShowEligible] = useState(false);
   const open = String(ceremony.accept_booking) === "1";
   const finalizedAt = ceremony.list_finalized_at;
 
@@ -90,6 +92,9 @@ export function CeremonyPanel({ ceremony, onEdit, onUpload }: { ceremony: Convoc
           <TaskGroup title="Bookings">
             <TaskLink title="Registrations" description="Check bookings, sessions and payments." icon={Users} href={`/admin/manage/convocation?ceremonyId=${id}`} />
             <TaskLink title="Packages" description="Set the prices and what each package includes." icon={Package} href={`/admin/manage/convocation-ceremonies/${id}`} />
+            <button type="button" className={taskClass} onClick={() => setShowEligible(true)}>
+              <TaskText title="Newly eligible courses" description="Add a course that a student completed after booking." icon={GraduationCap} />
+            </button>
           </TaskGroup>
 
           <TaskGroup title="Student list" footer={
@@ -121,6 +126,7 @@ export function CeremonyPanel({ ceremony, onEdit, onUpload }: { ceremony: Convoc
           </TaskGroup>
         </div>
       </CardContent>
+      <EligibleCoursesDialog ceremonyId={id} open={showEligible} onOpenChange={setShowEligible} />
     </Card>
   );
 }

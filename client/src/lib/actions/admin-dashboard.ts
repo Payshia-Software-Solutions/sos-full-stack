@@ -57,7 +57,8 @@ export interface DashboardConvocation {
     part_paid: number;
     guest_seats: number;
     /** limit 0: no limit is set */
-    sessions: { session: number; booked: number; limit: number }[];
+    sessions: { session: number; booked: number; limit: number; guest_seats: number }[];
+    /** For each session, not for the ceremony */
     guest_seat_limit: number;
     refreshments: number;
     refreshment_limit: number;

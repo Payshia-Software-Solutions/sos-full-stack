@@ -223,8 +223,10 @@ class AdminDashboard
         $first = $rows[0];
         $sum = fn($column) => (int)array_sum(array_column($rows, $column));
         $booked = [];
+        $guests = [];
         $packages = [];
         foreach ($rows as $row) {
+            $guests[$row['session']] = ($guests[$row['session']] ?? 0) + (int)$row['guest_seats'];
             $booked[$row['session']] = ($booked[$row['session']] ?? 0) + (int)$row['booked'];
             if ((int)$row['booked'] > 0) {
                 $name = $row['package_name'] ?? 'Unknown package';
@@ -235,7 +237,7 @@ class AdminDashboard
         $limits = [1 => (int)$first['student_seats'], 2 => (int)$first['session_2']];
         $sessions = [];
         for ($n = 1; $n <= max(1, (int)$first['session_count']); $n++) {
-            $sessions[] = ['session' => $n, 'booked' => (int)($booked[$n] ?? 0), 'limit' => $limits[$n] ?? 0];
+            $sessions[] = ['session' => $n, 'booked' => (int)($booked[$n] ?? 0), 'limit' => $limits[$n] ?? 0, 'guest_seats' => (int)($guests[$n] ?? 0)];
         }
         $heldOn = new DateTimeImmutable(substr($first['held_on'], 0, 10), $now->getTimezone());
 
@@ -249,6 +251,7 @@ class AdminDashboard
             'unpaid' => $sum('booked') - $sum('paid') - $sum('part_paid'),
             'part_paid' => $sum('part_paid'),
             'guest_seats' => $sum('guest_seats'),
+            // For each session, not for the ceremony
             'guest_seat_limit' => (int)$first['guest_seat_limit'],
             'refreshments' => $sum('refreshments'),
             'refreshment_limit' => (int)$first['refreshment_limit'],

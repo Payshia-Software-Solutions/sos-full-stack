@@ -6,7 +6,8 @@ import { FileBarChart, FileSpreadsheet, FileText, ListOrdered, Loader2, Mic, typ
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { getFinalReport, type ConvocationFinalReport } from '@/lib/actions/convocation-report';
+import { LoadingProgress } from '@/components/admin/ui';
+import { finalReportLoadKey, getFinalReport, type ConvocationFinalReport } from '@/lib/actions/convocation-report';
 import { buildFinalReportPdf } from '@/lib/convocation/final-report-pdf';
 import { buildFinalReportWorkbook } from '@/lib/convocation/final-report-xlsx';
 import { buildStudentListPdf, buildStudentListWorkbook } from '@/lib/convocation/final-student-list';
@@ -39,6 +40,7 @@ export function FinalReportButton({ convocationId, sessionCount = 1, size = 'sm'
     /** The download that is being prepared */
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [loading, setLoading] = useState(false);
     // The data takes long to load, so downloads from one opening of the popup share it
     const report = useRef<Promise<ConvocationFinalReport> | null>(null);
     const sessions = Array.from({ length: Math.max(1, Number(sessionCount) || 1) }, (_, i) => i + 1);
@@ -54,11 +56,15 @@ export function FinalReportButton({ convocationId, sessionCount = 1, size = 'sm'
         setError(null);
         try {
             report.current ??= getFinalReport(convocationId);
-            save(await report.current, convocationId, kind, format, session);
+            setLoading(true);
+            const data = await report.current;
+            setLoading(false);
+            save(data, convocationId, kind, format, session);
         } catch (e) {
             report.current = null;
             setError((e as Error).message || 'The report was not made. Try again.');
         } finally {
+            setLoading(false);
             setBusy(null);
         }
     };
@@ -116,8 +122,8 @@ export function FinalReportButton({ convocationId, sessionCount = 1, size = 'sm'
                     ))}
                 </ul>
                 <div className="min-h-11 border-t px-6 py-3 text-xs" aria-live="polite">
-                    {error ? <span className="text-destructive" role="alert">{error}</span>
-                        : <span className="text-muted-foreground">{busy ? 'Preparing the file. The first one can take up to a minute.' : 'The file is saved to your downloads.'}</span>}
+                    {loading ? <LoadingProgress loadKey={finalReportLoadKey(convocationId)} title="Loading the data" description="The next downloads from this popup are faster." /> : error ? <span className="text-destructive" role="alert">{error}</span>
+                        : <span className="text-muted-foreground">{busy ? 'Making the file.' : 'The file is saved to your downloads.'}</span>}
                 </div>
             </DialogContent>
         </Dialog>

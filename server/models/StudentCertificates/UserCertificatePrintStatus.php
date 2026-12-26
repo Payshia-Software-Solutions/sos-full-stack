@@ -62,11 +62,12 @@ class UserCertificatePrintStatus
     }
 
     // Fetch records by Student Number and CourseCode
-    public function getRecordsByStudentNumberCourseCode($studentNumber, $courseCode)
+    public function getRecordsByStudentNumberCourseCode($studentNumber, $courseCode = null)
     {
+        // Without a course code: the records of all courses
         try {
-            $stmt = $this->pdo->prepare("SELECT id, student_number, certificate_id, print_date, print_status, print_by, type, course_code FROM user_certificate_print_status WHERE student_number = :student_number AND `course_code` = :course_code");
-            $stmt->execute(['student_number' => $studentNumber, 'course_code' => $courseCode]);
+            $stmt = $this->pdo->prepare("SELECT id, student_number, certificate_id, print_date, print_status, print_by, type, course_code FROM user_certificate_print_status WHERE student_number = :student_number" . ($courseCode === null ? '' : " AND `course_code` = :course_code"));
+            $stmt->execute(['student_number' => $studentNumber] + ($courseCode === null ? [] : ['course_code' => $courseCode]));
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             return ['error' => $e->getMessage()];

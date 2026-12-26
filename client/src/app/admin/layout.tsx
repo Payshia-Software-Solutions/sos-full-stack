@@ -89,6 +89,9 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** SidebarProvider saves the last state of the sidebar in this cookie. */
+const sidebarWasClosed = () => typeof document !== "undefined" && document.cookie.includes("sidebar_state=false");
+
 export default function AdminLayout({
   children,
 }: {
@@ -112,7 +115,7 @@ export default function AdminLayout({
   return (
     <ProtectedRoute>
       <MobileDetailActiveProvider>
-        <SidebarProvider defaultOpen>
+        <SidebarProvider defaultOpen={!sidebarWasClosed()}>
           <LayoutContent>{children}</LayoutContent>
         </SidebarProvider>
       </MobileDetailActiveProvider>

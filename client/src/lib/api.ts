@@ -20,7 +20,6 @@ export const getPaymentRequestsByReference = async (reference: string): Promise<
 // Re-exporting functions from their new locations for compatibility until all components are updated.
 export { 
     getCoursesForFilter, 
-    getFilteredConvocationRegistrations, 
     updateConvocationCourses, 
     getUserCertificatePrintStatus,
     updateCertificateName 

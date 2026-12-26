@@ -7,13 +7,12 @@ import type { StudentSearchResult, UserFullDetails, ApiStaffMember, StaffMember,
 const QA_API_BASE_URL = LMS_API_URL;
 
 // Student Search
-export const searchStudents = async (query: string): Promise<StudentSearchResult[]> => {
-    if (!query) return Promise.resolve([]);
-    const response = await fetch(`${QA_API_BASE_URL}/student-search-new/${encodeURIComponent(query)}`);
-    if (!response.ok) {
-        throw new Error('Failed to search students');
-    }
-    return response.json();
+/** Finds students by number, name, NIC, phone or email. The best match is first. */
+export const searchStudents = async (text: string, signal?: AbortSignal): Promise<{ students: StudentSearchResult[]; more: boolean }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/students/search/?q=${encodeURIComponent(text)}`, { signal });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) throw new Error(data?.error || 'The search did not work. Try again.');
+    return data;
 };
 
 export const getPatient = async (studentId: string, courseCode: string): Promise<GamePatient> => {

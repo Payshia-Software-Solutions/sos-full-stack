@@ -77,10 +77,12 @@ export function CeremonySummary({ data }: { data?: DashboardConvocation }) {
           {data ? (
             <>
               {data.sessions.map(({ session, booked, limit }) => <Meter key={session} label={`Session ${session}`} count={booked} limit={limit} />)}
-              <Meter label="Extra guest seats" count={data.guest_seats} limit={data.guest_seat_limit} />
+              {data.sessions.map(({ session, guest_seats }) => (
+                <Meter key={session} label={`Extra guest seats, session ${session}`} count={guest_seats} limit={data.guest_seat_limit} />
+              ))}
               <Meter label="Refreshments" count={data.refreshments} limit={data.refreshment_limit} />
             </>
-          ) : loadingRows(4)}
+          ) : loadingRows(5)}
         </Group>
         <Group title="Preparation">
           {data ? (

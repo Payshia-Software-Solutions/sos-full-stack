@@ -124,7 +124,7 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
                     {form.formState.errors.session_2 && <p className="text-sm text-destructive">{form.formState.errors.session_2.message}</p>}
                 </div>
                  <div className="space-y-2">
-                    <Label htmlFor="parent_seats">Total Parent Seats Capacity</Label>
+                    <Label htmlFor="parent_seats">Extra Guest Seats (per session)</Label>
                     <Input id="parent_seats" type="number" {...form.register('parent_seats')} />
                     {form.formState.errors.parent_seats && <p className="text-sm text-destructive">{form.formState.errors.parent_seats.message}</p>}
                 </div>

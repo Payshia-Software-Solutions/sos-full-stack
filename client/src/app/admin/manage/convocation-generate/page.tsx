@@ -11,7 +11,7 @@ import {
     getCertificatePrintStatusForStudents
 } from '@/lib/actions/certificates';
 import { getParentCourses } from '@/lib/actions/courses';
-import { getFinalReport } from '@/lib/actions/convocation-report';
+import { finalReportLoadKey, getFinalReport } from '@/lib/actions/convocation-report';
 import { buildCeremonyRows, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
 import type {
     ConvocationCeremony,
@@ -41,6 +41,7 @@ import {
     CheckCircle2,
     ListChecks
 } from 'lucide-react';
+import { LoadingProgress } from '@/components/admin/ui';
 import { useAuth } from '@/contexts/AuthContext';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
@@ -751,7 +752,7 @@ export default function ConvocationCertificateGenPage() {
                 <CardContent className="p-0">
                     {isLoadingRegs || (selectedCeremonyId && isLoadingOrder) ? (
                         <div className="p-6 space-y-3">
-                            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading the final list…</p>
+                            <LoadingProgress loadKey={finalReportLoadKey(selectedCeremonyId)} title="Loading the final list" description="Reading the bookings, results and medals of every student." />
                             {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
                         </div>
                     ) : selectedCeremonyId ? (

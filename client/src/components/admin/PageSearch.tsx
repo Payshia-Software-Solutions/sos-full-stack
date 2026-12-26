@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, LayoutGrid, Search, type LucideIcon } from "lucide-react";
+import { Gauge, LayoutGrid, Search, UserSearch, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +16,7 @@ type Entry = SearchablePage & { icon: LucideIcon };
 const FREQUENT_COUNT = 5;
 
 const HOME: Entry[] = [
-  { href: "/admin/dashboard", title: "Dashboard", description: "Work that is waiting for staff, income and enrollments.", app: "Home", icon: LayoutDashboard },
+  { href: "/admin/dashboard", title: "Dashboard", description: "Work that is waiting for staff, income and enrollments.", app: "Home", icon: Gauge },
   { href: "/admin/manage", title: "Apps", description: "Every admin page, by app.", app: "Home", icon: LayoutGrid },
 ];
 
@@ -146,7 +146,12 @@ export function PageSearch({ apps }: { apps: AdminApp[] }) {
                 ) : (
                   <div className="px-4 py-12 text-center" role="status">
                     <p className="font-medium">No page matches “{query.trim()}”</p>
-                    <p className="mt-1 text-sm text-muted-foreground">This finds admin pages only.{all.some(({ href }) => href === "/admin/quick-links") && " To look up a student, open Find Student."}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">This finds admin pages only.</p>
+                    {all.some(({ href }) => href === "/admin/find-student") && (
+                      <Button variant="outline" size="sm" className="mt-4" onClick={() => goTo(`/admin/find-student?q=${encodeURIComponent(query.trim())}`)}>
+                        <UserSearch className="mr-2 h-4 w-4" />Find a student with this text
+                      </Button>
+                    )}
                   </div>
                 )
               ) : (

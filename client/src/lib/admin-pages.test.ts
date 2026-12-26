@@ -34,7 +34,7 @@ describe('canOpenAdminPath', () => {
 
   it('keeps separately listed pages and similar names closed', () => {
     expect(canOpenAdminPath(limited('/admin/tickets'), '/admin/tickets/performance')).toBe(false);
-    expect(canOpenAdminPath(limited('/admin/manage/convocation'), '/admin/manage/convocation-orders')).toBe(false);
+    expect(canOpenAdminPath(limited('/admin/manage/convocation'), '/admin/manage/convocation-medals')).toBe(false);
     expect(canOpenAdminPath(limited('/admin/tickets'), '/admin/not-listed')).toBe(false);
   });
 

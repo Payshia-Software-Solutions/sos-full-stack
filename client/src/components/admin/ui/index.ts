@@ -3,6 +3,7 @@ export { DataTable, type DataTableColumn, type DataTableFilter, type DataTableGr
 export { EmptyState } from "./EmptyState";
 export { FormDialog } from "./FormDialog";
 export { FormField, FormSection } from "./FormSection";
+export { LoadingProgress } from "./LoadingProgress";
 export { PageHeader } from "./PageHeader";
 export { RowButton, RowButtons } from "./RowButton";
 export { SearchSelect, type SearchSelectOption } from "./SearchSelect";

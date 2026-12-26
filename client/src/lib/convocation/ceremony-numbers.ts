@@ -10,7 +10,7 @@ export interface CeremonyNumber {
 /** One booking on the ceremony numbers screen, in final student list order. */
 export interface CeremonyRow {
     session: number;
-    /** List it is numbered from: Merits, Advanced + Certificate, a course, or "Not in the student list". */
+    /** List it is numbered from: Merits, Advanced + Certificate, a course, or NOT_IN_LIST. */
     list: string;
     reference_number: string;
     student_number: string;
@@ -27,7 +27,7 @@ export interface CeremonyRow {
     suggested: string;
 }
 
-export const NOT_IN_LIST = 'Not in the student list';
+export const NOT_IN_LIST = 'Booked, but no matching batch enrollment';
 
 /** Ceremony number suffix of a session: 1 → M (morning), 2 → E (evening), n → S<n>. Same rule as the server. */
 export const ceremonySuffix = (session: number) => (session === 1 ? 'M' : session === 2 ? 'E' : `S${session}`);

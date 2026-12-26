@@ -65,7 +65,7 @@ function test_dashboard_convocation_shape()
         $c + ['session' => '2', 'booked' => '10', 'paid' => '10', 'part_paid' => '0', 'guest_seats' => null],
     ], $now);
     assert_same([15, 460, 2, 8, 900], [$s['days_left'], $s['booked'], $s['unpaid'], $s['part_paid'], $s['guest_seats']]);
-    assert_same([['session' => 1, 'booked' => 450, 'limit' => 450], ['session' => 2, 'booked' => 10, 'limit' => 400]], $s['sessions']);
+    assert_same([['session' => 1, 'booked' => 450, 'limit' => 450, 'guest_seats' => 900], ['session' => 2, 'booked' => 10, 'limit' => 400, 'guest_seats' => 0]], $s['sessions']);
 
     assert_same([['name' => 'A', 'booked' => 410], ['name' => 'B', 'booked' => 50]], $s['packages'], 'most booked first');
     assert_same([3001.5, 600.0, 9, 15, 900, 1000], [$s['received'], $s['due'], $s['new_this_week'], $s['refreshments'], $s['guest_seat_limit'], $s['refreshment_limit']]);

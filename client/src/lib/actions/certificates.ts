@@ -1,5 +1,6 @@
 import { LMS_API_URL } from "@/lib/config";
-import type { UpdateCertificateNamePayload, ConvocationRegistration, ConvocationMedalType, CertificateOrder, SendSmsPayload, ConvocationCourse, FilteredConvocationRegistration, UpdateConvocationCoursesPayload, UserCertificatePrintStatus, UpdateCertificateOrderCoursesPayload, GenerateCertificatePayload, CreateCertificateOrderPayload, ConvocationCeremony, ConvocationPackage, ParentCourse, SessionCount, TcPaymentRecord, GeneratedCertificateBatchInfo } from '../types';
+import { timeLoad } from '@/lib/load-time';
+import type { UpdateCertificateNamePayload, ConvocationRegistration, ConvocationMedalType, CertificateOrder, SendSmsPayload, ConvocationCourse, EligibleConvocationCourse, UpdateConvocationCoursesPayload, UserCertificatePrintStatus, UpdateCertificateOrderCoursesPayload, GenerateCertificatePayload, CreateCertificateOrderPayload, ConvocationCeremony, ConvocationPackage, ParentCourse, SessionCount, TcPaymentRecord, GeneratedCertificateBatchInfo } from '../types';
 
 const QA_API_BASE_URL = LMS_API_URL;
 
@@ -501,22 +502,24 @@ export const getCoursesForFilter = async (): Promise<ConvocationCourse[]> => {
     return response.json();
 };
 
-export const getFilteredConvocationRegistrations = async (courseCode: string, session: string): Promise<FilteredConvocationRegistration[]> => {
-    const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations-certificate?courseCode=${courseCode}&viewSession=${session}`);
-    if (!response.ok) {
-        throw new Error('Failed to fetch filtered convocation registrations');
-    }
-    return response.json();
-};
+/** For LoadingProgress: the check of all bookings takes several seconds */
+export const eligibleCoursesLoadKey = (ceremonyId: string) => `eligible-courses-${ceremonyId}`;
+
+export const getEligibleConvocationCourses = (ceremonyId: string): Promise<EligibleConvocationCourse[]> => timeLoad(eligibleCoursesLoadKey(ceremonyId), async () => {
+    const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/eligible-courses/${ceremonyId}/`);
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !Array.isArray(data)) throw new Error(data?.error || 'Failed to load the newly eligible courses');
+    return data;
+});
 
 export const updateConvocationCourses = async (payload: UpdateConvocationCoursesPayload): Promise<{ status: string; message: string; registration_id: string; }> => {
-    const { registrationId, courseIds } = payload;
+    const { registrationId, courseIds, batchCodes } = payload;
     const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/update-courses/${registrationId}`, {
         method: 'PUT',
         headers: {
             'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ course_id: courseIds })
+        body: JSON.stringify({ course_id: courseIds, batch_codes: batchCodes })
     });
 
     if (!response.ok) {
