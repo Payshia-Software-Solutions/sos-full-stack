@@ -7,11 +7,11 @@ import { useQuery } from "@tanstack/react-query";
 import { DataTable, PageHeader, type DataTableColumn } from "@/components/admin/ui";
 import { getBatches } from "@/lib/actions/courses";
 import { getWinPharmaLevels } from "@/lib/actions/games";
+import { batchNumber } from "@/lib/batches";
 import type { Batch } from "@/lib/types";
 
 type Row = Batch & { levels: number | null };
 
-const batchNumber = (code: string) => parseInt(code.replace(/\D/g, "")) || 0;
 const hrefOf = (row: Row) => `/admin/manage/winpharma-submissions/${encodeURIComponent(row.courseCode)}`;
 
 const COLUMNS: DataTableColumn<Row>[] = [

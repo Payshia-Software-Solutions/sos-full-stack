@@ -6,7 +6,7 @@ const STATUSES: Record<StatusTone, string[]> = {
   warning: ["pending", "not approved", "sp-pending", "re-correction", "partially paid", "not printed", "follow-up", "snooze", "unverified", "draft"],
   danger: ["rejected", "cancelled", "fail", "failed", "returned", "not paid", "try again", "incorrect"],
   info: ["open", "in progress", "processing", "packed", "generated", "dispatched", "submitted"],
-  neutral: ["closed", "inactive", "removed", "deleted", "not received"],
+  neutral: ["closed", "inactive", "in-active", "removed", "deleted", "not received"],
 };
 
 const TONE_BY_STATUS = new Map(

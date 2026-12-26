@@ -9,4 +9,5 @@ export { SearchSelect, type SearchSelectOption } from "./SearchSelect";
 export { StatCard } from "./StatCard";
 export { StatusBadge } from "./StatusBadge";
 export { newTableQuery, type TableQuery } from "./table-state";
+export { SuggestInput } from "./SuggestInput";
 export { statusTone, type StatusTone } from "./status";

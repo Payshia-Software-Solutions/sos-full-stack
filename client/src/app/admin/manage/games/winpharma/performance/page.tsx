@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { getBatches } from "@/lib/actions/courses";
 import { getWinPharmaGraderPerformance, getWinPharmaLevels } from "@/lib/actions/games";
+import { batchNumber } from "@/lib/batches";
 import { periodOf, rangeOf, type Period } from "@/lib/date-periods";
 
 const lkr = (amount: unknown) =>
@@ -35,8 +36,6 @@ const COLUMNS: DataTableColumn<any>[] = [
   { key: "rate", header: "Rate (LKR)", align: "right", cell: (row) => lkr(row.commission_rate), sortValue: (row) => Number(row.commission_rate || 0) },
   { key: "payable", header: "Payable (LKR)", align: "right", total: true, cell: (row) => <span className="font-medium">{lkr(row.total_earnings)}</span>, sortValue: (row) => Number(row.total_earnings || 0) },
 ];
-
-const batchNumber = (code: string) => parseInt(code.replace(/\D/g, "")) || 0;
 
 function PerformancePage() {
   const router = useRouter();

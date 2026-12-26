@@ -62,6 +62,10 @@ export function FormDialog({ open, onOpenChange, title, description, size = "md"
         className={cn("flex h-dvh max-w-none flex-col gap-0 bg-card p-0 sm:h-auto sm:max-h-[90vh]", SIZES[size])}
         // A click beside the popup must not throw away what was typed
         onInteractOutside={(event) => event.preventDefault()}
+        // Escape first closes the suggestions of a SuggestInput
+        onEscapeKeyDown={(event) => {
+          if ((event.target as HTMLElement).matches("input[aria-expanded=true]")) event.preventDefault();
+        }}
         {...(description ? {} : { "aria-describedby": undefined })}
       >
         <DialogHeader className="shrink-0 border-b px-6 py-4 pr-12 text-left">

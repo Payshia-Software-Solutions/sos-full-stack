@@ -73,81 +73,73 @@ export function PrescriptionPaper({
   const baseDrugNames = drugs.map(getBaseDrugName);
 
   return (
-    <div className={cn("flex flex-col gap-4", className)}>
-      <div className="space-y-6 font-sans text-slate-200 bg-slate-900/60 p-6 md:p-8 rounded-b-xl relative">
-        <div className="text-center border-b border-slate-800 pb-4">
-          <h3 className="text-xl font-black font-headline text-emerald-400">
+    <div className={cn("flex flex-col bg-card text-card-foreground", className)}>
+      <div className="space-y-6 p-6 font-sans">
+        <div className="border-b pb-4 text-center">
+          <h3 className="font-headline text-xl font-bold text-primary">
             {prescription.doctor_name || "Dr. Sunil Rathnayaka"}
           </h3>
-          <p className="text-xs text-slate-400 font-semibold tracking-wider uppercase mt-1">
-            Registered Medical Practitioner
-          </p>
-          <p className="text-[10px] text-slate-500 mt-1">Reg No: MCQ/93801</p>
+          <p className="mt-1 text-xs text-muted-foreground">Registered Medical Practitioner</p>
+          <p className="text-xs text-muted-foreground">Reg No: MCQ/93801</p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 text-xs border-b border-slate-800 pb-4">
+        <div className="grid grid-cols-2 gap-4 border-b pb-4 text-sm">
           <div>
-            <span className="font-semibold text-slate-400 block uppercase text-[10px]">{labels.patientName}</span>
-            <span className="font-bold text-sm text-slate-100">{prescription.Pres_Name || '-'}</span>
+            <span className="block text-xs text-muted-foreground">{labels.patientName}</span>
+            <span className="font-semibold">{prescription.Pres_Name || '-'}</span>
           </div>
           <div className="text-right">
-            <span className="font-semibold text-slate-400 block uppercase text-[10px]">{labels.date}</span>
-            <span className="font-mono text-slate-100">{prescription.pres_date || '-'}</span>
+            <span className="block text-xs text-muted-foreground">{labels.date}</span>
+            <span className="font-semibold tabular-nums">{prescription.pres_date || '-'}</span>
           </div>
           <div>
-            <span className="font-semibold text-slate-400 block uppercase text-[10px]">{labels.age}</span>
-            <span className="font-bold text-slate-100">{prescription.Pres_Age || '-'} Years</span>
+            <span className="block text-xs text-muted-foreground">{labels.age}</span>
+            <span className="font-semibold">{prescription.Pres_Age || '-'} Years</span>
           </div>
         </div>
 
         {/* Rx symbol & list */}
-        <div className="min-h-[180px] flex flex-col">
-          <div className="mb-4">
-            <span className="text-5xl font-serif text-slate-700/60 select-none font-bold italic">Rx</span>
-          </div>
-          
-          <div className="flex justify-between items-center pr-2">
-            <div className="space-y-4 font-mono text-sm leading-relaxed text-slate-100 flex-1">
+        <div className="min-h-[160px]">
+          <span className="mb-4 block select-none font-serif text-5xl font-bold italic text-muted-foreground/50" aria-hidden>Rx</span>
+
+          <div className="flex items-center justify-between gap-4">
+            <div className="min-w-0 flex-1 space-y-3 font-mono text-sm">
               {displayDrugs.length > 0 ? (
                 displayDrugs.map((drugName, i) => (
-                  <div key={i} className="border-b border-dashed border-slate-800 pb-2 max-w-[80%]">
-                    <p className="font-bold text-slate-100">{drugName}</p>
-                    <p className="text-xs text-slate-400 italic">
-                      Dispense as Cover {i + 1}
-                    </p>
+                  <div key={i} className="border-b border-dashed pb-2">
+                    <p className="break-words font-semibold">{drugName}</p>
+                    <p className="text-xs italic text-muted-foreground">Dispense as Cover {i + 1}</p>
                   </div>
                 ))
               ) : (
-                <p className="text-slate-500 italic">No drugs configured</p>
+                <p className="italic text-muted-foreground">No drugs configured</p>
               )}
             </div>
 
             {/* Right side large slash & method */}
             {prescription.Pres_Method && (
-              <div className="flex items-center text-slate-300 pl-4 flex-shrink-0">
-                 <span className="text-7xl font-light italic mr-3 text-slate-700/80 -rotate-12">/</span>
-                 <span className="text-3xl font-bold font-mono text-slate-200">{prescription.Pres_Method}</span>
+              <div className="flex shrink-0 items-center">
+                <span className="mr-2 text-6xl font-light italic text-muted-foreground/50" aria-hidden>/</span>
+                <span className="font-mono text-2xl font-bold">{prescription.Pres_Method}</span>
               </div>
             )}
           </div>
         </div>
 
-        <div className="text-right text-xs pt-4 border-t border-slate-800 text-slate-400 mt-8">
-          <p className="italic font-serif text-slate-355">S. Rathnayaka</p>
-          <p className="text-[9px] uppercase tracking-wider font-semibold">Authorized Signature</p>
+        <div className="border-t pt-4 text-right text-xs text-muted-foreground">
+          <p className="font-serif text-sm italic text-foreground">S. Rathnayaka</p>
+          <p>Authorized Signature</p>
         </div>
       </div>
 
-      {/* Availability Card */}
+      {/* Availability */}
       {baseDrugNames.length > 0 && (
-        <div className="bg-slate-900/40 border border-slate-800 rounded-xl p-5 shadow-sm mx-4 mb-4">
-          <h4 className="text-xs font-bold text-emerald-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <div className="border-t bg-muted/50 px-6 py-4">
+          <h4 className="mb-1 flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="h-2 w-2 rounded-full bg-green-600 dark:bg-green-400" aria-hidden />
             Availability
           </h4>
-          <p className="text-slate-200 text-sm font-medium leading-relaxed">
-            {baseDrugNames.join(", ")}
-          </p>
+          <p className="text-sm font-medium">{baseDrugNames.join(", ")}</p>
         </div>
       )}
     </div>
