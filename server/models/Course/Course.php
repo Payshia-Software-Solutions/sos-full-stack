@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../../helpers/SchemaGuard.php';
 
 use Carbon\Carbon;
 
@@ -9,7 +10,7 @@ class Course
     public function __construct($pdo)
     {
         $this->pdo = $pdo;
-        $this->ensureColumns();
+        schemaEnsureOnce(__FILE__, 'ensureColumns', fn() => $this->ensureColumns());
     }
 
     private function ensureColumns()
@@ -21,6 +22,10 @@ class Course
             }
             if (!in_array('allowed_qualifications', $cols)) {
                 $this->pdo->exec("ALTER TABLE course ADD COLUMN `allowed_qualifications` TEXT NULL AFTER `allowed_schedules`");
+            }
+            // Completion date printed on certificates / transcripts of the batch ({{COMPLETED_DATE}})
+            if (!in_array('completion_date', $cols)) {
+                $this->pdo->exec("ALTER TABLE course ADD COLUMN `completion_date` DATE NULL AFTER `end_date`");
             }
         } catch (\Exception $e) {
             // Silently continue
@@ -156,6 +161,10 @@ class Course
             }
         }
 
+        // completion_date is only changed when the request sends it, so other edit screens keep it
+        $hasCompletion = array_key_exists('completion_date', $data);
+        $completionSql = $hasCompletion ? ', completion_date = :completion_date' : '';
+
         $sql = "UPDATE course SET 
                     course_name = :course_name, 
                     parent_course_id = :parent_course_id,
@@ -177,6 +186,7 @@ class Course
                     whatsapp_link = :whatsapp_link,
                     allowed_schedules = :allowed_schedules,
                     allowed_qualifications = :allowed_qualifications
+                    {$completionSql}
                 WHERE id = :id";
 
         $stmt = $this->pdo->prepare($sql);
@@ -205,6 +215,9 @@ class Course
             ':allowed_qualifications' => $data['allowed_qualifications'] ?? null,
             ':id' => $id
         ];
+        if ($hasCompletion) {
+            $params[':completion_date'] = !empty($data['completion_date']) ? $data['completion_date'] : null;
+        }
         $stmt->execute($params);
     }
 

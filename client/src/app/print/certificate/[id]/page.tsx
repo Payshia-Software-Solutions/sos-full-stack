@@ -1,14 +1,16 @@
 
 "use client";
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { getStudentDetailsByUsername, getStudentEnrollments, getStudentFullInfo } from '@/lib/actions/users';
+import { getStudentDetailsByUsername, getStudentEnrollments, getStudentPrintInfo } from '@/lib/actions/users';
 import { getBatchByCode, getParentCourseById, getParentCourses } from '@/lib/actions/courses';
-import { getCertificatePrintStatusById, getCertificateTemplate } from '@/lib/actions/certificates';
+import { getCertificatePrintStatusById, markCertificatePrinted, markTranscriptPrinted } from '@/lib/actions/certificates';
 import type { UserFullDetails, ParentCourse, UserCertificatePrintStatus, ApiCourse, StudentEnrollmentInfo } from '@/lib/types';
 import { CertificateLayout } from '@/components/print/CertificateLayout';
+import { resolveEnrollment, computeGrade } from '@/lib/print/certificate-grade';
+import { fetchPrintTemplate, formatCompletionDate } from '@/lib/print/print-template';
 import { Button } from '@/components/ui/button';
 import { Printer, Loader2, AlertTriangle } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,32 +19,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
 import { getTranscriptTemplate } from '@/lib/actions/transcripts';
 
-const DEFAULT_TRANSCRIPT_ELEMENTS = [
-    { id: '1', type: 'title', content: 'ACADEMIC TRANSCRIPT', x: 50, y: 7, fontSize: 22, fontWeight: 'bold', color: '#000000', align: 'center', fontFamily: 'Inter' },
-    { id: '2', type: 'course_name', content: '{{COURSE_NAME}}', x: 50, y: 12, fontSize: 16, fontWeight: 'bold', color: '#000000', align: 'center', fontFamily: 'Inter' },
-    { id: 'd1', type: 'divider', content: '', x: 50, y: 16, width: 90, strokeWidth: 1, color: '#000000', fontSize: 12, fontWeight: 'normal', align: 'center' },
-    { id: '3', type: 'paragraph', content: 'This is to certify that {{STUDENT_NAME}} has successfully completed the Certificate Course in Pharmaceuticals conducted by Ceylon Pharma College.', x: 50, y: 22, fontSize: 12, fontWeight: 'normal', color: '#1E293B', align: 'center', width: 90, fontFamily: 'Inter' },
-    { id: '4', type: 'sentence', content: '{{MODULE_LIST}}', x: 50, y: 40, fontSize: 11, fontWeight: 'normal', color: '#0F172A', align: 'left', width: 90, fontFamily: 'Inter' },
-    { id: '5', type: 'info_block', content: 'Candidate Name: {{STUDENT_NAME}}\nDuration: {{DURATION}}\nCompleted Date: {{COMPLETED_DATE}}\nStudent Number: {{STUDENT_ID}}\nCertificate Number: {{CERTIFICATE_ID}}', x: 24, y: 66, fontSize: 11, fontWeight: 'normal', color: '#000000', align: 'left', fontFamily: 'Inter' },
-    { id: '6', type: 'sentence', content: 'Grade: {{GRADE}}', x: 14, y: 80, fontSize: 20, fontWeight: 'bold', color: '#000000', align: 'left', fontFamily: 'Inter' },
-    { id: '7', type: 'image', content: 'https://content-provider.pharmacollege.lk/certificates/sample-signature.png', x: 80, y: 66, fontSize: 16, fontWeight: 'normal', color: '#000000', align: 'center', width: 22 },
-    { id: '8', type: 'company_br', content: 'Dilip Fonseka,\nCourse Director', x: 80, y: 74, fontSize: 11, fontWeight: 'bold', color: '#000000', align: 'center', fontFamily: 'Inter' },
-    { id: '9', type: 'qr_code', content: '{{QR_CODE}}', x: 85, y: 84, fontSize: 14, fontWeight: 'normal', color: '#000000', align: 'right', fontFamily: 'Inter' },
-    { id: 'd2', type: 'divider', content: '', x: 50, y: 89, width: 90, strokeWidth: 1, color: '#000000', fontSize: 12, fontWeight: 'normal', align: 'center' },
-    { id: 'gs1', type: 'grading_scale', content: 'Grading Scale', x: 24, y: 94, fontSize: 10, fontWeight: 'normal', color: '#000000', align: 'left', width: 45, fontFamily: 'Inter' },
-    { id: '10', type: 'sentence', content: '{{TRANSCRIPT_REF_ID}}', x: 74, y: 97, fontSize: 8, fontWeight: 'normal', color: '#64748B', align: 'right', fontFamily: 'Inter' },
-];
-
-const DEFAULT_CERTIFICATE_ELEMENTS = [
-    { id: '1', type: 'title', content: 'CERTIFICATE OF COMPLETION', x: 50, y: 18, fontSize: 24, fontWeight: 'bold', color: '#0F172A', align: 'center', fontFamily: 'Inter' },
-    { id: '2', type: 'paragraph', content: 'This is to certify that', x: 50, y: 26, fontSize: 14, fontWeight: 'normal', color: '#475569', align: 'center', fontFamily: 'Inter' },
-    { id: '3', type: 'student_name', content: '{{STUDENT_NAME}}', x: 50, y: 38, fontSize: 32, fontWeight: 'bold', color: '#1E293B', align: 'center', fontFamily: 'Inter' },
-    { id: '4', type: 'sentence', content: 'has successfully completed the prescribed course of study in', x: 50, y: 48, fontSize: 13, fontWeight: 'normal', color: '#475569', align: 'center', fontFamily: 'Inter' },
-    { id: '5', type: 'course_name', content: '{{COURSE_NAME}}', x: 50, y: 56, fontSize: 20, fontWeight: 'semibold', color: '#0F172A', align: 'center', fontFamily: 'Inter' },
-    { id: '6', type: 'info_block', content: 'Certificate ID: {{CERTIFICATE_ID}}\nIssued Date: {{ISSUED_DATE}}\nStudent Number: {{STUDENT_ID}}', x: 22, y: 84, fontSize: 11, fontWeight: 'normal', color: '#64748B', align: 'left', fontFamily: 'Inter' },
-    { id: '7', type: 'company_br', content: 'Ceylon Pharma College (Pvt) Ltd', x: 82, y: 84, fontSize: 11, fontWeight: 'semibold', color: '#64748B', align: 'right', fontFamily: 'Inter' },
-    { id: '8', type: 'qr_code', content: '{{QR_CODE}}', x: 8, y: 82, fontSize: 14, fontWeight: 'normal', color: '#000000', align: 'left', fontFamily: 'Inter' },
-];
 
 export default function PrintCertificatePage() {
     const params = useParams();
@@ -100,11 +76,13 @@ export default function PrintCertificatePage() {
         enabled: !!effectiveCertData.student_number,
     });
 
-    // Step 3.6: Fetch student full info (including assignment grades and certificate eligibility)
+    // Step 3.6: Fetch student print info (assignment grades and certificate eligibility) for this course only.
+    // Uses the course_code param (parent course code) when given, so it does not wait for the certificate record.
+    const printInfoCourseCodes = courseCodeParam ? [courseCodeParam] : [effectiveCertData.course_code].filter(Boolean);
     const { data: studentFullInfo, isLoading: isLoadingFullInfo } = useQuery({
-        queryKey: ['studentFullInfoForPrint', effectiveCertData.student_number],
-        queryFn: () => getStudentFullInfo(effectiveCertData.student_number),
-        enabled: !!effectiveCertData.student_number,
+        queryKey: ['studentPrintInfo', effectiveCertData.student_number, printInfoCourseCodes.join(',')],
+        queryFn: () => getStudentPrintInfo(effectiveCertData.student_number, printInfoCourseCodes),
+        enabled: !!effectiveCertData.student_number && (!!courseCodeParam || !isLoadingCert),
     });
 
     // Step 4: Fetch all parent courses for fast in-memory course resolution.
@@ -115,7 +93,7 @@ export default function PrintCertificatePage() {
     });
 
     // Step 5: Fetch batch details when course_code is a batch code (e.g. CPCC31) to resolve parent course
-    const { data: batchData } = useQuery<ApiCourse>({
+    const { data: batchData, isLoading: isLoadingBatch } = useQuery<ApiCourse>({
         queryKey: ['batchDataForCert', effectiveCertData.course_code],
         queryFn: async () => {
             try {
@@ -178,125 +156,24 @@ export default function PrintCertificatePage() {
     }, [effectiveCertData.course_code, studentEnrollments, courseData, resolvedParentCourseId]);
 
     // Step 8.6: Resolve matched enrollment and compute dynamic student grade matching front-web
-    const matchedEnrollment = useMemo(() => {
-        if (!studentFullInfo?.studentEnrollments) return null;
-        const enrollments = studentFullInfo.studentEnrollments;
-        if (effectiveBatchCode && enrollments[effectiveBatchCode]) {
-            return enrollments[effectiveBatchCode];
-        }
-        if (effectiveCertData.course_code && enrollments[effectiveCertData.course_code]) {
-            return enrollments[effectiveCertData.course_code];
-        }
-        const values = Object.values(enrollments) as any[];
-        const targetParentId = courseData?.id || resolvedParentCourseId;
-        const byParent = values.find(e => 
-            (targetParentId && String(e.parent_course_id || '') === String(targetParentId)) ||
-            (courseData?.course_name && e.parent_course_name?.toLowerCase() === courseData.course_name.toLowerCase())
-        );
-        if (byParent) return byParent;
-        return values[0] || null;
-    }, [studentFullInfo, effectiveBatchCode, effectiveCertData.course_code, courseData, resolvedParentCourseId]);
+    // (shared with the bulk print page: lib/print/certificate-grade.ts)
+    const matchedEnrollment = useMemo(() => resolveEnrollment(studentFullInfo, {
+        batchCode: effectiveBatchCode,
+        certCourseCode: effectiveCertData.course_code,
+        parentCourseId: courseData?.id || resolvedParentCourseId,
+        courseName: courseData?.course_name,
+    }), [studentFullInfo, effectiveBatchCode, effectiveCertData.course_code, courseData, resolvedParentCourseId]);
 
     const { finalGrade, gradeError } = useMemo(() => {
         if (isLoadingFullInfo) return { finalGrade: null, gradeError: null };
-        if (!studentFullInfo) {
-            return { finalGrade: null, gradeError: `Student (${effectiveCertData.student_number}) records could not be fetched.` };
-        }
-        if (!matchedEnrollment) {
-            return { finalGrade: null, gradeError: `No active enrollment found for student ${effectiveCertData.student_number} in course ${effectiveBatchCode || effectiveCertData.course_code || courseData?.course_name || 'selected course'}.` };
-        }
-        if (!matchedEnrollment.certificate_eligibility) {
-            return { finalGrade: "Not Eligible", gradeError: `Student ${effectiveCertData.student_number} is NOT eligible for a certificate in ${matchedEnrollment.parent_course_name || matchedEnrollment.course_code}.` };
-        }
-        if (matchedEnrollment.is_grade_locked) {
-            const dueAmt = matchedEnrollment.studentBalance != null ? Number(matchedEnrollment.studentBalance).toLocaleString() : 'Due';
-            return {
-                finalGrade: "Payment Pending",
-                gradeError: `Student ${effectiveCertData.student_number} has an outstanding balance of LKR ${dueAmt}. Complete payment to release certificate and grades.`
-            };
-        }
-        const avgStr = matchedEnrollment.assignment_grades?.average_grade;
-        const avg = parseFloat(avgStr);
-        if (isNaN(avg)) {
-            return { finalGrade: "Result Not Submitted", gradeError: `No assignment results submitted for student ${effectiveCertData.student_number}.` };
-        }
-        
-        // Exact same grade calculation logic as front-web (result-view)
-        if (avg >= 90) return { finalGrade: "A+", gradeError: null };
-        if (avg >= 80) return { finalGrade: "A", gradeError: null };
-        if (avg >= 75) return { finalGrade: "A-", gradeError: null };
-        if (avg >= 70) return { finalGrade: "B+", gradeError: null };
-        if (avg >= 65) return { finalGrade: "B", gradeError: null };
-        if (avg >= 60) return { finalGrade: "B-", gradeError: null };
-        if (avg >= 55) return { finalGrade: "C+", gradeError: null };
-        if (avg >= 45) return { finalGrade: "C", gradeError: null };
-        if (avg >= 40) return { finalGrade: "C-", gradeError: null };
-        if (avg >= 35) return { finalGrade: "D+", gradeError: null };
-        if (avg >= 30) return { finalGrade: "D", gradeError: null };
-        return { finalGrade: "E", gradeError: null };
+        const label = effectiveBatchCode || effectiveCertData.course_code || courseData?.course_name || '';
+        return computeGrade(studentFullInfo, matchedEnrollment, effectiveCertData.student_number, label);
     }, [isLoadingFullInfo, studentFullInfo, matchedEnrollment, effectiveCertData.student_number, effectiveBatchCode, courseData]);
 
     // Step 9: Fetch certificate/transcript template from certificate_template table
     const { data: templateData } = useQuery({
         queryKey: ['documentTemplateForPrint', templateCourseCode, docTypeParam],
-        queryFn: async () => {
-            try {
-                const res = await getCertificateTemplate(templateCourseCode!, docTypeParam);
-                if (res?.success && res?.template) {
-                    return res;
-                }
-            } catch (e) {}
-
-            if (docTypeParam === 'Transcript') {
-                return {
-                    success: true,
-                    template: {
-                        template_id: 1,
-                        template_name: 'Academic Transcript',
-                        left_margin: 0,
-                        top_to_name: 0,
-                        left_to_date: 0,
-                        top_to_date: 0,
-                        left_to_qr: 0,
-                        top_to_qr: 0,
-                        qr_width: 14,
-                        is_active: 1,
-                        back_image: '',
-                        course_code: templateCourseCode!,
-                        orientation: 'Portrait',
-                        template_json: JSON.stringify({
-                            pageSize: 'A4',
-                            orientation: 'Portrait',
-                            elements: DEFAULT_TRANSCRIPT_ELEMENTS
-                        })
-                    }
-                };
-            }
-
-            return {
-                success: true,
-                template: {
-                    template_id: 1,
-                    template_name: 'Default Certificate',
-                    left_margin: 0,
-                    top_to_name: 304,
-                    left_to_date: 22,
-                    top_to_date: 672,
-                    left_to_qr: 8,
-                    top_to_qr: 656,
-                    qr_width: 14,
-                    is_active: 1,
-                    back_image: '',
-                    course_code: templateCourseCode!,
-                    orientation: 'Landscape',
-                    template_json: JSON.stringify({
-                        pageSize: 'A4',
-                        orientation: 'Landscape',
-                        elements: DEFAULT_CERTIFICATE_ELEMENTS
-                    })
-                }
-            };
-        },
+        queryFn: () => fetchPrintTemplate(templateCourseCode!, docTypeParam),
         enabled: !!templateCourseCode,
     });
 
@@ -306,11 +183,65 @@ export default function PrintCertificatePage() {
         }
     }, [effectiveCertData, docTypeParam]);
 
+    const isDocumentLoading = isLoadingCert || (isLoadingFullInfo && !studentFullInfo);
+
+    // ?embed=1: page is loaded in a hidden iframe by the admin list; print automatically and report back.
+    const isEmbedded = searchParams.get('embed') === '1';
+    const printByParam = searchParams.get('print_by') || undefined;
+    const isIneligible = matchedEnrollment?.certificate_eligibility === false;
+    const autoPrintedRef = useRef(false);
+
+    const notifyParent = (payload: Record<string, unknown>) => {
+        if (isEmbedded && window.parent !== window) {
+            window.parent.postMessage({ source: 'certificate-print', certificateId: effectiveCertData.certificate_id, ...payload }, window.location.origin);
+        }
+    };
+
     const handlePrint = () => {
+        const onAfterPrint = async () => {
+            window.removeEventListener('afterprint', onAfterPrint);
+            try {
+                if (docTypeParam === 'Transcript') {
+                    // Transcript has its own record (CTR id) per student + course; created on first print.
+                    await markTranscriptPrinted(effectiveCertData.student_number, effectiveCertData.course_code, printByParam);
+                } else {
+                    await markCertificatePrinted(effectiveCertData.certificate_id, printByParam);
+                }
+                notifyParent({ status: 'printed' });
+            } catch (e) {
+                notifyParent({ status: 'error', error: (e as Error).message });
+            }
+        };
+        window.addEventListener('afterprint', onAfterPrint);
         window.print();
     };
 
-    const isDocumentLoading = isLoadingCert || (isLoadingFullInfo && !studentFullInfo);
+    useEffect(() => {
+        // Wait for the batch too: its completion date is printed on the document
+        if (!isEmbedded || autoPrintedRef.current || isDocumentLoading || !templateData || isLoadingBatch) return;
+        if (isIneligible) {
+            autoPrintedRef.current = true;
+            notifyParent({ status: 'error', error: gradeError || 'Student is not eligible for a certificate.' });
+            return;
+        }
+        if (!studentData && !studentFullInfo) return;
+        autoPrintedRef.current = true;
+        // Wait for images (background, signature, QR) before opening the print dialog.
+        // Lazy images never load in a hidden iframe, so force eager loading and cap the wait.
+        const images = Array.from(document.images);
+        images.forEach(img => { img.loading = 'eager'; });
+        const pending = images.filter(img => !img.complete);
+        const allLoaded = Promise.all(pending.map(img => new Promise(res => {
+            img.addEventListener('load', res, { once: true });
+            img.addEventListener('error', res, { once: true });
+        })));
+        const maxWait = new Promise(res => setTimeout(res, 8000));
+        Promise.race([allLoaded, maxWait]).then(() => {
+            notifyParent({ status: 'ready' });
+            setTimeout(handlePrint, 300);
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isEmbedded, isDocumentLoading, templateData, isLoadingBatch, isIneligible, studentData, studentFullInfo]);
 
     if (isDocumentLoading) {
         return (
@@ -331,7 +262,7 @@ export default function PrintCertificatePage() {
     return (
         <div className="bg-gray-200 print:bg-white">
             <div className="fixed top-4 right-4 z-50 no-print flex items-center gap-2">
-                <Button onClick={handlePrint} disabled={isDocumentLoading || matchedEnrollment?.certificate_eligibility === false}>
+                <Button onClick={handlePrint} disabled={isDocumentLoading || isIneligible}>
                     <Printer className="mr-2 h-4 w-4" />
                     Print {docTypeParam}
                 </Button>
@@ -358,6 +289,7 @@ export default function PrintCertificatePage() {
                         template={templateData?.success ? templateData.template : null}
                         grade={finalGrade || 'N/A'}
                         duration={courseData?.course_duration || ''}
+                        completedDate={formatCompletionDate(batchData?.completion_date) || undefined}
                     />
                 </div>
             </main>

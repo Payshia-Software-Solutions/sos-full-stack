@@ -1,6 +1,8 @@
 <?php
 // controllers/ConvocationRegistrationController.php
 
+require_once __DIR__ . '/../models/ConvocationListFinalize.php';
+require_once __DIR__ . '/../helpers/CertificateConflictHelper.php';
 require_once __DIR__ . '/../vendor/autoload.php';
 
 use Dompdf\Dompdf;
@@ -200,78 +202,31 @@ class ConvocationRegistrationController
      * Bookings store that id. Certificate orders store course codes, which are resolved to their
      * parent id through the course table. Ids are never matched against course.id.
      */
+    /**
+     * Edits must keep the one-certificate-per-course rule. Sends a 409 and returns true when a
+     * course on the edited booking is already claimed by another booking or order of the student.
+     */
+    private function rejectEditConflict($registration_id, $studentNumber, array $courseIds)
+    {
+        $hit = findCertificateCourseConflict($this->pdo, $studentNumber, $courseIds, ['type' => 'booking', 'id' => $registration_id]);
+        if (!$hit) return false;
+        $where = $hit['type'] === 'booking' ? "convocation booking #{$hit['reference']}" : "certificate order #{$hit['reference']}";
+        http_response_code(409);
+        echo json_encode(['error' => "{$hit['course']} is already in {$where} for this student. A certificate can only be issued once per course.", 'conflict' => $hit]);
+        return true;
+    }
+
     private function findCourseConflict($studentNumber, array $requestedIds)
     {
-        $requested = array_values(array_unique(array_filter(array_map(fn($v) => trim((string)$v), $requestedIds), fn($v) => $v !== '')));
-        if (empty($requested)) return null;
+        $hit = findCertificateCourseConflict($this->pdo, $studentNumber, $requestedIds);
+        if (!$hit) return null;
 
-        // parent id => reason, for everything the student already has
-        $existing = [];
-
-        $bookStmt = $this->pdo->prepare("
-            SELECT reference_number, course_id
-            FROM convocation_registrations
-            WHERE student_number = ? AND registration_status NOT IN ('rejected', 'canceled', 'Rejected', 'Canceled')
-        ");
-        $bookStmt->execute([$studentNumber]);
-        foreach ($bookStmt->fetchAll(PDO::FETCH_ASSOC) as $b) {
-            foreach (array_filter(array_map('trim', explode(',', (string)$b['course_id']))) as $parentId) {
-                $existing[$parentId] = $existing[$parentId] ?? ['type' => 'booking', 'reference' => $b['reference_number']];
-            }
+        if ($hit['type'] === 'booking') {
+            $hit['message'] = "{$hit['course']} is already included in your convocation booking (Ref #{$hit['reference']}). A course can only be booked once.";
+        } else {
+            $hit['message'] = "{$hit['course']} already has a certificate order (Order #{$hit['reference']}). A course with a certificate order cannot be booked for convocation.";
         }
-
-        $orderStmt = $this->pdo->prepare("
-            SELECT id, course_code
-            FROM cc_certificate_order
-            WHERE created_by = ? AND certificate_status NOT IN ('Cancelled', 'Canceled', 'Rejected')
-        ");
-        $orderStmt->execute([$studentNumber]);
-        $orders = $orderStmt->fetchAll(PDO::FETCH_ASSOC);
-
-        $codes = [];
-        foreach ($orders as $o) {
-            foreach (array_filter(array_map('trim', explode(',', (string)$o['course_code']))) as $code) {
-                $codes[$code] = true;
-            }
-        }
-        if (!empty($codes)) {
-            $codeList = array_keys($codes);
-            $in = implode(',', array_fill(0, count($codeList), '?'));
-            $codeStmt = $this->pdo->prepare("SELECT course_code, parent_course_id FROM course WHERE course_code IN ($in)");
-            $codeStmt->execute($codeList);
-            $parentByCode = [];
-            foreach ($codeStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-                if (!empty($row['parent_course_id'])) {
-                    $parentByCode[$row['course_code']] = (string)$row['parent_course_id'];
-                }
-            }
-            foreach ($orders as $o) {
-                foreach (array_filter(array_map('trim', explode(',', (string)$o['course_code']))) as $code) {
-                    if (!isset($parentByCode[$code])) continue;
-                    $parentId = $parentByCode[$code];
-                    $existing[$parentId] = $existing[$parentId] ?? ['type' => 'order', 'reference' => $o['id']];
-                }
-            }
-        }
-
-        if (empty($existing)) return null;
-
-        foreach ($requested as $parentId) {
-            if (!isset($existing[$parentId])) continue;
-            $hit = $existing[$parentId];
-
-            $nameStmt = $this->pdo->prepare("SELECT course_name FROM parent_main_course WHERE id = ?");
-            $nameStmt->execute([$parentId]);
-            $courseName = $nameStmt->fetchColumn() ?: "Course {$parentId}";
-
-            if ($hit['type'] === 'booking') {
-                $message = "{$courseName} is already included in your convocation booking (Ref #{$hit['reference']}). A course can only be booked once.";
-            } else {
-                $message = "{$courseName} already has a certificate order (Order #{$hit['reference']}). A course with a certificate order cannot be booked for convocation.";
-            }
-            return ['course' => $courseName, 'type' => $hit['type'], 'reference' => $hit['reference'], 'message' => $message];
-        }
-        return null;
+        return $hit;
     }
 
     // POST create a new registration (no reference_number in input)
@@ -291,6 +246,8 @@ class ConvocationRegistrationController
                 $courseIds = explode(',', $data['course_id']);
             }
         }
+        // Several batches of one course share a parent id: store each course once
+        $courseIds = $this->uniqueCourseIds($courseIds);
 
         // Required fields validation
         if (
@@ -381,6 +338,31 @@ class ConvocationRegistrationController
             ]);
             return;
         }
+
+        // One request per student (stops double-submits) and per ceremony session (stops overbooking):
+        // the duplicate, conflict and seat checks and the insert below run one request at a time.
+        $lockKeys = [certificateStudentLockKey($studentNumber)];
+        if ($convocationId) $lockKeys[] = 'convo_seats_' . $convocationId . '_' . $session;
+        $held = [];
+        foreach ($lockKeys as $key) {
+            if (!certificateAcquireLock($this->pdo, $key)) {
+                foreach ($held as $h) certificateReleaseLock($this->pdo, $h);
+                http_response_code(409);
+                echo json_encode(['error' => 'Another booking is being processed right now. Please wait a moment and try again.']);
+                return;
+            }
+            $held[] = $key;
+        }
+        try {
+            $this->createRegistrationLocked($data, $file, $studentNumber, $convocationId, $session, $courseIds);
+        } finally {
+            foreach ($held as $h) certificateReleaseLock($this->pdo, $h);
+        }
+    }
+
+    private function createRegistrationLocked(array $data, $file, $studentNumber, $convocationId, $session, array $courseIds)
+    {
+        $paymentSlipPath = null;
 
         // 1. Check for Duplicate Active Booking
         if ($convocationId) {
@@ -513,6 +495,7 @@ class ConvocationRegistrationController
                 if ($convocation) {
                     $configuredSessions = (int)($convocation['session_count'] ?? 1);
                 if ($session > $configuredSessions) {
+                    $this->pdo->rollBack();
                     http_response_code(400);
                     echo json_encode([
                         'error' => "Session {$session} is not available for this ceremony. Only {$configuredSessions} session(s) configured."
@@ -537,16 +520,18 @@ class ConvocationRegistrationController
                 $courseIdsString,
                 $data['package_id'],
                 $data['event_id'] ?? null,
-                $data['payment_status'] ?? 'pending',
+                'pending', // payment and registration status are set by admin only, never by the browser
                 0, // Initial booking payment amount is 0 until admin verifies
-                $data['registration_status'] ?? 'pending',
+                'pending',
                 $data['hash_value'] ?? null,
                 $paymentSlipPath,
                 $data['additional_seats'] ?? 0,
                 $session,
                 $convocationId,
                 $data['refreshment_tokens'] ?? 0,
-                (!empty($data['medal_type_id']) && $data['medal_type_id'] !== 'none') ? (is_array($data['medal_type_id']) ? implode(',', array_filter($data['medal_type_id'])) : trim((string)$data['medal_type_id'])) : null
+                (!empty($data['medal_type_id']) && $data['medal_type_id'] !== 'none') ? (is_array($data['medal_type_id']) ? implode(',', array_filter($data['medal_type_id'])) : trim((string)$data['medal_type_id'])) : null,
+                // Which batch each booked course is for, checked against the student's enrollments
+                resolveStudentBatchCodes($this->pdo, $studentNumber, $courseIds, certificateConflictSplit(is_array($data['batch_codes'] ?? null) ? implode(',', $data['batch_codes']) : ($data['batch_codes'] ?? '')))
             );
 
             $this->pdo->commit();
@@ -585,6 +570,14 @@ class ConvocationRegistrationController
 
         // Merge the new data with the existing data
         $updated_data = array_merge($existing_registration, $data);
+        if (array_key_exists('course_id', $data)) {
+            $updated_data['course_id'] = implode(',', $this->uniqueCourseIds(
+                is_array($data['course_id']) ? $data['course_id'] : explode(',', (string)$data['course_id'])
+            ));
+            if ($this->rejectEditConflict($registration_id, $updated_data['student_number'], certificateConflictSplit($updated_data['course_id']))) {
+                return;
+            }
+        }
 
         // Now call the model's update function with the full dataset
         $success = $this->model->updateRegistration(
@@ -608,7 +601,8 @@ class ConvocationRegistrationController
                 if (isset($data['course_medals']) && is_array($data['course_medals'])) {
                     $this->model->saveCourseMedals(
                         $registration_id,
-                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id'])
+                        $this->filterCourseMedals($data['course_medals'], $updated_data['course_id']),
+                        is_array($data['reset_to_auto'] ?? null) ? $data['reset_to_auto'] : []
                     );
                 } elseif (array_key_exists('course_id', $data)) {
                     $this->model->pruneCourseMedals($registration_id, $updated_data['course_id']);
@@ -618,11 +612,54 @@ class ConvocationRegistrationController
                 echo json_encode(['error' => 'Registration updated but saving medals failed: ' . $e->getMessage()]);
                 return;
             }
+            if (array_key_exists('course_id', $data) || isset($data['course_medals'])) {
+                $this->refreshBatchCodes($registration_id, certificateConflictSplit(is_array($data['batch_codes'] ?? null) ? implode(',', $data['batch_codes']) : ($data['batch_codes'] ?? '')));
+            }
             echo json_encode(['message' => 'Registration updated successfully']);
         } else {
             http_response_code(500);
             echo json_encode(['error' => 'Registration update failed']);
         }
+    }
+
+    /**
+     * Recompute batch_codes after a booking's courses change. Batches already chosen (saved
+     * batch_codes, per-batch medal rows, or $extraPicks from the request) are kept for courses that
+     * are still booked; new courses get the student's only batch, or stay unresolved if they have several.
+     */
+    private function refreshBatchCodes($registration_id, array $extraPicks = [])
+    {
+        try {
+            $stmt = $this->pdo->prepare("SELECT student_number, course_id, batch_codes FROM convocation_registrations WHERE registration_id = ?");
+            $stmt->execute([$registration_id]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$row) return;
+
+            $picks = array_merge(certificateConflictSplit($row['batch_codes']), $extraPicks);
+            try {
+                $m = $this->pdo->prepare("SELECT course_code FROM convocation_registration_medals WHERE registration_id = ?");
+                $m->execute([$registration_id]);
+                $picks = array_merge($picks, $m->fetchAll(PDO::FETCH_COLUMN));
+            } catch (Exception $e) { /* medals table not migrated */ }
+
+            $codes = resolveStudentBatchCodes($this->pdo, $row['student_number'], certificateConflictSplit($row['course_id']), $picks);
+            if ($codes !== $row['batch_codes']) {
+                $this->pdo->prepare("UPDATE convocation_registrations SET batch_codes = ? WHERE registration_id = ?")->execute([$codes, $registration_id]);
+            }
+        } catch (Exception $e) {
+            error_log("refreshBatchCodes($registration_id) failed: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Trim course ids, drop empty ones and keep each id once, in order.
+     */
+    private function uniqueCourseIds(array $courseIds)
+    {
+        return array_values(array_unique(array_filter(
+            array_map(function ($id) { return trim((string)$id); }, $courseIds),
+            'strlen'
+        )));
     }
 
     /**
@@ -755,7 +792,8 @@ class ConvocationRegistrationController
             try {
                 $this->model->saveCourseMedals(
                     $existing['registration_id'],
-                    $this->filterCourseMedals($input['course_medals'], $existing['course_id'])
+                    $this->filterCourseMedals($input['course_medals'], $existing['course_id']),
+                    is_array($input['reset_to_auto'] ?? null) ? $input['reset_to_auto'] : []
                 );
                 echo json_encode(['status' => 'Success', 'message' => 'Medals updated', 'reference_number' => $reference_number]);
             } catch (Exception $e) {
@@ -831,7 +869,42 @@ class ConvocationRegistrationController
 
         $student_number = $recInfo['student_number'];
         $convocation_id = $recInfo['convocation_id'];
-        $recAmount = $recInfo['payment_amount'];
+
+        // One payment save per booking at a time, inside one transaction
+        $lockKey = 'convo_pay_' . $reference_number;
+        if (!certificateAcquireLock($this->pdo, $lockKey)) {
+            http_response_code(409);
+            echo json_encode(['error' => 'A payment for this booking is already being saved. Please wait and refresh.']);
+            return;
+        }
+        try {
+            $this->updatePaymentLocked($reference_number, $data, $paymentAmount, $student_number, $convocation_id);
+        } finally {
+            certificateReleaseLock($this->pdo, $lockKey);
+        }
+    }
+
+    private function updatePaymentLocked($reference_number, array $data, $paymentAmount, $student_number, $convocation_id)
+    {
+        // A double click sends the same payment twice within seconds: refuse the repeat
+        if (empty($data['allow_repeat'])) {
+            $recent = $this->pdo->prepare("
+                SELECT transaction_id FROM transcation_payments
+                WHERE student_number = ? AND reference_key = ? AND payment_amount = ? AND record_status = 'Active'
+                  AND created_at >= ?
+                LIMIT 1
+            ");
+            // created_at is saved in PHP time (Asia/Colombo); the DB NOW() is UTC, so compare with PHP time
+            $recent->execute([$student_number, 'covocation-payment-' . $convocation_id, $paymentAmount, date('Y-m-d H:i:s', time() - 120)]);
+            if ($dup = $recent->fetchColumn()) {
+                http_response_code(409);
+                echo json_encode([
+                    'error' => "The same payment amount was recorded for this booking less than 2 minutes ago (transaction {$dup}). It was not recorded again.",
+                    'transaction_id' => $dup
+                ]);
+                return;
+            }
+        }
 
         $paybleAmount = $this->model->getPayableAmount($reference_number);
         $paidAmount = $this->transactionPaymentController->model->getPaidAmount($student_number, 'covocation-payment-'.$convocation_id);
@@ -853,15 +926,25 @@ class ConvocationRegistrationController
 
         $updatePaymentAmount = $paidAmount + $paymentAmount;
 
-        $created = $this->transactionPaymentController->model->createPayment($paymentData);
-
-        if (!$created) {
+        // Payment record and booking total are saved together or not at all
+        try {
+            $this->pdo->beginTransaction();
+            $created = $this->transactionPaymentController->model->createPayment($paymentData);
+            $updated = $created && $this->model->updatePayment($reference_number, $data['payment_status'], $updatePaymentAmount);
+            if (!$updated) {
+                $this->pdo->rollBack();
+                http_response_code(500);
+                echo json_encode(['error' => 'Failed to record the payment. Nothing was saved.']);
+                return;
+            }
+            $this->pdo->commit();
+        } catch (Exception $e) {
+            if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+            error_log("updatePayment($reference_number) failed: " . $e->getMessage());
             http_response_code(500);
-            echo json_encode(['error' => 'Failed to create payment record']);
+            echo json_encode(['error' => 'Failed to record the payment. Nothing was saved.']);
             return;
         }
-
-        $updated = $this->model->updatePayment($reference_number, $data['payment_status'], $updatePaymentAmount);
 
         if ($updated) {
             // Also sync any pending 2nd payment request for this convocation to Approved
@@ -946,6 +1029,13 @@ class ConvocationRegistrationController
             return ['status' => 'error', 'message' => 'Registration not found', 'reference_number' => $reference_number];
         }
 
+        // No ceremony number SMS until the convocation list is finalized
+        $convocation = !empty($registration['convocation_id'])
+            ? (new ConvocationListFinalize($this->pdo))->convocation((int)$registration['convocation_id']) : null;
+        if (!$convocation || !ConvocationListFinalize::isFinalized($convocation)) {
+            return ['status' => 'skipped', 'message' => 'Convocation list not finalized: SMS not sent', 'reference_number' => $reference_number];
+        }
+
         $studentNumber  = $registration['student_number'];
         $ceremonyNumber = $registration['ceremony_number'] ?? 'Not Assigned';
 
@@ -1027,8 +1117,11 @@ class ConvocationRegistrationController
             return;
         }
 
+        // getRegistrationByStudentNumber returns a list: use the latest booking
+        if (isset($registration[0])) $registration = $registration[count($registration) - 1];
         $reference_number  = $registration['reference_number'];
-        $ceremonyNumber = $registration['ceremony_number'] ?? 'Not Assigned';
+        // Students see the number only once the convocation list is finalized
+        $ceremonyNumber = ConvocationListFinalize::studentCeremonyNumber($registration['ceremony_number'] ?? null, !empty($registration['list_finalized']));
 
         /* ----------------------------------------------------
          * 2. Calculate balances (helper throws on failure)
@@ -1089,6 +1182,25 @@ class ConvocationRegistrationController
             http_response_code(404);
             echo json_encode(['error' => 'Registration not found']);
             return;
+        }
+
+        // On a finalized list, a hand-set number must fit the list: session letter and not taken
+        if (!empty($registration['convocation_id'])) {
+            $finalizer = new ConvocationListFinalize($this->pdo);
+            $convocation = $finalizer->convocation((int)$registration['convocation_id']);
+            if ($convocation && ConvocationListFinalize::isFinalized($convocation)) {
+                $stmt = $this->pdo->prepare("SELECT `ceremony_number` FROM `convocation_registrations`
+                    WHERE `convocation_id` = ? AND `reference_number` <> ? AND `ceremony_number` IS NOT NULL
+                      AND LOWER(TRIM(COALESCE(`registration_status`, ''))) NOT IN ('rejected', 'canceled')");
+                $stmt->execute([$registration['convocation_id'], $reference_number]);
+                $error = ConvocationListFinalize::validateSingle($ceremony_number, (int)($registration['session'] ?? 1), $stmt->fetchAll(PDO::FETCH_COLUMN));
+                if ($error !== null) {
+                    http_response_code(422);
+                    echo json_encode(['error' => $error]);
+                    return;
+                }
+                $ceremony_number = strtoupper($ceremony_number);
+            }
         }
 
         // Persist the new ceremony number in convocation_registrations
@@ -1283,12 +1395,23 @@ class ConvocationRegistrationController
             return;
         }
 
-        $courseIds = is_array($data['course_id']) ? $data['course_id'] : [$data['course_id']];
+        $courseIds = $this->uniqueCourseIds(is_array($data['course_id']) ? $data['course_id'] : explode(',', (string)$data['course_id']));
         $courseIdsString = implode(',', $courseIds);
+
+        $registration = $this->model->getRegistrationById($registration_id);
+        if (!$registration) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Registration not found']);
+            return;
+        }
+        if ($this->rejectEditConflict($registration_id, $registration['student_number'], $courseIds)) {
+            return;
+        }
 
         $updated = $this->model->updateCourses($registration_id, $courseIdsString);
         if ($updated) {
             $this->model->pruneCourseMedals($registration_id, $courseIdsString);
+            $this->refreshBatchCodes($registration_id, certificateConflictSplit(is_array($data['batch_codes'] ?? null) ? implode(',', $data['batch_codes']) : ($data['batch_codes'] ?? '')));
             http_response_code(201);
             echo json_encode([
                 'status' => 'Success',
@@ -1396,6 +1519,17 @@ class ConvocationRegistrationController
             $paidAmount = (float)($registration['payment_amount'] ?? 0);
             $dueBalance = max(0, $totalPayable - $paidAmount);
 
+            // Students get no admission PDF while a finalized booking still has a balance due (admins can still download)
+            $payStatus = strtolower(trim((string)($registration['payment_status'] ?? '')));
+            if (($_GET['for'] ?? '') === 'student' && $ceremony && ConvocationListFinalize::isFinalized($ceremony)
+                && $dueBalance > 0.005 && !in_array($payStatus, ['paid', 'confirmed'], true)) {
+                http_response_code(402);
+                header('Content-Type: application/json');
+                $msg = 'Payment pending: LKR ' . number_format($dueBalance, 2) . ' balance due. Pay the balance to download your admission slip.';
+                echo json_encode(['error' => $msg, 'message' => $msg, 'due_balance' => $dueBalance]);
+                return;
+            }
+
             // Course names
             $courseNames = [];
             if (!empty($registration['course_id'])) {
@@ -1465,7 +1599,10 @@ class ConvocationRegistrationController
 
             $sessionDisplay = 'Session ' . ($registration['session'] ?? 1);
 
-            $ceremonyNum = !empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending Verification';
+            // Students see the ceremony number only once the convocation list is finalized
+            $listFinalized = !empty($ceremony['list_finalized_at']);
+            $ceremonyNum = !$listFinalized ? 'Not Finalized'
+                : (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending Verification');
             $nameOnCert = htmlspecialchars($registration['name_on_certificate'] ?? $user['name_on_certificate'] ?? $user['full_name'] ?? 'N/A');
             $fullName = htmlspecialchars($user['full_name'] ?? $nameOnCert);
             $phone = htmlspecialchars($registration['telephone_1'] ?? $user['telephone_1'] ?? 'N/A');
@@ -1499,6 +1636,10 @@ class ConvocationRegistrationController
                 $medalsHtml = implode(' ', $badges);
             } else {
                 $medalsHtml = '<span style="color: #64748b; font-size: 10px; font-style: italic;">Standard Graduand (No special academic awards assigned)</span>';
+            }
+            // Medals, like the ceremony number, are shown only once the convocation list is finalized
+            if (!$listFinalized) {
+                $medalsHtml = '<span style="color: #64748b; font-size: 10px; font-style: italic;">Not Finalized</span>';
             }
             $email = htmlspecialchars($user['e_mail'] ?? 'N/A');
 
@@ -1694,7 +1835,7 @@ class ConvocationRegistrationController
             </td>
             <td class="ref-badge" style="vertical-align: middle; width: 180px;">
                 <div class="ref-title">Ceremony Number</div>
-                <div class="ref-no">' . (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending') . '</div>
+                <div class="ref-no">' . (empty($ceremony['list_finalized_at']) ? 'Not Finalized' : (!empty($registration['ceremony_number']) ? htmlspecialchars($registration['ceremony_number']) : 'Pending')) . '</div>
                 <div style="font-size: 10px; color: #64748b; font-weight: 700; margin-top: 2px;">Booking Ref: #' . $refNumber . '</div>
             </td>
         </tr>

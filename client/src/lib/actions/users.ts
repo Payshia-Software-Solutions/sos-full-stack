@@ -75,6 +75,29 @@ export const getStaffMembers = async (): Promise<StaffMember[]> => {
     return apiStaffList.map(mapApiStaffToStaffMember);
 };
 
+// Lean student info for certificate / transcript printing: only the enrollment(s) for the given
+// course codes (batch or parent course code). Same shape as getStudentFullInfo's
+// studentInfo + studentEnrollments. Falls back to the full endpoint if the server lacks it.
+export const getStudentPrintInfo = async (studentNumber: string, courseCodes: string[]): Promise<any> => {
+    const formattedUser = studentNumber.trim().toUpperCase();
+    const codes = courseCodes.map(c => c.trim()).filter(Boolean);
+    if (codes.length > 0) {
+        try {
+            const response = await fetch(
+                `${QA_API_BASE_URL}/get-student-print-info/?loggedUser=${encodeURIComponent(formattedUser)}&courseCodes=${encodeURIComponent(codes.join(','))}`,
+                { cache: 'no-store' }
+            );
+            if (response.ok) {
+                const data = await response.json();
+                if (data?.studentInfo && data?.studentEnrollments) return data;
+            }
+        } catch (e) {
+            // fall back to the full endpoint below
+        }
+    }
+    return getStudentFullInfo(studentNumber);
+};
+
 export const getStudentFullInfo = async (studentNumber: string): Promise<any> => {
     let formattedUser = studentNumber.trim();
     if (formattedUser.toLowerCase() === 'admin') {
@@ -92,6 +115,34 @@ export const getStudentFullInfo = async (studentNumber: string): Promise<any> =>
         throw new Error('Incomplete student data received from API');
     }
     return data;
+};
+
+/**
+ * Light bulk version of getStudentFullInfo for list pages: one request for many students.
+ * Each entry has studentInfo (names) and studentEnrollments keyed by course_code with
+ * id, course_code, batch_name, parent_course_id, parent_course_name and
+ * assignment_grades.average_grade only. getStudentFullInfo is unchanged.
+ * Returns a map keyed by student number in upper case; students not found are missing.
+ */
+export const getStudentsSummaryBulk = async (studentNumbers: string[], chunkSize = 200): Promise<Map<string, any>> => {
+    const numbers = [...new Set(studentNumbers.map(sn => sn.trim().toUpperCase()).filter(Boolean))];
+    const result = new Map<string, any>();
+    for (let i = 0; i < numbers.length; i += chunkSize) {
+        const chunk = numbers.slice(i, i + chunkSize);
+        const response = await fetch(`${QA_API_BASE_URL}/get-students-summary-bulk`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_numbers: chunk }),
+            cache: 'no-store',
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.error || 'Failed to fetch student summaries');
+        }
+        const data = await response.json();
+        Object.entries(data.students || {}).forEach(([sn, info]) => result.set(sn, info));
+    }
+    return result;
 };
 
 export const getStudentEnrollments = async (studentNumber: string): Promise<StudentEnrollmentInfo[]> => {

@@ -102,6 +102,26 @@ return [
         return $CcEvaluationController->GetStudentFullDetails($loggedUser);
     },
 
+    // Lean version of get-student-full-info for certificate printing.
+    // GET /get-student-print-info/?loggedUser=PA123&courseCodes=CPCC31,CPCC
+    'GET /get-student-print-info/$' => function () use ($CcEvaluationController) {
+        $loggedUser = $_GET['loggedUser'] ?? null;
+        $courseCodes = array_values(array_filter(array_map('trim', explode(',', $_GET['courseCodes'] ?? '')), 'strlen'));
+
+        if (!$loggedUser || empty($courseCodes)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'loggedUser and courseCodes are required']);
+            return;
+        }
+
+        return $CcEvaluationController->GetStudentPrintInfo($loggedUser, $courseCodes);
+    },
+
+    // Light bulk version of get-student-full-info for list pages
+    'POST /get-students-summary-bulk/$' => function () use ($CcEvaluationController) {
+        return $CcEvaluationController->GetStudentsSummaryBulk();
+    },
+
 
 
 

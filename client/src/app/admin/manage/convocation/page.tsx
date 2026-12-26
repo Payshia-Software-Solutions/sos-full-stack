@@ -1,6 +1,7 @@
 
 "use client";
 
+import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
 import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -14,7 +15,8 @@ import {
     downloadConvocationSlipPdf,
 } from '@/lib/actions/certificates';
 import { getParentCourses } from '@/lib/actions/courses';
-import { getStudentFullInfo } from '@/lib/actions/users';
+import { getStudentFullInfo, getStudentsSummaryBulk } from '@/lib/actions/users';
+import { medalSourceMark } from '@/lib/convocation/medal-source';
 import type { 
     ConvocationRegistration, 
     ConvocationPackage, 
@@ -31,8 +33,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award } from 'lucide-react';
+import { Search, ArrowLeft, ArrowUp, ArrowDown, ChevronsUpDown, Eye, FileDown, Loader2, Banknote, Wallet, Trash2, AlertTriangle, Award, Hash } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { bookedBatchesFor } from '@/lib/batches';
 import { toast } from '@/hooks/use-toast';
 import { AnimatedCounter } from '@/components/ui/animated-counter';
 import { Progress } from "@/components/ui/progress";
@@ -58,6 +61,28 @@ import {
 import { RegistrationDetailDialog } from '@/components/admin/convocation/RegistrationDetailDialog';
 
 const ITEMS_PER_PAGE = 25;
+// true: one bulk request for names/batches/grades (fast). false: old per-student getStudentFullInfo.
+const USE_BULK_STUDENT_SUMMARY = true;
+
+/** Student data for many students, keyed by the student numbers as given. */
+const fetchStudentData = async (studentNumbers: string[], chunkSize: number, onProgress?: (done: number) => void): Promise<Map<string, FullStudentData>> => {
+    const out = new Map<string, FullStudentData>();
+    for (let i = 0; i < studentNumbers.length; i += chunkSize) {
+        const chunk = studentNumbers.slice(i, i + chunkSize);
+        if (USE_BULK_STUDENT_SUMMARY) {
+            const bulk = await getStudentsSummaryBulk(chunk, chunkSize);
+            chunk.forEach(sn => {
+                const res = bulk.get(sn.trim().toUpperCase());
+                if (res) out.set(sn, res as FullStudentData);
+            });
+        } else {
+            const results = await Promise.all(chunk.map(sn => getStudentFullInfo(sn).catch(() => null)));
+            results.forEach((res, idx) => { if (res) out.set(chunk[idx], res); });
+        }
+        onProgress?.(i + chunk.length);
+    }
+    return out;
+};
 const PARENT_SEAT_RATE = 750;
 
 export default function ConvocationListPage() {
@@ -209,7 +234,7 @@ export default function ConvocationListPage() {
 
     const registrationStats = useMemo(() => {
         if (!registrations || !packages) {
-            return { totalBookings: 0, pendingPayments: 0, confirmedPayments: 0, additionalSeats: 0, refreshmentTokens: 0, totalVerified: 0, totalDue: 0 };
+            return { totalBookings: 0, pendingPayments: 0, confirmedPayments: 0, additionalSeats: 0, refreshmentTokens: 0, totalVerified: 0, totalDue: 0, dueCount: 0, partialCount: 0, partialDue: 0 };
         }
         
         const activeRegs = registrations.filter(r => 
@@ -225,13 +250,21 @@ export default function ConvocationListPage() {
 
         let totalVerified = 0;
         let totalDue = 0;
+        let dueCount = 0;
+        let partialCount = 0;
+        let partialDue = 0;
 
         activeRegs.forEach(reg => {
             const dueAmount = calculateTotalPayable(reg);
             const paidAmount = parseFloat(reg.payment_amount) || 0;
 
             totalVerified += paidAmount;
-            totalDue += Math.max(0, dueAmount - paidAmount);
+            const balance = Math.max(0, dueAmount - paidAmount);
+            totalDue += balance;
+            if (balance > 0.005) {
+                dueCount++;
+                if (paidAmount > 0) { partialCount++; partialDue += balance; }
+            }
         });
 
         return {
@@ -241,7 +274,10 @@ export default function ConvocationListPage() {
             additionalSeats: activeRegs.reduce((acc, reg) => acc + (parseInt(reg.additional_seats, 10) || 0), 0),
             refreshmentTokens: activeRegs.reduce((acc, reg) => acc + (parseInt(reg.refreshment_tokens || '0', 10) || 0), 0),
             totalVerified,
-            totalDue
+            totalDue,
+            dueCount,
+            partialCount,
+            partialDue
         };
     }, [registrations, packages, ceremonies]);
 
@@ -266,7 +302,14 @@ export default function ConvocationListPage() {
                 (reg.name_on_certificate?.toLowerCase() || '').includes(lowercasedSearch) ||
                 (reg.reference_number?.toLowerCase() || '').includes(lowercasedSearch);
             
-            const matchesStatus = statusFilter === 'all' || (reg.payment_status?.toLowerCase() || '') === statusFilter.toLowerCase();
+            // 'due' and 'partial' use the same balance rule as the Due Balance card (active bookings only)
+            const regPaid = parseFloat(reg.payment_amount) || 0;
+            const regBalance = (reg.dueAmount || 0) - regPaid;
+            const regActive = !['rejected', 'canceled'].includes(reg.registration_status?.toLowerCase() || '');
+            const matchesStatus = statusFilter === 'all'
+                || (statusFilter === 'due' && regActive && regBalance > 0.005)
+                || (statusFilter === 'partial' && regActive && regBalance > 0.005 && regPaid > 0)
+                || (reg.payment_status?.toLowerCase() || '') === statusFilter.toLowerCase();
             const matchesCourse = courseFilter === 'all' || (reg.course_id || '').split(',').some(id => {
                 const trimmedId = id.trim();
                 const parentCourse = courses?.find(c => String(c.id) === trimmedId);
@@ -330,13 +373,9 @@ export default function ConvocationListPage() {
         queryKey: ['batchStudentDataConvocation', studentNumbersToFetch],
         queryFn: async () => {
             if (studentNumbersToFetch.length === 0) return null;
-            const results = await Promise.all(
-                studentNumbersToFetch.map(sn => getStudentFullInfo(sn).catch(() => null))
-            );
+            const fetched = await fetchStudentData(studentNumbersToFetch, USE_BULK_STUDENT_SUMMARY ? 200 : studentNumbersToFetch.length);
             const newMap = new Map(studentDataMap);
-            results.forEach((res, index) => {
-                if (res) newMap.set(studentNumbersToFetch[index], res);
-            });
+            fetched.forEach((res, sn) => newMap.set(sn, res));
             setStudentDataMap(newMap);
             return newMap;
         },
@@ -351,21 +390,11 @@ export default function ConvocationListPage() {
 
         try {
             const studentNumbers = [...new Set(filteredRegistrations.map(r => r.student_number))];
-            const fullDataMap = new Map<string, FullStudentData>();
-
-            const CHUNK_SIZE = 10;
+            const CHUNK_SIZE = USE_BULK_STUDENT_SUMMARY ? 200 : 10;
             const totalSteps = studentNumbers.length;
-            
-            for (let i = 0; i < studentNumbers.length; i += CHUNK_SIZE) {
-                const chunk = studentNumbers.slice(i, i + CHUNK_SIZE);
-                const results = await Promise.all(
-                    chunk.map(sn => getStudentFullInfo(sn).catch(() => null))
-                );
-                results.forEach((res, idx) => {
-                    if (res) fullDataMap.set(chunk[idx], res);
-                });
-                setExportProgress(Math.round(((i + chunk.length) / totalSteps) * 100));
-            }
+            const fullDataMap = await fetchStudentData(studentNumbers, CHUNK_SIZE, done =>
+                setExportProgress(Math.round((done / totalSteps) * 100))
+            );
 
             const headers = [
                 'Ref #',
@@ -404,10 +433,13 @@ export default function ConvocationListPage() {
                     const trimmedId = id.trim();
                     if (!trimmedId) return '';
                     const studentEnrollmentsList = studentFullData?.studentEnrollments ? Object.values(studentFullData.studentEnrollments) : [];
-                    const matched = studentEnrollmentsList.find(e => String(e.parent_course_id) === trimmedId || String(e.id) === trimmedId || String(e.course_code) === trimmedId);
+                    // Saved batch first; enrollment lookup only for old bookings without one
+                    const booked = bookedBatchesFor(studentEnrollmentsList, trimmedId, reg.batch_codes);
+                    const matched = booked.list[0];
                     const parentCourse = courses?.find(c => String(c.id) === trimmedId);
                     const cName = matched?.parent_course_name || parentCourse?.course_name || `ID: ${trimmedId}`;
-                    return matched?.course_code ? `${cName} (${matched.course_code})` : cName;
+                    const codes = booked.list.map(e => e.course_code).filter(Boolean).join('/');
+                    return codes ? `${cName} (${codes}${booked.ambiguous ? ' - batch not confirmed' : ''})` : cName;
                 }).filter(Boolean).join('; ');
 
                 const paidAmount = parseFloat(reg.payment_amount) || 0;
@@ -593,6 +625,27 @@ export default function ConvocationListPage() {
                             Medal Types Master
                         </Link>
                     </Button>
+                    <Button asChild variant="outline" className="shadow-xs">
+                        <Link href={ceremonyIdFilter ? `/admin/manage/convocation-medals?ceremonyId=${ceremonyIdFilter}` : '/admin/manage/convocation-medals'}>
+                            <Award className="mr-2 h-4 w-4 text-amber-500" />
+                            Medals
+                        </Link>
+                    </Button>
+                    {ceremonyIdFilter && (
+                        <Button asChild variant="outline" className="shadow-xs">
+                            <Link href={`/admin/manage/convocation-ceremony-numbers?ceremonyId=${ceremonyIdFilter}`}>
+                                <Hash className="mr-2 h-4 w-4 text-primary" />
+                                Ceremony Numbers
+                            </Link>
+                        </Button>
+                    )}
+                    {ceremonyIdFilter && (
+                        <FinalizeListButton
+                            convocationId={ceremonyIdFilter}
+                            finalizedAt={ceremonies?.find(c => String(c.id) === ceremonyIdFilter)?.list_finalized_at}
+                            size="default"
+                        />
+                    )}
                     <Button onClick={handleExport} disabled={isExporting || filteredRegistrations.length === 0}>
                         {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
                         {isExporting ? 'Preparing...' : 'Export to CSV'}
@@ -643,14 +696,29 @@ export default function ConvocationListPage() {
                         <span className="text-lg font-bold text-primary">LKR {registrationStats.totalVerified.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                     </div>
                 </Card>
-                <Card className="col-span-2 p-4 bg-destructive/5 border-destructive/20">
+                <Card
+                    role="button"
+                    tabIndex={0}
+                    title="Show bookings with a balance due"
+                    onClick={() => setStatusFilter(statusFilter === 'due' ? 'all' : 'due')}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStatusFilter(statusFilter === 'due' ? 'all' : 'due'); } }}
+                    className={cn("col-span-2 p-4 bg-destructive/5 border-destructive/20 cursor-pointer transition-colors hover:bg-destructive/10", statusFilter === 'due' && "ring-2 ring-destructive/50")}
+                >
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Wallet className="h-4 w-4 text-destructive" />
                             <span className="text-xs font-bold text-destructive">Due Balance</span>
+                            <span className="text-[11px] text-muted-foreground">{registrationStats.dueCount} bookings</span>
                         </div>
                         <span className="text-lg font-bold text-destructive">LKR {registrationStats.totalDue.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
                     </div>
+                    <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setStatusFilter(statusFilter === 'partial' ? 'all' : 'partial'); }}
+                        className={cn("mt-1 text-[11px] text-muted-foreground hover:text-destructive hover:underline", statusFilter === 'partial' && "text-destructive font-semibold")}
+                    >
+                        Partially paid: {registrationStats.partialCount} · LKR {registrationStats.partialDue.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    </button>
                 </Card>
             </section>
             
@@ -661,7 +729,7 @@ export default function ConvocationListPage() {
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                             <Input placeholder="Search student info..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-10 h-10"/>
                         </div>
-                        <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="h-10"><SelectValue placeholder="Status" /></SelectTrigger><SelectContent><SelectItem value="all">All Statuses</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="rejected">Rejected</SelectItem></SelectContent></Select>
+                        <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="h-10"><SelectValue placeholder="Status" /></SelectTrigger><SelectContent><SelectItem value="all">All Statuses</SelectItem><SelectItem value="paid">Paid</SelectItem><SelectItem value="pending">Pending</SelectItem><SelectItem value="partial">Partially Paid</SelectItem><SelectItem value="due">Has Balance Due</SelectItem><SelectItem value="rejected">Rejected</SelectItem></SelectContent></Select>
                         <Select value={sessionFilter} onValueChange={setSessionFilter}><SelectTrigger className="h-10"><SelectValue placeholder="Session" /></SelectTrigger><SelectContent><SelectItem value="all">All Sessions</SelectItem><SelectItem value="1">Session 1</SelectItem><SelectItem value="2">Session 2</SelectItem></SelectContent></Select>
                         <Select value={courseFilter} onValueChange={setCourseFilter} disabled={isLoadingCourses}><SelectTrigger className="h-10"><SelectValue placeholder="Course" /></SelectTrigger><SelectContent><SelectItem value="all">All Courses</SelectItem>{courses?.map(c => <SelectItem key={String(c.id)} value={String(c.id)}>{c.course_name}</SelectItem>)}</SelectContent></Select>
                          <Select value={packageFilter} onValueChange={setPackageFilter} disabled={isLoadingPackages}><SelectTrigger className="h-10"><SelectValue placeholder="Package" /></SelectTrigger><SelectContent><SelectItem value="all">All Packages</SelectItem>{packages?.filter(p => !ceremonyIdFilter || String(p.convocation_id) === String(ceremonyIdFilter)).sort((a, b) => (parseFloat(a.price) || 0) - (parseFloat(b.price) || 0)).map(p => <SelectItem key={String(p.package_id)} value={String(p.package_id)}>{p.package_name}</SelectItem>)}</SelectContent></Select>
@@ -712,12 +780,13 @@ export default function ConvocationListPage() {
                                             <TableCell className="py-3 align-top">
                                                 <div className="space-y-2">
                                                     <div className="flex flex-col gap-1.5">
-                                                        {(reg.course_id || '').split(',').map((id, idIdx) => {
+                                                        {(() => { const shownBatchCodes = new Set<string>(); return Array.from(new Set((reg.course_id || '').split(',').map(s => s.trim()).filter(Boolean))).map((id, idIdx) => {
                                                             const trimmedId = id.trim();
                                                             if (!trimmedId) return null;
                                                             const studentEnrollmentsList = studentFullData?.studentEnrollments ? Object.values(studentFullData.studentEnrollments) : [];
-                                                            // A booked course may map to more than one batch for the same student
-                                                            const matchedList = studentEnrollmentsList.filter(e => String(e.parent_course_id) === trimmedId || String(e.id) === trimmedId || String(e.course_code) === trimmedId);
+                                                            // Saved batch (batch_codes) first; old bookings without one fall back to the student's enrollments
+                                                            const booked = bookedBatchesFor(studentEnrollmentsList, trimmedId, reg.batch_codes);
+                                                            const matchedList = booked.list;
                                                             const parentCourse = courses?.find(c => String(c.id) === trimmedId);
                                                             const savedMedals = (reg.course_medals || []).filter(cm => String(cm.course_id) === trimmedId);
                                                             // Batches known from enrollments, plus any batch that only appears in saved medals
@@ -728,7 +797,15 @@ export default function ConvocationListPage() {
                                                                 if (matchedList.length > 0 && !batches.some(b => b.code === cm.course_code)) batches.push({ code: cm.course_code });
                                                             });
 
-                                                            return batches.map((batch, bIdx) => {
+                                                            // Same batch can match several booked ids: show it once per booking
+                                                            const uniqueBatches = batches.filter(b => {
+                                                                if (!b.code) return true;
+                                                                if (shownBatchCodes.has(b.code)) return false;
+                                                                shownBatchCodes.add(b.code);
+                                                                return true;
+                                                            });
+
+                                                            return uniqueBatches.map((batch, bIdx) => {
                                                             const courseName = batch.courseName || parentCourse?.course_name || `Course ${trimmedId}`;
                                                             const batchCode = batch.code;
                                                             const batchName = batch.name;
@@ -741,8 +818,13 @@ export default function ConvocationListPage() {
                                                                     <div className="flex items-center gap-1.5 flex-wrap">
                                                                         <span className="font-semibold">• {courseName}</span>
                                                                         {batchCode && (
-                                                                            <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 h-4 bg-primary/5 text-primary border-primary/20">
+                                                                            <Badge variant="outline" className="text-[9px] font-mono px-1.5 py-0 h-4 bg-primary/5 text-primary border-primary/20" title={booked.fromSaved ? 'Batch saved on this booking' : 'Batch taken from the student\'s enrollments'}>
                                                                                 {batchCode}
+                                                                            </Badge>
+                                                                        )}
+                                                                        {booked.ambiguous && bIdx === 0 && (
+                                                                            <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30" title="No batch is saved on this booking and the student has several batches of this course">
+                                                                                Batch not confirmed
                                                                             </Badge>
                                                                         )}
                                                                     </div>
@@ -756,6 +838,7 @@ export default function ConvocationListPage() {
                                                                             {batchMedals.map((cm, mIdx) => (
                                                                                 <Badge key={`${cm.medal_type_id}-${mIdx}`} variant="outline" className="h-5 text-[9px] px-1.5 font-bold uppercase bg-amber-50 text-amber-900 border-amber-300 gap-1 inline-flex items-center">
                                                                                     <Award className="h-3 w-3 shrink-0" /> {cm.name || `Medal ${cm.medal_type_id}`}
+                                                                                    {medalSourceMark(cm.source) && <span className="font-mono normal-case opacity-70">· {medalSourceMark(cm.source)}</span>}
                                                                                 </Badge>
                                                                             ))}
                                                                         </div>
@@ -763,7 +846,7 @@ export default function ConvocationListPage() {
                                                                 </div>
                                                             )
                                                             });
-                                                        })}
+                                                        }); })()}
                                                     </div>
                                                     <div className="flex flex-wrap items-center gap-2 pt-1">
                                                         <span className="text-[10px] font-bold text-green-600 bg-green-50 px-1.5 py-0.5 rounded border border-green-100">Pkg: {packageName}</span>

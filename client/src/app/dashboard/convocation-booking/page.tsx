@@ -1,6 +1,7 @@
 "use client";
 
 import { LMS_API_URL } from "@/lib/config";
+import { canDownloadPass, ceremonyOver, studentCeremonyNumber, studentMedals, studentStatus } from '@/lib/convocation/student-pass';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
@@ -44,12 +45,15 @@ const PARENT_SEAT_RATE = 750;
 const getStatusBadge = (status: string) => {
     switch (status?.toLowerCase()) {
         case 'pending': return <Badge variant="secondary">Pending</Badge>;
+        case 'registered': return <Badge variant="outline" className="border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-800 dark:bg-sky-950/60 dark:text-sky-300">Registered</Badge>;
         case 'paid':
         case 'confirmed': 
             return <Badge variant="default" className="bg-green-600">Confirmed</Badge>;
         case 'rejected':
         case 'canceled':
             return <Badge variant="destructive">Rejected</Badge>;
+        case 'payment-pending':
+            return <Badge variant="outline" className="border-destructive/40 text-destructive">Payment Pending</Badge>;
         default: return <Badge variant="outline">{status}</Badge>;
     }
 }
@@ -114,7 +118,8 @@ const ConvocationPass = ({
             setIsDownloadingPass(true);
             await downloadConvocationSlipPdf(
                 booking.registration_id, 
-                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`
+                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`,
+                true
             );
         } catch (e) {
             console.error(e);
@@ -128,11 +133,10 @@ const ConvocationPass = ({
         enabled: !!(booking.student_number && booking.convocation_id),
     });
 
-    const effectiveCeremonyNumber = (ceremonyNumber && ceremonyNumber !== '0')
-        ? ceremonyNumber
-        : (booking.ceremony_number && booking.ceremony_number !== '0' && booking.ceremony_number.toLowerCase() !== 'not assigned')
-            ? booking.ceremony_number
-            : null;
+    // Hidden until the convocation's student list is finalized
+    const effectiveCeremonyNumber = studentCeremonyNumber(booking, ceremonyNumber);
+    // Medals too: hidden until finalized
+    const batchMedals = studentMedals(booking);
 
     // Show the pass (and its PDF) for every active booking. Ceremony numbers are assigned by the
     // admin later, so a missing number shows "Pending assignment" instead of hiding the ticket.
@@ -143,10 +147,68 @@ const ConvocationPass = ({
     if (isInactiveBooking) {
         return null;
     }
-    // Closed ceremonies (accept_booking off) keep the record only: no ticket and no admission PDF
     const passCeremony = ceremonies?.find(c => String(c.id) === String(booking.convocation_id));
-    if (passCeremony && String(passCeremony.accept_booking) !== '1') {
+    // Finalized but not fully paid: no pass, number or PDF until the balance is paid
+    const passPkg = allPackages.find(p => String(p.package_id) === String(booking.package_id));
+    const passSeatRate = passCeremony?.parent_seat_price ? (parseFloat(passCeremony.parent_seat_price) || PARENT_SEAT_RATE) : PARENT_SEAT_RATE;
+    const passTokenRate = passCeremony?.refreshment_token_price ? (parseFloat(passCeremony.refreshment_token_price) || 0) : 0;
+    const passPayable = (passPkg ? parseFloat(passPkg.price) || 0 : 0)
+        + (parseInt(booking.additional_seats, 10) || 0) * passSeatRate
+        + (parseInt(booking.refreshment_tokens || '0', 10) || 0) * passTokenRate;
+    const passDue = Math.max(0, passPayable - (parseFloat(booking.payment_amount) || 0));
+    const passPaid = passDue <= 0.005 || booking.payment_status === 'paid' || booking.payment_status === 'confirmed';
+    // After the ceremony day only the booking record stays (closed bookings still get their pass)
+    if (ceremonyOver(passCeremony?.held_on)) {
         return null;
+    }
+    // No pass until the convocation list is finalized: numbers and awards can still change
+    if (!booking.list_finalized) {
+        return (
+            <Card className="border-dashed border-primary/30 bg-primary/5">
+                <CardContent className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10">
+                        <Hourglass className="h-7 w-7 text-primary" />
+                    </div>
+                    <div className="space-y-1">
+                        <h3 className="font-headline text-lg font-bold">Your convocation pass is on its way</h3>
+                        {passCeremony?.convocation_name && (
+                            <p className="text-sm font-medium text-muted-foreground">{passCeremony.convocation_name}</p>
+                        )}
+                    </div>
+                    <p className="max-w-md text-sm text-muted-foreground">
+                        We are finalizing the list of graduands. Once it is complete, your pass, ceremony number and
+                        admission slip will appear here. Your booking and payment details are below.
+                    </p>
+                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                        Not Finalized
+                    </Badge>
+                </CardContent>
+            </Card>
+        );
+    }
+
+    if (!passPaid) {
+        return (
+            <Card className="border-dashed border-destructive/40 bg-destructive/5">
+                <CardContent className="flex flex-col items-center gap-3 px-6 py-10 text-center">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-destructive/10">
+                        <Wallet className="h-7 w-7 text-destructive" />
+                    </div>
+                    <div className="space-y-1">
+                        <h3 className="font-headline text-lg font-bold">Payment pending</h3>
+                        {passCeremony?.convocation_name && (
+                            <p className="text-sm font-medium text-muted-foreground">{passCeremony.convocation_name}</p>
+                        )}
+                    </div>
+                    <p className="text-3xl font-bold text-destructive">LKR {passDue.toLocaleString()}</p>
+                    <p className="max-w-md text-sm text-muted-foreground">
+                        Your booking is not fully paid, so your pass, ceremony number and admission slip are on hold.
+                        Pay the balance and upload the slip below. Once the payment is verified, they will appear here.
+                    </p>
+                    <Badge variant="outline" className="border-destructive/40 text-destructive">Balance due</Badge>
+                </CardContent>
+            </Card>
+        );
     }
 
     const resolvedCourses = (booking.course_id || '')
@@ -206,14 +268,14 @@ const ConvocationPass = ({
                                 <Award className="h-6 w-6 text-yellow-300" />
                                 <h3 className="font-headline font-bold text-xl tracking-widest uppercase text-yellow-300">Convocation Pass</h3>
                             </div>
-                            {booking.medal_name && (
+                            {batchMedals.length > 0 && (
                                 <div className="flex flex-wrap gap-1.5 mb-4 animate-in fade-in">
-                                    {booking.medal_name.split(',').map((mName, i) => (
-                                        <div key={i} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-400 text-yellow-950 font-black text-xs tracking-wider shadow-md border border-yellow-200">
+                                    {batchMedals.flatMap(b => b.names.map(mName => (
+                                        <div key={`${b.course_code}-${mName}`} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-yellow-400 text-yellow-950 font-black text-xs tracking-wider shadow-md border border-yellow-200">
                                             <Award className="w-3.5 h-3.5 fill-current text-yellow-900 shrink-0" />
-                                            <span>HONORS: {mName.trim().toUpperCase()}</span>
+                                            <span>HONORS: {mName.toUpperCase()}{b.course_code ? ` (${b.course_code})` : ''}</span>
                                         </div>
-                                    ))}
+                                    )))}
                                 </div>
                             )}
                             
@@ -335,7 +397,7 @@ const ConvocationPass = ({
                             </span>
                         ) : (
                             <span className="text-base font-semibold text-yellow-200/90 text-center">
-                                Pending assignment
+                                {booking.list_finalized ? 'Pending assignment' : 'Not Finalized'}
                             </span>
                         )}
                     </div>
@@ -345,12 +407,12 @@ const ConvocationPass = ({
                         <p className="text-sm font-mono font-medium text-primary-foreground/70 tracking-widest mt-1">{booking.reference_number}</p>
                         <Button 
                             onClick={handleDownloadPass}
-                            disabled={isDownloadingPass}
+                            disabled={isDownloadingPass || !canDownloadPass(booking)}
                             size="sm"
                             className="w-full bg-yellow-400 hover:bg-yellow-300 text-yellow-950 font-bold text-xs gap-1.5 shadow mt-3"
                         >
                             {isDownloadingPass ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
-                            {isDownloadingPass ? 'Downloading...' : 'Convocation Admission (PDF)'}
+                            {!canDownloadPass(booking) ? 'Admission PDF: Not Finalized' : isDownloadingPass ? 'Downloading...' : 'Convocation Admission (PDF)'}
                         </Button>
                     </div>
                 </div>
@@ -388,7 +450,8 @@ const BookingDetailCard = ({
             setIsDownloadingDetail(true);
             await downloadConvocationSlipPdf(
                 booking.registration_id, 
-                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`
+                `Convocation_Admission_${booking.reference_number || booking.registration_id}.pdf`,
+                true
             );
         } catch (e: any) {
             toast({ variant: 'destructive', title: 'Download Failed', description: e.message || 'Could not download PDF' });
@@ -448,8 +511,8 @@ const BookingDetailCard = ({
         return ceremonies?.find(c => String(c.id) === String(booking.convocation_id));
     }, [ceremonies, booking.convocation_id]);
 
-    // Closed ceremonies (accept_booking off) show the record only, no admission slip download
-    const isCeremonyOpen = !ceremony || String(ceremony.accept_booking) === '1';
+    // After the ceremony day: the record only, no admission slip download (closed bookings still get it)
+    const isCeremonyOpen = !ceremonyOver(ceremony?.held_on);
 
     const convocationDateDetail = useMemo(() => {
         if (!ceremony?.held_on) return null;
@@ -545,7 +608,7 @@ const BookingDetailCard = ({
                         </CardDescription>
                     </div>
                     <div className="flex items-center gap-2">
-                        {isFullyPaid && isCeremonyOpen && (
+                        {isFullyPaid && isCeremonyOpen && canDownloadPass(booking) && (
                             <Button
                                 size="sm"
                                 variant="outline"
@@ -557,7 +620,12 @@ const BookingDetailCard = ({
                                 {isDownloadingDetail ? 'Downloading...' : 'Admission Slip'}
                             </Button>
                         )}
-                        {getStatusBadge(booking.registration_status)}
+                        {getStatusBadge(
+                            // Finalized but not fully paid: never "Confirmed" until the balance is paid
+                            booking.list_finalized && !isFullyPaid && !['rejected', 'canceled'].includes(studentStatus(booking))
+                                ? 'payment-pending'
+                                : studentStatus(booking)
+                        )}
                         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform duration-200", isExpanded ? "rotate-180" : "")} />
                     </div>
                 </div>
@@ -610,15 +678,20 @@ const BookingDetailCard = ({
                                     <Label className="text-[10px] uppercase font-bold text-muted-foreground">Refreshments</Label>
                                     <p className="text-sm font-semibold">{booking.refreshment_tokens || '0'} Tokens</p>
                                 </div>
-                                {booking.medal_name && (
+                                {studentMedals(booking).length > 0 && (
                                     <div className="space-y-1">
                                         <Label className="text-[10px] uppercase font-bold text-muted-foreground">Medal Awards</Label>
-                                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                                            {booking.medal_name.split(',').map((mName, i) => (
-                                                <Badge key={i} variant="outline" className="text-xs font-bold text-amber-700 bg-amber-50 border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 flex items-center gap-1">
-                                                    <Award className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                                                    <span>{mName.trim()}</span>
-                                                </Badge>
+                                        <div className="space-y-1 pt-0.5">
+                                            {studentMedals(booking).map(b => (
+                                                <div key={b.course_code || 'all'} className="flex flex-wrap items-center gap-1.5">
+                                                    {b.course_code && <span className="text-[10px] font-mono font-bold text-muted-foreground">{b.course_code}</span>}
+                                                    {b.names.map(mName => (
+                                                        <Badge key={mName} variant="outline" className="text-xs font-bold text-amber-700 bg-amber-50 border-amber-300 dark:text-amber-300 dark:bg-amber-950/60 dark:border-amber-800 flex items-center gap-1">
+                                                            <Award className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                                                            <span>{mName}</span>
+                                                        </Badge>
+                                                    ))}
+                                                </div>
                                             ))}
                                         </div>
                                     </div>
@@ -776,7 +849,12 @@ const BookingDetailCard = ({
                             </div>
                         )}
 
-                        {isFullyPaid && isCeremonyOpen && (
+                        {isFullyPaid && isCeremonyOpen && !canDownloadPass(booking) && (
+                            <p className="pt-4 border-t border-dashed mt-4 text-xs text-center text-muted-foreground">
+                                The admission slip will be available after the convocation list is finalized.
+                            </p>
+                        )}
+                        {isFullyPaid && isCeremonyOpen && canDownloadPass(booking) && (
                             <div className="pt-4 border-t border-dashed mt-4 space-y-2">
                                 <Button 
                                     onClick={handleDownloadDetail}

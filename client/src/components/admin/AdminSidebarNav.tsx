@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/contexts/AuthContext";
 import { ThemeSwitcher } from "../ui/ThemeSwitcher";
+import { InstallAppMenuItem } from "@/components/providers/InstallAppMenuItem";
 import { useIsMobile } from "@/hooks/use-mobile";
 import Image from "next/image";
 
@@ -144,6 +145,7 @@ export function AdminSidebarNav() {
       </SidebarContent>
       <SidebarFooter className="p-2 border-t">
         <SidebarMenu>
+          <InstallAppMenuItem />
             <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center">
               <div className="group-data-[collapsible=icon]:hidden">
                 <ThemeSwitcher />

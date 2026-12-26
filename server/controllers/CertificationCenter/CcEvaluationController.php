@@ -2,13 +2,43 @@
 // controllers/CertificationCenter/CcCertificateListController.php
 
 require_once './models/CertificationCenter/CcEvaluation.php';
+require_once './models/CertificationCenter/StudentSummaryBulk.php';
 
 class CcEvaluationController
 {
     public $model;
+    private $summaryBulk;
     public function __construct($pdo)
     {
         $this->model = new CcEvaluation($pdo);
+        $this->summaryBulk = new StudentSummaryBulk($pdo);
+    }
+
+    /**
+     * Light student info (names, batches, assignment average) for many students at once.
+     * Body: { "student_numbers": ["PA32429", ...] }  (max 500)
+     */
+    public function GetStudentsSummaryBulk()
+    {
+        $data = json_decode(file_get_contents('php://input'), true);
+        $numbers = $data['student_numbers'] ?? null;
+        if (!is_array($numbers) || empty($numbers)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'student_numbers must be a non-empty array']);
+            return;
+        }
+        if (count($numbers) > 500) {
+            http_response_code(400);
+            echo json_encode(['error' => 'At most 500 student_numbers per request']);
+            return;
+        }
+        try {
+            http_response_code(200);
+            echo json_encode(['students' => (object)$this->summaryBulk->getSummaries($numbers)]);
+        } catch (PDOException $e) {
+            http_response_code(500);
+            echo json_encode(['error' => 'Database error: ' . $e->getMessage()]);
+        }
     }
 
     public function GetCeylonPharmacyRecoveredCount($CourseCode, $loggedUser)
@@ -101,6 +131,28 @@ class CcEvaluationController
             'studentEnrollments' => $studentEnrollments,
             'pendingPaymentRequests' => $pendingPaymentRequests,
             'paymentGateSettings' => $this->model->getPaymentGateSettings(),
+        ]);
+    }
+
+    // Lean version of GetStudentFullDetails for certificate / transcript printing:
+    // only the enrollment(s) matching $courseCodes, and only the metrics their criteria need.
+    // Same response shape (studentInfo, studentEnrollments) so the print page reads it unchanged.
+    public function GetStudentPrintInfo($loggedUser, array $courseCodes)
+    {
+        $studentInfo = $this->model->GetLmsStudentsByUserName($loggedUser);
+        $studentEnrollments = $this->model->getUserEnrollmentsFullDetails($loggedUser, $courseCodes);
+
+        if (isset($studentEnrollments['error'])) {
+            http_response_code(500);
+            echo json_encode(['error' => $studentEnrollments['error']]);
+            return;
+        }
+
+        http_response_code(200);
+        echo json_encode([
+            'title' => 'Student Print Information',
+            'studentInfo' => $studentInfo,
+            'studentEnrollments' => $studentEnrollments,
         ]);
     }
 }

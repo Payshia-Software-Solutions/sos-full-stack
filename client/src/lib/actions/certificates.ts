@@ -17,6 +17,8 @@ type CeremonyFormData = {
     session_2: number;
     accept_booking: boolean;
     created_by: string;
+    /** YYYY-MM-DD (end of that day) or '' to clear. Leave out to keep the saved cutoff as it is. */
+    list_cutoff_at?: string;
 };
 
 
@@ -47,6 +49,28 @@ export const getConvocationRegistrations = async (ceremonyId?: string): Promise<
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({ message: 'Failed to fetch convocation registrations' }));
         throw new Error(errorData.message || `Request failed with status ${response.status}`);
+    }
+    return response.json();
+}
+
+/** Lean list for the name-edits page: names and phone per active booking of one convocation. */
+export type ConvocationNameRow = Pick<ConvocationRegistration, 'registration_id' | 'reference_number' | 'student_number' | 'convocation_id' | 'name_on_certificate' | 'name_with_initials' | 'telephone_1'>;
+
+export const getConvocationNameRows = async (ceremonyId: string): Promise<ConvocationNameRow[]> => {
+    const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/convocation/${ceremonyId}/names`);
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to fetch convocation names' }));
+        throw new Error(errorData.message || errorData.error || `Request failed with status ${response.status}`);
+    }
+    return response.json();
+}
+
+/** The convocation held last and its name list, in one request. */
+export const getLatestConvocationNameRows = async (): Promise<{ convocation_id: number | null; rows: ConvocationNameRow[] }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/convocation-registrations/convocation/latest/names`);
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: 'Failed to fetch convocation names' }));
+        throw new Error(errorData.message || errorData.error || `Request failed with status ${response.status}`);
     }
     return response.json();
 }
@@ -172,6 +196,7 @@ export const createConvocationCeremony = async (data: CeremonyFormData): Promise
         created_by: data.created_by,
         created_at: new Date().toISOString().slice(0, 19).replace('T', ' '),
         accept_booking: data.accept_booking ? '1' : '0',
+        ...(data.list_cutoff_at !== undefined ? { list_cutoff_at: data.list_cutoff_at } : {}),
     };
     
     const response = await fetch(`${QA_API_BASE_URL}/convocations`, {
@@ -199,6 +224,7 @@ export const updateConvocationCeremony = async (id: string, data: CeremonyFormDa
         session_2: String(data.session_2),
         created_by: data.created_by,
         accept_booking: data.accept_booking ? '1' : '0',
+        ...(data.list_cutoff_at !== undefined ? { list_cutoff_at: data.list_cutoff_at } : {}),
     };
     
     const response = await fetch(`${QA_API_BASE_URL}/convocations/${id}`, {
@@ -365,6 +391,84 @@ export const updateCertificateOrderStatus = async (payload: UpdateCertificateOrd
     if (!response.ok) {
        const errorData = await response.json().catch(() => ({ error: `Failed to update status. Status: ${response.status}` }));
        throw new Error(errorData.error || 'Failed to update status');
+    }
+    return response.json();
+};
+
+export const markCertificatePrinted = async (certificateId: string, printBy?: string): Promise<{ success: boolean; updated: number }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ certificate_id: certificateId, print_by: printBy || 'Admin' }),
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: `Failed to update print status. Status: ${response.status}` }));
+        throw new Error(errorData.error || 'Failed to update print status');
+    }
+    return response.json();
+};
+
+export const getCertificatePrintStatusForStudents = async (studentNumbers: string[], fallbackConcurrency = 6): Promise<UserCertificatePrintStatus[]> => {
+    if (studentNumbers.length === 0) return [];
+    try {
+        const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/by-students/`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_numbers: studentNumbers }),
+        });
+        if (response.ok) {
+            const data = await response.json();
+            if (Array.isArray(data)) return data;
+        }
+    } catch (e) {
+        // fall through to the per-student fallback
+    }
+
+    // Fallback for servers without the batch endpoint: per-student requests, a few at a time.
+    const results: UserCertificatePrintStatus[] = [];
+    let next = 0;
+    const worker = async () => {
+        while (next < studentNumbers.length) {
+            const sn = studentNumbers[next++];
+            try {
+                const { certificateStatus } = await getUserCertificatePrintStatus(sn);
+                results.push(...(certificateStatus || []));
+            } catch (e) {
+                console.error(`Failed to load certificate status for ${sn}`, e);
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(fallbackConcurrency, studentNumbers.length) }, worker));
+    return results;
+};
+
+export type MarkPrintedItem =
+    | { type: 'Certificate'; certificate_id: string }
+    | { type: 'Transcript'; student_number: string; course_code: string };
+
+// Mark many certificates / transcripts as printed in one request.
+export const markDocumentsPrinted = async (items: MarkPrintedItem[], printBy?: string): Promise<{ success: boolean; failed: number }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, print_by: printBy || 'Admin' }),
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: `Failed to update print status. Status: ${response.status}` }));
+        throw new Error(errorData.error || 'Failed to update print status');
+    }
+    return response.json();
+};
+
+export const markTranscriptPrinted = async (studentNumber: string, courseCode: string, printBy?: string): Promise<{ success: boolean; certificate_id: string; created: boolean }> => {
+    const response = await fetch(`${QA_API_BASE_URL}/user_certificate_print_status/mark-printed/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'Transcript', student_number: studentNumber, course_code: courseCode, print_by: printBy || 'Admin' }),
+    });
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ error: `Failed to update transcript print status. Status: ${response.status}` }));
+        throw new Error(errorData.error || 'Failed to update transcript print status');
     }
     return response.json();
 };
@@ -705,11 +809,13 @@ export const getConvocationSlipDownloadUrl = (registrationId: string | number): 
     return `${QA_API_BASE_URL}/convocation-registrations/download-slip/${registrationId}/`;
 };
 
-export const downloadConvocationSlipPdf = async (registrationId: string | number, filename?: string): Promise<void> => {
-    const url = getConvocationSlipDownloadUrl(registrationId);
+/** forStudent: the server refuses the PDF while a finalized booking still has a balance due (admins pass false). */
+export const downloadConvocationSlipPdf = async (registrationId: string | number, filename?: string, forStudent = false): Promise<void> => {
+    const url = getConvocationSlipDownloadUrl(registrationId) + (forStudent ? '?for=student' : '');
     const response = await fetch(url);
     if (!response.ok) {
-        throw new Error('Failed to generate Convocation Admission PDF.');
+        const err = await response.json().catch(() => null);
+        throw new Error(err?.message || 'Failed to generate Convocation Admission PDF.');
     }
     const blob = await response.blob();
     const blobUrl = window.URL.createObjectURL(blob);
@@ -720,4 +826,33 @@ export const downloadConvocationSlipPdf = async (registrationId: string | number
     link.click();
     document.body.removeChild(link);
     setTimeout(() => window.URL.revokeObjectURL(blobUrl), 200);
+};
+
+export interface CertificateDuplicateClaim {
+    type: 'booking' | 'order';
+    reference: string;
+    status: string | null;
+    payment_status: string | null;
+    created_at: string | null;
+    /** Saved batch code(s) of this course on the booking/order; null when none saved */
+    batch?: string | null;
+}
+
+export interface CertificateDuplicate {
+    student_number: string;
+    course_id: string;
+    course_name: string;
+    kind: 'booking_order' | 'order_order' | 'booking_booking';
+    needs_action: boolean;
+    claims: CertificateDuplicateClaim[];
+}
+
+/** Students whose certificate for one course is claimed by more than one booking/order. */
+export const getCertificateDuplicates = async (): Promise<CertificateDuplicate[]> => {
+    const response = await fetch(`${QA_API_BASE_URL}/certificate-orders/duplicates/`, { cache: 'no-store' });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.success) {
+        throw new Error(data?.error || 'Failed to load certificate duplicates');
+    }
+    return data.data;
 };

@@ -29,8 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 // API and Type imports
 import { getCeremonyById, getPackagesByCeremony, createPackage, updatePackage, deletePackage } from '@/lib/actions/certificates';
-import { getParentCourseList } from '@/lib/actions/courses';
-import type { ConvocationCeremony, ConvocationPackage, ParentCourse } from '@/lib/types';
+import { getParentCourseList } from '@/lib/actions/courses';import type { ConvocationCeremony, ConvocationPackage, ParentCourse } from '@/lib/types';
 
 const CONTENT_PROVIDER_URL = 'https://content-provider.pharmacollege.lk/content-provider/uploads/package-images/';
 
