@@ -16,6 +16,9 @@ const group = (category: string, pages: [href: string, title: string, descriptio
     pages.map(([href, title, description, also]) => ({ href, title, description, category, also }));
 
 export const ADMIN_PAGES: AdminPage[] = [
+    ...group('AI Assistant', [
+        ['/admin/ai-assistant', 'AI Assistant', "Ask questions about students, payments and courses. It can read all student data."],
+    ]),
     ...group('Support', [
         ['/admin/tickets', 'Tickets', "Read and answer student support tickets."],
         ['/admin/tickets/categories', 'Ticket Categories', "Manage departments, icons, and issue categories for support tickets."],

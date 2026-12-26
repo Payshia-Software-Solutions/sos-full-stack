@@ -5,6 +5,7 @@ import {
     GraduationCap,
     LifeBuoy,
     Settings,
+    Sparkles,
     Truck,
     Wallet,
     type LucideIcon,
@@ -16,6 +17,8 @@ export type AdminApp = {
     name: string;
     icon: LucideIcon;
     pages: AdminPage[];
+    /** Has its own link next to Dashboard, so the lists of apps leave it out. */
+    standalone?: boolean;
 };
 
 const USER_ACCESS_PAGE: AdminPage = {
@@ -32,6 +35,7 @@ const app = (name: string, category: string, icon: LucideIcon, extra: AdminPage[
 });
 
 export const ADMIN_APPS: AdminApp[] = [
+    { ...app("AI Assistant", "AI Assistant", Sparkles), standalone: true },
     app("Support", "Support", LifeBuoy),
     app("Students", "Student Management", GraduationCap),
     app("Finance", "Financial", Wallet),
@@ -47,6 +51,9 @@ export const visibleApps = (can: (href: string) => boolean): AdminApp[] =>
     ADMIN_APPS
         .map((a) => ({ ...a, pages: a.pages.filter((page) => can(page.href)) }))
         .filter((a) => a.pages.length > 0);
+
+/** The apps of the Apps page and of the list in the sidebar. */
+export const listedApps = (apps: AdminApp[]): AdminApp[] => apps.filter((a) => !a.standalone);
 
 const APPS_PATH = "/admin/manage";
 

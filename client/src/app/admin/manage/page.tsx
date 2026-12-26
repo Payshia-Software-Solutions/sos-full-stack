@@ -7,7 +7,7 @@ import { ChevronRight } from "lucide-react";
 import { Reveal } from "@/components/admin/dashboard/Reveal";
 import { Button } from "@/components/ui/button";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { appHref, findOpenApp, visibleApps, type AdminApp } from "@/lib/admin-apps";
+import { appHref, findOpenApp, listedApps, visibleApps, type AdminApp } from "@/lib/admin-apps";
 import { clearPageVisits, readPageVisits } from "@/lib/admin-page-visits";
 import type { AdminPage } from "@/lib/admin-pages";
 import { cn } from "@/lib/utils";
@@ -34,7 +34,7 @@ export default function AdminAppsPage() {
 
   useEffect(() => setVisits(readPageVisits()), []);
 
-  const apps = useMemo(() => visibleApps(can), [can]);
+  const apps = useMemo(() => listedApps(visibleApps(can)), [can]);
   const openApp = findOpenApp(apps, usePathname(), useSearchParams().get("app"));
   const entries = useMemo(() => apps.flatMap((app) => app.pages.map((page) => ({ app, page }))), [apps]);
 

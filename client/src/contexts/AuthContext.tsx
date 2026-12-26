@@ -9,6 +9,7 @@ import { Preloader } from '@/components/ui/preloader';
 import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { getStudentEnrollments } from '@/lib/actions/users';
 import { getStudentKycStatus } from '@/lib/actions/kyc';
+import { ADMIN_TOKEN_KEY } from '@/lib/actions/ai';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -93,6 +94,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         setUser(userProfile);
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userProfile));
+        if (data.admin_token) localStorage.setItem(ADMIN_TOKEN_KEY, data.admin_token);
+        else localStorage.removeItem(ADMIN_TOKEN_KEY);
 
         if (userProfile.role === 'staff') {
           router.push('/admin/dashboard');
@@ -128,6 +131,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem(USER_STORAGE_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
     sessionStorage.removeItem(SELECTED_COURSE_STORAGE_KEY);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
     setStaffUser(null);

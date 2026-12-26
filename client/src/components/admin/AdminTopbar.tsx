@@ -27,6 +27,7 @@ function Breadcrumbs({ pathname, apps }: { pathname: string; apps: AdminApp[] })
   const separator = <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />;
 
   if (pathname === "/admin/manage" && !openApp) return <span className={current}>Apps</span>;
+  if (location?.app.standalone) return <span className={current}>{location.page.title}</span>;
 
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">

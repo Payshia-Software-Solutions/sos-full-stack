@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { AiSettingsCard } from "@/components/admin/ai/AiSettingsCard";
 import { ThemePicker } from "@/components/admin/ThemePicker";
 import { toast } from "@/hooks/use-toast";
 import { Save, Bell, Shield, Send } from "lucide-react";
@@ -167,19 +168,7 @@ export default function AdminSettingsPage() {
           </CardContent>
         </Card>
         
-        <Card className="shadow-lg">
-            <CardHeader>
-                <CardTitle>Advanced Settings</CardTitle>
-                <CardDescription>More complex configurations.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-                <p className="text-sm text-muted-foreground">
-                    Placeholder for advanced settings like API integrations, security configurations, etc.
-                </p>
-                <Button variant="outline" className="w-full">Configure API Keys</Button>
-                <Button variant="outline" className="w-full">Security Policies</Button>
-            </CardContent>
-        </Card>
+        <AiSettingsCard />
 
       </div>
        <div className="flex justify-end pt-4">

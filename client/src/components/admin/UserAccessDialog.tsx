@@ -1,5 +1,6 @@
 "use client";
 
+import { AdminPasswordField } from "@/components/admin/AdminPasswordField";
 import { useState } from "react";
 import { PageAccessFields, usePageAccess } from "@/components/admin/PageAccessFields";
 import { FormDialog, FormField } from "@/components/admin/ui";
@@ -7,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAuth } from "@/contexts/AuthContext";
 import { findStudent, type NewStaff, type StaffAccess } from "@/lib/actions/admin-access";
 
 const STUDENT = "Student";
@@ -32,17 +32,6 @@ function LevelField({ value, onChange, canBeStudent = false }: { value: string; 
   );
 }
 
-function PasswordField({ value, onChange }: { value: string; onChange: (password: string) => void }) {
-  const { user } = useAuth();
-  return (
-    <FormField id="admin-password" label="Your password" required hint="Your own password, to confirm this change.">
-      {/* Without this, the browser fills your saved username into another field of the form */}
-      <input type="text" name="username" autoComplete="username" value={user?.username ?? ""} readOnly tabIndex={-1} aria-hidden className="sr-only" />
-      <Input id="admin-password" type="password" required autoComplete="current-password" className="sm:max-w-sm" value={value} onChange={(event) => onChange(event.target.value)} />
-    </FormField>
-  );
-}
-
 /** Changes the user level of one staff user, and the admin pages that they can open. */
 export function UserAccessDialog({ staff, name, onClose, onSave }: {
   staff: StaffAccess;
@@ -63,7 +52,7 @@ export function UserAccessDialog({ staff, name, onClose, onSave }: {
       <div className="space-y-6">
         <div className="sm:max-w-sm"><LevelField value={level} onChange={setLevel} canBeStudent /></div>
         {level !== STUDENT && <PageAccessFields access={access} />}
-        <PasswordField value={password} onChange={setPassword} />
+        <AdminPasswordField value={password} onChange={setPassword} />
       </div>
     </FormDialog>
   );
@@ -160,7 +149,7 @@ export function NewStaffDialog({ onClose, onSave }: {
         </div>
 
         <PageAccessFields access={access} />
-        <PasswordField value={password} onChange={setPassword} />
+        <AdminPasswordField value={password} onChange={setPassword} />
       </div>
     </FormDialog>
   );

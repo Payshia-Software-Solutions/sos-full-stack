@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ADMIN_PAGES, USER_ACCESS_PATH } from './admin-pages';
-import { ADMIN_APPS, findAdminLocation, subPageLabel, visibleApps, appHref, findOpenApp } from './admin-apps';
+import { ADMIN_APPS, findAdminLocation, subPageLabel, visibleApps, appHref, findOpenApp, listedApps } from './admin-apps';
 
 const at = (path: string) => {
   const location = findAdminLocation(path);
@@ -18,6 +18,11 @@ describe('admin apps', () => {
     expect(apps.map((app) => [app.name, app.pages.map((page) => page.title)])).toEqual([['Support', ['Staff Performance']]]);
   });
 
+  it('leave the AI Assistant out of the lists, but keep its page', () => {
+    expect(listedApps(ADMIN_APPS).map((app) => app.name)).not.toContain('AI Assistant');
+    expect(at('/admin/ai-assistant')).toEqual(['AI Assistant', 'AI Assistant', null]);
+  });
+
   it('find the app, page and sub page of a path', () => {
     expect(at('/admin/manage/payment-requests')).toEqual(['Finance', 'Payment Requests', null]);
     expect(at('/admin/manage/leads/create')).toEqual(['Support', 'Lead Management', 'New']);
@@ -32,6 +37,7 @@ describe('admin apps', () => {
 describe('opening an app', () => {
   it('lists its pages on the Apps page, and the link finds the same app again', () => {
     for (const app of ADMIN_APPS) {
+      if (app.pages.length === 1) continue;
       const [path, param] = appHref(app).split('?app=');
       expect(findOpenApp(ADMIN_APPS, path, param)).toBe(app);
     }
@@ -40,6 +46,7 @@ describe('opening an app', () => {
   });
 
   it('goes straight to the page when the user has only one in the app', () => {
-    expect(appHref({ ...ADMIN_APPS[0], pages: ADMIN_APPS[0].pages.slice(1, 2) })).toBe('/admin/tickets/categories');
+    const support = ADMIN_APPS.find((app) => app.name === 'Support')!;
+    expect(appHref({ ...support, pages: support.pages.slice(1, 2) })).toBe('/admin/tickets/categories');
   });
 });

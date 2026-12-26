@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Gauge, Ticket, LayoutGrid, MoreHorizontal } from "lucide-react";
+import { Gauge, Sparkles, Ticket, LayoutGrid, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -11,6 +11,7 @@ import { useMobileDetailActive } from '@/contexts/MobileDetailActiveContext';
 
 const navItems = [
   { href: "/admin/dashboard", label: "Dashboard", icon: Gauge },
+  { href: "/admin/ai-assistant", label: "AI", icon: Sparkles },
   { href: "/admin/tickets", label: "Tickets", icon: Ticket },
   { href: "/admin/manage", label: "Apps", icon: LayoutGrid },
   { href: "/admin/more", label: "More", icon: MoreHorizontal },
