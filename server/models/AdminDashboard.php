@@ -175,4 +175,117 @@ class AdminDashboard
             'generated_at' => $now->format(DATE_ATOM),
         ];
     }
+
+    /** The first day of each of the last 12 months, oldest first. The last one is this month. */
+    public static function lastMonths(DateTimeImmutable $now)
+    {
+        $first = $now->modify('first day of this month');
+        return array_map(fn($back) => $first->modify("-$back months")->format('Y-m-d'), range(11, 0));
+    }
+
+    /** One value per month: months without rows are 0. Rows have month (Y-m) and total. */
+    public static function fillMonths(array $rows, array $months)
+    {
+        $totals = array_column($rows, 'total', 'month');
+        return array_map(function ($day) use ($totals) {
+            $month = substr($day, 0, 7);
+            return ['month' => $month, 'total' => (float)($totals[$month] ?? 0)];
+        }, $months);
+    }
+
+    /** Money received per month, with the same rows as getFinance(). */
+    public function getMonthlyIncome(DateTimeImmutable $now)
+    {
+        $months = self::lastMonths($now);
+        $stmt = $this->pdo->prepare("
+            SELECT DATE_FORMAT(paid_date, '%Y-%m') AS month, SUM(paid_amount) AS total
+            FROM student_payment
+            WHERE paid_date BETWEEN ? AND ? AND payment_type NOT LIKE '%Free Card%'
+            GROUP BY 1");
+        $stmt->execute([$months[0], $now->format('Y-m-d')]);
+        return self::fillMonths($stmt->fetchAll(PDO::FETCH_ASSOC), $months);
+    }
+
+    /** Students added to a batch per month. */
+    public function getMonthlyEnrollments(DateTimeImmutable $now)
+    {
+        $months = self::lastMonths($now);
+        $stmt = $this->pdo->prepare("
+            SELECT DATE_FORMAT(created_at, '%Y-%m') AS month, COUNT(*) AS total
+            FROM student_course
+            WHERE created_at >= ?
+            GROUP BY 1");
+        $stmt->execute([$months[0]]);
+        return self::fillMonths($stmt->fetchAll(PDO::FETCH_ASSOC), $months);
+    }
+
+    /** The newest batches and how many students each has. */
+    public function getNewestBatches(DateTimeImmutable $now)
+    {
+        $stmt = $this->pdo->prepare("
+            SELECT c.id, c.course_code, c.course_name, c.completion_date,
+                   COUNT(sc.id) AS students, COALESCE(SUM(sc.created_at >= ?), 0) AS new_this_week
+            FROM (SELECT id, course_code, course_name, completion_date FROM course ORDER BY id DESC LIMIT 6) c
+            LEFT JOIN student_course sc ON sc.course_code = c.course_code
+            GROUP BY c.id, c.course_code, c.course_name, c.completion_date
+            ORDER BY c.id DESC");
+        $stmt->execute([$now->modify('-7 days')->format('Y-m-d H:i:s')]);
+        return array_map(fn($row) => [
+            'id' => (int)$row['id'],
+            'course_code' => $row['course_code'],
+            'course_name' => $row['course_name'],
+            'completion_date' => $row['completion_date'],
+            'students' => (int)$row['students'],
+            'new_this_week' => (int)$row['new_this_week'],
+        ], $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /** The next ceremony with its bookings, or the one with this id. Null when there is none. */
+    public function getConvocation(DateTimeImmutable $now, ?int $id = null)
+    {
+        // A booking of the 2025 ceremony is paid when registration_status says so
+        $which = $id === null ? 'held_on >= ? ORDER BY held_on LIMIT 1' : 'id = ?';
+        $stmt = $this->pdo->prepare("
+            SELECT c.id, c.convocation_name, c.held_on, c.session_count, c.student_seats, c.session_2, c.accept_booking,
+                   r.session, COUNT(r.registration_id) AS booked,
+                   SUM(r.payment_status = 'paid' OR r.registration_status = 'paid') AS paid,
+                   SUM(r.payment_status = 'partially-paid' AND r.registration_status <> 'paid') AS part_paid,
+                   SUM(r.additional_seats) AS guest_seats
+            FROM (SELECT * FROM convocations WHERE $which) c
+            LEFT JOIN convocation_registrations r
+                   ON r.convocation_id = c.id AND r.registration_status NOT IN ('rejected', 'canceled', 'cancelled')
+            GROUP BY c.id, c.convocation_name, c.held_on, c.session_count, c.student_seats, c.session_2, c.accept_booking, r.session");
+        $stmt->execute([$id ?? $now->format('Y-m-d')]);
+        return self::shapeConvocation($stmt->fetchAll(PDO::FETCH_ASSOC), $now);
+    }
+
+    /** Rows: one per session of a single ceremony. student_seats is the limit of session 1. */
+    public static function shapeConvocation(array $rows, DateTimeImmutable $now)
+    {
+        if (!$rows) {
+            return null;
+        }
+        $first = $rows[0];
+        $sum = fn($column) => (int)array_sum(array_column($rows, $column));
+        $booked = array_column($rows, 'booked', 'session');
+        $limits = [1 => (int)$first['student_seats'], 2 => (int)$first['session_2']];
+        $sessions = [];
+        for ($n = 1; $n <= max(1, (int)$first['session_count']); $n++) {
+            $sessions[] = ['session' => $n, 'booked' => (int)($booked[$n] ?? 0), 'limit' => $limits[$n] ?? 0];
+        }
+        $heldOn = new DateTimeImmutable(substr($first['held_on'], 0, 10), $now->getTimezone());
+
+        return [
+            'id' => (int)$first['id'],
+            'name' => $first['convocation_name'],
+            'held_on' => $heldOn->format('Y-m-d'),
+            'days_left' => (int)$now->setTime(0, 0)->diff($heldOn)->format('%r%a'),
+            'accept_booking' => (bool)$first['accept_booking'],
+            'booked' => $sum('booked'),
+            'unpaid' => $sum('booked') - $sum('paid') - $sum('part_paid'),
+            'part_paid' => $sum('part_paid'),
+            'guest_seats' => $sum('guest_seats'),
+            'sessions' => $sessions,
+        ];
+    }
 }

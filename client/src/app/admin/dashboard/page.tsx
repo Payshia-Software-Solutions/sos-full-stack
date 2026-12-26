@@ -1,9 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
 import {
   Award,
   CheckCircle2,
@@ -18,17 +19,30 @@ import {
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
+import { CeremonySummary } from "@/components/admin/convocation/CeremonySummary";
+import { Reveal } from "@/components/admin/dashboard/Reveal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import {
+  getDashboardBatches,
+  getDashboardConvocation,
+  getDashboardEnrollments,
   getDashboardFinance,
+  getDashboardIncome,
   getDashboardSummary,
   percentChange,
+  type MonthTotal,
   type QueueKey,
 } from "@/lib/actions/admin-dashboard";
+
+// recharts is large, so it loads after the page
+const MonthlyChart = dynamic(() => import("@/components/admin/dashboard/MonthlyChart"), {
+  ssr: false,
+  loading: () => <Skeleton className="h-64 w-full" />,
+});
 
 const QUEUES: { key: QueueKey; title: string; href: string; icon: LucideIcon }[] = [
   { key: "account_activations", title: "New accounts to activate", href: "/admin/account-activation", icon: UserPlus },
@@ -123,6 +137,91 @@ function FinanceCard() {
   );
 }
 
+/** A card that loads its own data, so one slow or failed query does not hold back the page. */
+function QueryCard<T>({ title, description, link, queryKey, queryFn, height, children }: {
+  title: string;
+  description?: string;
+  link?: ReactNode;
+  queryKey: string;
+  queryFn: () => Promise<T>;
+  /** Tailwind height of the placeholder */
+  height: string;
+  children: (data: T) => ReactNode;
+}) {
+  const { data, isError, error, refetch } = useQuery({ queryKey: [queryKey], queryFn, staleTime: 5 * 60_000 });
+
+  return (
+    <Card className="min-w-0 shadow-lg">
+      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+        <div className="space-y-1.5">
+          <CardTitle>{title}</CardTitle>
+          {description && <CardDescription>{description}</CardDescription>}
+        </div>
+        {link}
+      </CardHeader>
+      <CardContent>
+        {data !== undefined ? children(data) : isError ? (
+          <LoadError message={error.message} onRetry={() => refetch()} />
+        ) : (
+          <Skeleton className={`w-full ${height}`} />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ConvocationCard() {
+  return (
+    <QueryCard title="Next convocation" link={<SectionLink href="/admin/manage/convocation">Bookings</SectionLink>}
+      queryKey="admin-dashboard-convocation" queryFn={getDashboardConvocation} height="h-48">
+      {(c) => c ? (
+        <div className="space-y-6">
+          <div>
+            <p className="font-medium">{c.name}</p>
+            <p className="text-sm text-muted-foreground">
+              {format(parseISO(c.held_on), "d MMMM yyyy")} · {c.days_left === 0 ? "today" : c.days_left === 1 ? "tomorrow" : `in ${c.days_left} days`} · booking is {c.accept_booking ? "open" : "closed"}
+            </p>
+          </div>
+          <CeremonySummary data={c} />
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">No ceremony is planned.</p>
+      )}
+    </QueryCard>
+  );
+}
+
+function BatchesCard() {
+  return (
+    <QueryCard title="Newest batches" link={<SectionLink href="/admin/manage/batches">All batches</SectionLink>}
+      queryKey="admin-dashboard-batches" queryFn={getDashboardBatches} height="h-48">
+      {(batches) => batches.length > 0 ? (
+        <ul className="divide-y">
+          {batches.map((b) => (
+            <li key={b.id} className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{b.course_name}</p>
+                <p className="text-xs text-muted-foreground">
+                  {b.course_code}
+                  {b.completion_date && ` · completion ${format(parseISO(b.completion_date), "d MMM yyyy")}`}
+                </p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-semibold tabular-nums">{b.students.toLocaleString()} students</p>
+                {b.new_this_week > 0 && <p className="text-xs text-muted-foreground">{b.new_this_week.toLocaleString()} new in 7 days</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">There are no batches.</p>
+      )}
+    </QueryCard>
+  );
+}
+
+const enrollments = (n: number) => `${n.toLocaleString()} ${n === 1 ? "enrollment" : "enrollments"}`;
+
 export default function AdminDashboardPage() {
   const { user } = useAuth();
   const { can } = useAdminAccess();
@@ -133,6 +232,7 @@ export default function AdminDashboardPage() {
     refetchInterval: 5 * 60_000,
   });
 
+  const showMoney = user?.userlevel === "Admin" && can("/admin/manage/payment-history");
   const queues = QUEUES.filter(({ href }) => can(href));
   const waiting = data ? queues.filter(({ key }) => data.queues[key].count > 0) : [];
   const clear = data ? queues.filter(({ key }) => data.queues[key].count === 0) : [];
@@ -156,21 +256,23 @@ export default function AdminDashboardPage() {
             {data && waiting.map(({ key, title, href, icon: Icon }) => {
               const queue = data.queues[key];
               return (
-                <Link key={key} href={href} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                  <Card className="h-full transition-colors group-hover:border-primary">
-                    <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 p-4 pb-2">
-                      <CardTitle className="text-sm font-medium">{title}</CardTitle>
-                      <Icon className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary" />
-                    </CardHeader>
-                    <CardContent className="p-4 pt-0">
-                      <p className="text-3xl font-bold tabular-nums">{queue.count.toLocaleString()}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {queue.new_this_week.toLocaleString()} new in 7 days
-                        {queue.oldest_days !== null && ` · oldest ${formatAge(queue.oldest_days)}`}
-                      </p>
-                    </CardContent>
-                  </Card>
-                </Link>
+                <Reveal key={key}>
+                  <Link href={href} className="group block rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    <Card className="h-full transition-colors group-hover:border-primary">
+                      <CardHeader className="flex flex-row items-start justify-between gap-2 space-y-0 p-4 pb-2">
+                        <CardTitle className="text-sm font-medium">{title}</CardTitle>
+                        <Icon className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary" />
+                      </CardHeader>
+                      <CardContent className="p-4 pt-0">
+                        <p className="text-3xl font-bold tabular-nums">{queue.count.toLocaleString()}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {queue.new_this_week.toLocaleString()} new in 7 days
+                          {queue.oldest_days !== null && ` · oldest ${formatAge(queue.oldest_days)}`}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  </Link>
+                </Reveal>
               );
             })}
           </div>
@@ -183,11 +285,30 @@ export default function AdminDashboardPage() {
         </section>
       )}
 
-      {user?.userlevel === "Admin" && can("/admin/manage/payment-history") && <FinanceCard />}
+      {showMoney && <Reveal><FinanceCard /></Reveal>}
+
+      <section aria-label="Trends" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {showMoney && (
+          <Reveal>
+            <QueryCard title="Income by month" description="Course payments received in the last 12 months, in LKR." queryKey="admin-dashboard-income" queryFn={getDashboardIncome} height="h-64">
+              {(data: MonthTotal[]) => <MonthlyChart data={data} name="Income" formatValue={(n) => lkr.format(n)} />}
+            </QueryCard>
+          </Reveal>
+        )}
+        {can("/admin/manage/enroll") && (
+          <Reveal>
+            <QueryCard title="Enrollments by month" description="Students added to a batch in the last 12 months." queryKey="admin-dashboard-enrollments" queryFn={getDashboardEnrollments} height="h-64">
+              {(data: MonthTotal[]) => <MonthlyChart data={data} name="Enrollments" formatValue={enrollments} />}
+            </QueryCard>
+          </Reveal>
+        )}
+        {can("/admin/manage/convocation") && <Reveal><ConvocationCard /></Reveal>}
+        {can("/admin/manage/batches") && <Reveal><BatchesCard /></Reveal>}
+      </section>
 
       {(data || !isError) && (
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {can("/admin/manage/leads") && <Card className="shadow-lg">
+          {can("/admin/manage/leads") && <Reveal><Card className="shadow-lg">
             <CardHeader className="flex flex-row items-start justify-between space-y-0">
               <CardTitle>Leads</CardTitle>
               <SectionLink href="/admin/manage/leads">All leads</SectionLink>
@@ -203,9 +324,9 @@ export default function AdminDashboardPage() {
                 <Skeleton className="h-16 w-full" />
               )}
             </CardContent>
-          </Card>}
+          </Card></Reveal>}
 
-          {can("/admin/tickets") && <Card className="shadow-lg">
+          {can("/admin/tickets") && <Reveal><Card className="shadow-lg">
             <CardHeader className="flex flex-row items-start justify-between space-y-0">
               <CardTitle>Support tickets</CardTitle>
               {can("/admin/tickets/performance") && <SectionLink href="/admin/tickets/performance">Staff performance</SectionLink>}
@@ -223,7 +344,7 @@ export default function AdminDashboardPage() {
                 <Skeleton className="h-16 w-full" />
               )}
             </CardContent>
-          </Card>}
+          </Card></Reveal>}
         </section>
       )}
     </div>

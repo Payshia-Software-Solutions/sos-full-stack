@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { getConvocationNameRows, getLatestConvocationNameRows, getConvocationCeremonies, updateCertificateName, sendCertificateNameSms, type ConvocationNameRow } from '@/lib/actions/certificates';
@@ -18,7 +19,7 @@ export default function ConvocationNameEditsPage() {
     const username = user?.username;
     const queryClient = useQueryClient();
     // '' until the user picks one: then the page shows the convocation held last.
-    const [pickedId, setPickedId] = useState<string>('');
+    const [pickedId, setPickedId] = useState<string>(useSearchParams().get('ceremonyId') || '');
 
     // The dropdown list and the latest convocation's names load in parallel.
     const { data: ceremonies } = useQuery<ConvocationCeremony[]>({

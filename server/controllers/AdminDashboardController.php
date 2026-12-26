@@ -31,6 +31,36 @@ class AdminDashboardController
         });
     }
 
+    public function getMonthlyIncome()
+    {
+        $this->respond('income', self::FINANCE_TTL, function () {
+            return $this->model->getMonthlyIncome(new DateTimeImmutable());
+        });
+    }
+
+    public function getMonthlyEnrollments()
+    {
+        $this->respond('enrollments', self::FINANCE_TTL, function () {
+            return $this->model->getMonthlyEnrollments(new DateTimeImmutable());
+        });
+    }
+
+    public function getNewestBatches()
+    {
+        $this->respond('batches', self::FINANCE_TTL, function () {
+            return $this->model->getNewestBatches(new DateTimeImmutable());
+        });
+    }
+
+    /** The next ceremony, or the one with this id */
+    public function getConvocation($id = null)
+    {
+        $id = $id === null ? null : (int)$id;
+        $this->respond("convocation-$id", self::SUMMARY_TTL, function () use ($id) {
+            return $this->model->getConvocation(new DateTimeImmutable(), $id);
+        });
+    }
+
     private function respond($name, $ttl, callable $compute)
     {
         // The key names the database, so two installs on one machine never share a cache.

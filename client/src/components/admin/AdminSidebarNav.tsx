@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { LayoutDashboard, LayoutGrid, LogOut, Home } from "lucide-react";
 import {
   Sidebar,
@@ -20,7 +20,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { InstallAppMenuItem } from "@/components/providers/InstallAppMenuItem";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { findAdminLocation, visibleApps } from "@/lib/admin-apps";
+import { appHref, findAdminLocation, findOpenApp, visibleApps } from "@/lib/admin-apps";
 import Image from "next/image";
 
 const generalItems = [
@@ -38,7 +38,8 @@ export function AdminSidebarNav() {
 
   const apps = visibleApps(can);
   const location = findAdminLocation(pathname);
-  const currentApp = apps.find((app) => app.name === location?.app.name);
+  const appParam = useSearchParams().get("app");
+  const currentApp = apps.find((app) => app.name === location?.app.name) ?? findOpenApp(apps, pathname, appParam);
 
   if (isMobile) {
     return null;
@@ -58,7 +59,7 @@ export function AdminSidebarNav() {
         <SidebarMenu>
           {generalItems.map((item) => (
             <SidebarMenuItem key={item.href}>
-              <SidebarMenuButton asChild isActive={pathname === item.href} tooltip={{ children: item.label, side: "right" }}>
+              <SidebarMenuButton asChild isActive={pathname === item.href && !currentApp} tooltip={{ children: item.label, side: "right" }}>
                 <Link href={item.href}>
                   <item.icon className="h-5 w-5" />
                   <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
@@ -91,7 +92,7 @@ export function AdminSidebarNav() {
             {apps.map((app) => (
               <SidebarMenuItem key={app.name}>
                 <SidebarMenuButton asChild isActive={app.name === currentApp?.name} tooltip={{ children: app.name, side: "right" }}>
-                  <Link href={app.pages[0].href}>
+                  <Link href={appHref(app)}>
                     <app.icon className="h-5 w-5" />
                     <span className="group-data-[collapsible=icon]:hidden">{app.name}</span>
                   </Link>

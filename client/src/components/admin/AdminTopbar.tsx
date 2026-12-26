@@ -1,18 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, LayoutDashboard, LayoutGrid, Search } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { ChevronDown, ChevronRight, LayoutGrid } from "lucide-react";
 import { AdminThemeToggle } from "@/components/admin/AdminThemeToggle";
-import { Button } from "@/components/ui/button";
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { DialogTitle } from "@/components/ui/dialog";
+import { PageSearch } from "@/components/admin/PageSearch";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMobileDetailActive } from "@/contexts/MobileDetailActiveContext";
 import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { findAdminLocation, subPageLabel, visibleApps, type AdminApp } from "@/lib/admin-apps";
+import { findAdminLocation, findOpenApp, subPageLabel, visibleApps, type AdminApp } from "@/lib/admin-apps";
 import { recordPageVisit } from "@/lib/admin-page-visits";
 
 const MENU_TITLES: Record<string, string> = {
@@ -22,12 +20,13 @@ const MENU_TITLES: Record<string, string> = {
 
 function Breadcrumbs({ pathname, apps }: { pathname: string; apps: AdminApp[] }) {
   const location = findAdminLocation(pathname);
+  const openApp = findOpenApp(apps, pathname, useSearchParams().get("app"));
   const app = apps.find((a) => a.name === location?.app.name);
   const subPage = location && subPageLabel(pathname, location.page);
   const current = "truncate font-medium text-foreground";
   const separator = <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />;
 
-  if (pathname === "/admin/manage") return <span className={current}>Apps</span>;
+  if (pathname === "/admin/manage" && !openApp) return <span className={current}>Apps</span>;
 
   return (
     <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
@@ -37,6 +36,7 @@ function Breadcrumbs({ pathname, apps }: { pathname: string; apps: AdminApp[] })
         <span className="sr-only sm:hidden">Apps</span>
       </Link>
       {!location && MENU_TITLES[pathname] && <>{separator}<span className={current}>{MENU_TITLES[pathname]}</span></>}
+      {openApp && <>{separator}<span className={current} aria-current="page">{openApp.name}</span></>}
       {location && app && (
         <>
           {separator}
@@ -72,64 +72,6 @@ function Breadcrumbs({ pathname, apps }: { pathname: string; apps: AdminApp[] })
         </>
       )}
     </nav>
-  );
-}
-
-function PageSearch({ apps }: { apps: AdminApp[] }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setOpen((current) => !current);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const goTo = (href: string) => {
-    setOpen(false);
-    router.push(href);
-  };
-
-  return (
-    <>
-      <Button variant="outline" className="h-9 shrink-0 gap-2 px-3 font-normal text-muted-foreground md:w-64 md:justify-start" onClick={() => setOpen(true)} aria-label="Find a page">
-        <Search className="h-4 w-4" />
-        <span className="hidden md:inline">Find a page</span>
-        <kbd className="ml-auto hidden rounded border bg-muted px-1.5 text-xs md:inline">Ctrl K</kbd>
-      </Button>
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <DialogTitle className="sr-only">Find a page</DialogTitle>
-        <CommandInput placeholder="Type a page name, such as payments or KYC" />
-        <CommandList>
-          <CommandEmpty>No page matches.</CommandEmpty>
-          <CommandGroup heading="General">
-            <CommandItem value="Dashboard" onSelect={() => goTo("/admin/dashboard")}>
-              <LayoutDashboard className="mr-2 text-muted-foreground" />Dashboard
-            </CommandItem>
-          </CommandGroup>
-          {apps.map((app) => (
-            <CommandGroup key={app.name} heading={app.name}>
-              {app.pages.map((page) => (
-                <CommandItem
-                  key={page.href}
-                  value={page.title}
-                  keywords={[app.name, page.description]}
-                  onSelect={() => goTo(page.href)}
-                >
-                  <app.icon className="mr-2 text-muted-foreground" />
-                  {page.title}
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          ))}
-        </CommandList>
-      </CommandDialog>
-    </>
   );
 }
 

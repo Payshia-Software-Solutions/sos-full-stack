@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -14,13 +15,11 @@ import { toast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ConfirmDialog, DataTable, PageHeader, RowButton, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
-import { PlusCircle, Edit, Trash2, Loader2, Package, Users, Award, FileUp, Medal } from 'lucide-react';
-import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
-import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
+import { PlusCircle, Edit, Trash2, Loader2 } from 'lucide-react';
+import { CeremonyPanel } from '@/components/admin/convocation/CeremonyPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { Switch } from '@/components/ui/switch';
-import Link from 'next/link';
 import { CsvUploadDialog } from '@/components/admin/convocation/CsvUploadDialog';
 
 
@@ -83,6 +82,7 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
+            queryClient.invalidateQueries({ queryKey: ['convocation-summary'] });
             toast({ title: 'Success', description: `Ceremony ${ceremony ? 'updated' : 'created'} successfully.` });
             onClose();
         },
@@ -177,17 +177,22 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
 };
 
 
-const CEREMONY_PAGES = [
-    { label: 'Registrations', icon: Users, href: (id: string) => `/admin/manage/convocation?ceremonyId=${id}` },
-    { label: 'Generate', icon: Award, href: (id: string) => `/admin/manage/convocation-generate?ceremonyId=${id}` },
-    { label: 'Packages', icon: Package, href: (id: string) => `/admin/manage/convocation-ceremonies/${id}` },
-    { label: 'Medals', icon: Medal, href: (id: string) => `/admin/manage/convocation-medals?ceremonyId=${id}` },
-];
-
+/** Of all sessions */
+const seatsOf = (c: ConvocationCeremony) => Number(c.student_seats) + (Number(c.session_count) > 1 ? Number(c.session_2) : 0);
 const bookingOf = (c: ConvocationCeremony) => (String(c.accept_booking) === '1' ? 'Open' : 'Closed');
+
+const PAGE_PATH = '/admin/manage/convocation-ceremonies';
+
+/** The next ceremony, or the last one held when none is planned. Expects the newest first. */
+const defaultCeremony = (newestFirst: ConvocationCeremony[]) => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    return newestFirst.filter((c) => c.held_on.slice(0, 10) >= today).pop() ?? newestFirst[0];
+};
 
 export default function ManageConvocationCeremoniesPage() {
     const queryClient = useQueryClient();
+    const router = useRouter();
+    const ceremonyId = useSearchParams().get('ceremonyId');
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [selectedCeremony, setSelectedCeremony] = useState<ConvocationCeremony | null>(null);
     const [ceremonyToDelete, setCeremonyToDelete] = useState<ConvocationCeremony | null>(null);
@@ -199,6 +204,9 @@ export default function ManageConvocationCeremoniesPage() {
         queryFn: getConvocationCeremonies,
     });
     
+    const rows = useMemo(() => ceremonies.data && [...ceremonies.data].sort((a, b) => b.held_on.localeCompare(a.held_on)), [ceremonies.data]);
+    const shown = rows && (rows.find((c) => String(c.id) === ceremonyId) ?? defaultCeremony(rows));
+
     const handleCreate = () => {
         setSelectedCeremony(null);
         setIsFormOpen(true);
@@ -210,32 +218,22 @@ export default function ManageConvocationCeremoniesPage() {
     };
 
     const columns: DataTableColumn<ConvocationCeremony>[] = [
-        { key: 'name', header: 'Event', cell: (c) => <span className="font-medium">{c.convocation_name}</span>, sortValue: (c) => c.convocation_name },
+        { key: 'name', header: 'Event', cell: (c) => <span className={c === shown ? 'font-semibold text-primary' : 'font-medium'}>{c.convocation_name}</span>, sortValue: (c) => c.convocation_name },
         { key: 'date', header: 'Date', cell: (c) => <span className="whitespace-nowrap">{c.held_on?.slice(0, 10)}</span>, sortValue: (c) => c.held_on },
         { key: 'cutoff', header: 'List cutoff', cell: (c) => <span className="whitespace-nowrap">{c.list_cutoff_at?.slice(0, 10) ?? 'Not set'}</span>, optional: 'hidden' },
-        { key: 'finalized', header: 'List finalized', cell: (c) => <span className="whitespace-nowrap">{c.list_finalized_at?.slice(0, 16) ?? 'No'}</span>, optional: 'shown' },
+        { key: 'finalized', header: 'Student list', cell: (c) => <StatusBadge status={c.list_finalized_at ? 'Finalized' : 'Not finalized'} tone={c.list_finalized_at ? 'success' : 'neutral'} />, optional: 'shown' },
         { key: 'sessions', header: 'Sessions', align: 'right', cell: (c) => c.session_count, optional: 'hidden' },
-        { key: 'seats', header: 'Student seats', align: 'right', cell: (c) => c.student_seats, optional: 'shown' },
+        { key: 'seats', header: 'Student seats', align: 'right', cell: (c) => seatsOf(c).toLocaleString(), sortValue: seatsOf, optional: 'shown' },
         { key: 'price', header: 'Parent seat (LKR)', align: 'right', cell: (c) => Number(c.parent_seat_price || 750).toLocaleString(), optional: 'hidden' },
         { key: 'tokens', header: 'Tokens', align: 'right', cell: (c) => c.refreshment_tokens || '0', optional: 'hidden' },
         { key: 'booking', header: 'Booking', cell: (c) => <StatusBadge status={bookingOf(c)} tone={bookingOf(c) === 'Open' ? 'success' : 'neutral'} /> },
         {
             key: 'actions', header: 'Actions', align: 'right',
             cell: (c) => (
-                <div className="flex flex-wrap items-center justify-end gap-1">
-                    {CEREMONY_PAGES.map(({ label, icon: Icon, href }) => (
-                        <Button key={label} asChild variant="outline" size="sm">
-                            <Link href={href(c.id)}><Icon className="mr-2 h-4 w-4" />{label}</Link>
-                        </Button>
-                    ))}
-                    <FinalReportButton convocationId={String(c.id)} sessionCount={Number(c.session_count)} />
-                    <FinalizeListButton convocationId={String(c.id)} finalizedAt={c.list_finalized_at} />
-                    <Button variant="outline" size="sm" onClick={() => { setCeremonyForUpload(c); setIsUploadDialogOpen(true); }}>
-                        <FileUp className="mr-2 h-4 w-4" />CSV Upload
-                    </Button>
+                <RowButtons>
                     <RowButton label={`Edit ${c.convocation_name}`} icon={Edit} onClick={() => handleEdit(c)} />
                     <RowButton label={`Delete ${c.convocation_name}`} icon={Trash2} destructive onClick={() => setCeremonyToDelete(c)} />
-                </div>
+                </RowButtons>
             ),
         },
     ];
@@ -272,14 +270,24 @@ export default function ManageConvocationCeremoniesPage() {
                     toast({ title: 'Ceremony deleted' });
                 }} />
 
-            <PageHeader title="Convocation Ceremonies" description="Every convocation, its seats, and its student list."
+            <PageHeader title="Convocation Ceremonies" description="Bookings, student list and certificates of each convocation."
                 actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add Ceremony</Button>} />
 
+            {shown && (
+                <CeremonyPanel key={shown.id} ceremony={shown} onEdit={() => handleEdit(shown)}
+                    onUpload={() => { setCeremonyForUpload(shown); setIsUploadDialogOpen(true); }} />
+            )}
+
+            <div className="space-y-3">
+            <div>
+                <h2 className="text-lg font-semibold">All ceremonies</h2>
+                <p className="text-sm text-muted-foreground">Click a ceremony to show it above.</p>
+            </div>
             <DataTable
-                rows={ceremonies.data}
+                rows={rows}
                 columns={columns}
                 getRowId={(c) => String(c.id)}
-                rowAction={(c) => () => handleEdit(c)}
+                rowAction={(c) => () => router.push(`${PAGE_PATH}?ceremonyId=${c.id}`)}
                 saveColumnsAs="convocation-ceremonies"
                 loading={ceremonies.isPending}
                 error={ceremonies.error?.message}
@@ -290,6 +298,7 @@ export default function ManageConvocationCeremoniesPage() {
                 emptyTitle="No ceremonies yet"
                 emptyDescription="Use Add Ceremony to add the first one."
             />
+            </div>
         </div>
     );
 }

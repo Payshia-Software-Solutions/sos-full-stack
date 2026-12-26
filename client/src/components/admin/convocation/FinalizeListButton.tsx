@@ -18,8 +18,10 @@ const formatDate = (s: string) => {
  * Convocation-level "list finalized" flag. Finalized: students see ceremony numbers and confirmed
  * bookings. Bookings themselves are not changed. Finalize asks to type FINALIZE; Unfinalize reverses it.
  */
-export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: {
+export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm', showDate = true }: {
     convocationId: string; finalizedAt?: string | null; size?: 'sm' | 'default';
+    /** false when the page already says that the list is finalized: the button then reads "Unfinalize". */
+    showDate?: boolean;
 }) {
     const queryClient = useQueryClient();
     const [busy, setBusy] = useState(false);
@@ -43,7 +45,9 @@ export function FinalizeListButton({ convocationId, finalizedAt, size = 'sm' }: 
 
     return (
         <>
-            {finalizedAt ? (
+            {finalizedAt && !showDate ? (
+                <Button variant="outline" size={size} disabled={busy} onClick={() => setDialog('unfinalize')}>Unfinalize</Button>
+            ) : finalizedAt ? (
                 <Button variant="outline" size={size} disabled={busy} onClick={() => setDialog('unfinalize')}
                     className="border-emerald-500/50 text-emerald-600" title="List finalized. Click to unfinalize.">
                     <CheckCircle2 className="mr-2 h-4 w-4" /> Finalized {formatDate(finalizedAt)}

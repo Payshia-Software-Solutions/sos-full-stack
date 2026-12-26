@@ -53,3 +53,31 @@ function test_file_cache_reuses_then_expires()
     assert_same(['n' => 2], $cache->remember($key, 0, $compute), 'expired');
     unlink(sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'sos-cache-' . hash('sha256', $key) . '.json');
 }
+
+function test_dashboard_months()
+{
+    $months = AdminDashboard::lastMonths(new DateTimeImmutable('2027-03-31'));
+    assert_same(12, count(array_unique($months)));
+    assert_same(['2026-04-01', '2027-02-01', '2027-03-01'], [$months[0], $months[10], $months[11]]);
+    assert_same(
+        [['month' => '2027-02', 'total' => 0.0], ['month' => '2027-03', 'total' => 1500.5]],
+        AdminDashboard::fillMonths([['month' => '2027-03', 'total' => '1500.5']], ['2027-02-01', '2027-03-01'])
+    );
+}
+
+function test_dashboard_convocation_shape()
+{
+    $now = new DateTimeImmutable('2026-12-26 23:00:00');
+    assert_same(null, AdminDashboard::shapeConvocation([], $now));
+    $c = ['id' => '4', 'convocation_name' => 'C', 'held_on' => '2027-01-10 00:00:00.000000', 'session_count' => '2', 'student_seats' => '450', 'session_2' => '400', 'accept_booking' => '1'];
+    $s = AdminDashboard::shapeConvocation([
+        $c + ['session' => '1', 'booked' => '450', 'paid' => '440', 'part_paid' => '8', 'guest_seats' => '900'],
+        $c + ['session' => '2', 'booked' => '10', 'paid' => '10', 'part_paid' => '0', 'guest_seats' => null],
+    ], $now);
+    assert_same([15, 460, 2, 8, 900], [$s['days_left'], $s['booked'], $s['unpaid'], $s['part_paid'], $s['guest_seats']]);
+    assert_same([['session' => 1, 'booked' => 450, 'limit' => 450], ['session' => 2, 'booked' => 10, 'limit' => 400]], $s['sessions']);
+
+    $none = AdminDashboard::shapeConvocation([$c + ['session' => null, 'booked' => '0', 'paid' => null, 'part_paid' => null, 'guest_seats' => null]], $now);
+    assert_same([0, 0], [$none['booked'], $none['sessions'][1]['booked']], 'ceremony without bookings');
+    assert_same(-20, AdminDashboard::shapeConvocation([$c + ['session' => null, 'booked' => '0', 'paid' => null, 'part_paid' => null, 'guest_seats' => null]], new DateTimeImmutable('2027-01-30 08:00:00'))['days_left'], 'held already');
+}

@@ -38,6 +38,36 @@ export interface DashboardFinance {
     generated_at: string;
 }
 
+export interface MonthTotal {
+    /** "2026-12" */
+    month: string;
+    total: number;
+}
+
+export interface DashboardBatch {
+    id: number;
+    course_code: string;
+    course_name: string;
+    completion_date: string | null;
+    students: number;
+    new_this_week: number;
+}
+
+export interface DashboardConvocation {
+    id: number;
+    name: string;
+    held_on: string;
+    /** Below 0 when it was held already */
+    days_left: number;
+    accept_booking: boolean;
+    booked: number;
+    unpaid: number;
+    part_paid: number;
+    guest_seats: number;
+    /** limit 0: no limit is set */
+    sessions: { session: number; booked: number; limit: number }[];
+}
+
 const getJson = async <T>(path: string): Promise<T> => {
     const response = await fetch(`${LMS_API_URL}${path}`);
     if (!response.ok) {
@@ -49,6 +79,11 @@ const getJson = async <T>(path: string): Promise<T> => {
 
 export const getDashboardSummary = () => getJson<DashboardSummary>('/admin-dashboard/summary/');
 export const getDashboardFinance = () => getJson<DashboardFinance>('/admin-dashboard/finance/');
+export const getDashboardIncome = () => getJson<MonthTotal[]>('/admin-dashboard/income/');
+export const getDashboardEnrollments = () => getJson<MonthTotal[]>('/admin-dashboard/enrollments/');
+export const getDashboardBatches = () => getJson<DashboardBatch[]>('/admin-dashboard/batches/');
+export const getConvocationSummary = (id: string) => getJson<DashboardConvocation | null>(`/admin-dashboard/convocation/${id}/`);
+export const getDashboardConvocation = () => getJson<DashboardConvocation | null>('/admin-dashboard/convocation/');
 
 /** Percentage change, or null when there is nothing to compare against. */
 export const percentChange = (current: number, previous: number): number | null =>

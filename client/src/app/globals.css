@@ -284,3 +284,33 @@
     border: none;
   }
 }
+
+/* Chart columns inside components/admin/dashboard/Reveal grow one after the other */
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="true"] .recharts-bar-rectangle {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: bar-grow 350ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--reveal-delay) + 60ms + var(--bar, 0) * 18ms);
+  }
+  .recharts-bar-rectangle:nth-child(2) { --bar: 1; }
+  .recharts-bar-rectangle:nth-child(3) { --bar: 2; }
+  .recharts-bar-rectangle:nth-child(4) { --bar: 3; }
+  .recharts-bar-rectangle:nth-child(5) { --bar: 4; }
+  .recharts-bar-rectangle:nth-child(6) { --bar: 5; }
+  .recharts-bar-rectangle:nth-child(7) { --bar: 6; }
+  .recharts-bar-rectangle:nth-child(8) { --bar: 7; }
+  .recharts-bar-rectangle:nth-child(9) { --bar: 8; }
+  .recharts-bar-rectangle:nth-child(10) { --bar: 9; }
+  .recharts-bar-rectangle:nth-child(11) { --bar: 10; }
+  .recharts-bar-rectangle:nth-child(12) { --bar: 11; }
+  [data-revealed="true"] .recharts-label-list {
+    animation: fade-label 200ms ease-out calc(var(--reveal-delay) + 450ms) both;
+  }
+}
+@keyframes bar-grow {
+  from { transform: scaleY(0); }
+}
+@keyframes fade-label {
+  from { opacity: 0; }
+}

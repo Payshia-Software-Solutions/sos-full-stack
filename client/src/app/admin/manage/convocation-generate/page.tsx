@@ -2,6 +2,7 @@
 "use client";
 
 import { Fragment, useState, useMemo, useEffect, useCallback, useDeferredValue, memo } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
     getConvocationCeremonies,
@@ -228,7 +229,16 @@ const BookingCertificateControl = memo(function BookingCertificateControl({
 export default function ConvocationCertificateGenPage() {
     const queryClient = useQueryClient();
     const { user } = useAuth();
-    const [selectedCeremonyId, setSelectedCeremonyId] = useState('');
+    const searchParams = useSearchParams();
+    const [pickedCeremonyId, setSelectedCeremonyId] = useState(searchParams.get('ceremonyId') || '');
+    const { data: ceremonies, isLoading: isLoadingCeremonies } = useQuery<ConvocationCeremony[]>({
+        queryKey: ['convocationCeremonies'],
+        queryFn: getConvocationCeremonies,
+        staleTime: 10 * 60 * 1000,
+    });
+    // Certificates are issued only while the ceremony accepts bookings, also when a link names another one
+    const openCeremonies = useMemo(() => ceremonies?.filter(c => String(c.accept_booking) === '1') ?? [], [ceremonies]);
+    const selectedCeremonyId = openCeremonies.some(c => String(c.id) === pickedCeremonyId) ? pickedCeremonyId : '';
     // Always one session at a time, like the Ceremony Numbers page
     const [selectedSession, setSelectedSession] = useState('');
     const [selectedCourseId, setSelectedCourseId] = useState('all');
@@ -247,11 +257,6 @@ export default function ConvocationCertificateGenPage() {
     const [bulkProcessingDetails, setBulkProcessingDetails] = useState('');
     const [bulkEtah, setBulkEtah] = useState<string | null>(null);
 
-    const { data: ceremonies, isLoading: isLoadingCeremonies } = useQuery<ConvocationCeremony[]>({
-        queryKey: ['convocationCeremonies'],
-        queryFn: getConvocationCeremonies,
-        staleTime: 10 * 60 * 1000,
-    });
 
     const { data: registrations, isLoading: isLoadingRegs } = useQuery<ConvocationRegistration[]>({
         queryKey: ['convocationRegistrations', selectedCeremonyId],
@@ -311,6 +316,17 @@ export default function ConvocationCertificateGenPage() {
             setSelectedSession(sessionCounts[0][0]);
         }
     }, [sessionCounts, selectedSession]);
+
+    // The "Print certificates" link (print=1): bulk print needs a course, so start with the one most students booked
+    const [pickPrintCourse, setPickPrintCourse] = useState(searchParams.get('print') === '1');
+    useEffect(() => {
+        if (!pickPrintCourse || activeRegs.length === 0) return;
+        const bookings = new Map<string, number>();
+        activeRegs.flatMap(courseIdsOf).forEach(id => bookings.set(id, (bookings.get(id) ?? 0) + 1));
+        const [most] = Array.from(bookings.entries()).sort((a, b) => b[1] - a[1]);
+        if (most) setSelectedCourseId(most[0]);
+        setPickPrintCourse(false);
+    }, [pickPrintCourse, activeRegs]);
 
     const studentNumbers = useMemo(() =>
         Array.from(new Set(activeRegs.map(r => r.student_number))).sort(),
@@ -632,7 +648,7 @@ export default function ConvocationCertificateGenPage() {
                                 <SelectValue placeholder={isLoadingCeremonies ? "Loading..." : "Choose ceremony"} />
                             </SelectTrigger>
                             <SelectContent>
-                                {ceremonies?.filter(c => String(c.accept_booking) === '1').map(c => (
+                                {openCeremonies.map(c => (
                                     <SelectItem key={c.id} value={String(c.id)}>{c.convocation_name}</SelectItem>
                                 ))}
                             </SelectContent>

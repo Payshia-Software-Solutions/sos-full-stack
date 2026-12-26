@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ADMIN_PAGES, USER_ACCESS_PATH } from './admin-pages';
-import { ADMIN_APPS, findAdminLocation, subPageLabel, visibleApps } from './admin-apps';
+import { ADMIN_APPS, findAdminLocation, subPageLabel, visibleApps, appHref, findOpenApp } from './admin-apps';
 
 const at = (path: string) => {
   const location = findAdminLocation(path);
@@ -26,5 +26,20 @@ describe('admin apps', () => {
     expect(at('/admin/manage/management-commissions')).toEqual(['Finance', 'Commissions Management', null]);
     expect(at(USER_ACCESS_PATH)).toEqual(['System', 'User Access', null]);
     expect(at('/admin/dashboard')).toBeNull();
+  });
+});
+
+describe('opening an app', () => {
+  it('lists its pages on the Apps page, and the link finds the same app again', () => {
+    for (const app of ADMIN_APPS) {
+      const [path, param] = appHref(app).split('?app=');
+      expect(findOpenApp(ADMIN_APPS, path, param)).toBe(app);
+    }
+    expect(findOpenApp(ADMIN_APPS, '/admin/manage', null)).toBeUndefined();
+    expect(findOpenApp(ADMIN_APPS, '/admin/tickets', 'support')).toBeUndefined();
+  });
+
+  it('goes straight to the page when the user has only one in the app', () => {
+    expect(appHref({ ...ADMIN_APPS[0], pages: ADMIN_APPS[0].pages.slice(1, 2) })).toBe('/admin/tickets/categories');
   });
 });

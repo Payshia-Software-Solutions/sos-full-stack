@@ -48,6 +48,16 @@ export const visibleApps = (can: (href: string) => boolean): AdminApp[] =>
         .map((a) => ({ ...a, pages: a.pages.filter((page) => can(page.href)) }))
         .filter((a) => a.pages.length > 0);
 
+const APPS_PATH = "/admin/manage";
+
+/** Where an app opens: the Apps page with its pages listed. An app with one page opens that page. */
+export const appHref = (app: AdminApp): string =>
+    app.pages.length === 1 ? app.pages[0].href : `${APPS_PATH}?app=${app.name.toLowerCase()}`;
+
+/** The app that is open on the Apps page. */
+export const findOpenApp = (apps: AdminApp[], pathname: string, param: string | null): AdminApp | undefined =>
+    pathname === APPS_PATH ? apps.find((a) => a.name.toLowerCase() === param) : undefined;
+
 export const findAdminLocation = (pathname: string): { app: AdminApp; page: AdminPage } | null => {
     const page = pathname === USER_ACCESS_PATH ? USER_ACCESS_PAGE : findAdminPage(pathname);
     const owner = page && ADMIN_APPS.find((a) => a.pages.includes(page));
