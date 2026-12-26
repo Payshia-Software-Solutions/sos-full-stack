@@ -1,359 +1,176 @@
 "use client";
 
-import { useState, useMemo } from 'react';
-import { useRouter, useParams } from 'next/navigation';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import * as z from 'zod';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { useMemo, useState } from "react";
+import { useParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Edit, ImageIcon, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog, DataTable, FormDialog, FormField, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent,SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { toast } from '@/hooks/use-toast';
-import { ArrowLeft, PlusCircle, Edit, Trash2, Loader2, AlertTriangle, Search, ImageIcon, Layout, Code } from "lucide-react";
-import Image from 'next/image';
-import { getWinPharmaTasks, createWinPharmaTask, updateWinPharmaTask, deleteWinPharmaTask, getWinPharmaLevelById } from '@/lib/actions/games';
-import type { WinPharmaTask, WinPharmaLevel } from '@/lib/types';
-import { useAuth } from '@/contexts/AuthContext';
-import { Skeleton } from '@/components/ui/skeleton';
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "@/hooks/use-toast";
+import { createWinPharmaTask, deleteWinPharmaTask, getWinPharmaLevelById, getWinPharmaTasks, updateWinPharmaTask } from "@/lib/actions/games";
+import type { WinPharmaTask } from "@/lib/types";
 
-const CONTENT_PROVIDER_BASE_URL = 'https://content-provider.pharmacollege.lk';
+const FILES_URL = "https://content-provider.pharmacollege.lk";
 
-const taskFormSchema = z.object({
-  resource_title: z.string().min(3, 'Title must be at least 3 characters.'),
-  task_cover: z.any().optional(),
-  video_url: z.string().url('Please enter a valid URL.').optional().or(z.literal('')),
-  resource_data: z.string().min(1, 'Resource data (Content/HTML) is required.'),
-  is_active: z.number(),
-});
+type Draft = { task: WinPharmaTask | null; title: string; cover: File | null; video: string; content: string; active: string };
 
-type TaskFormValues = z.infer<typeof taskFormSchema>;
+const idOf = (task: WinPharmaTask) => String(task.resource_id || task.id);
+const statusOf = (task: WinPharmaTask) => (Number(task.is_active) === 1 ? "Active" : "Inactive");
+const titleOrder = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-const TaskForm = ({ task, onSave, onClose, isSaving }: { task?: WinPharmaTask | null; onSave: (data: TaskFormValues) => void; onClose: () => void; isSaving: boolean }) => {
-    
-    const form = useForm<TaskFormValues>({
-        resolver: zodResolver(taskFormSchema),
-        defaultValues: {
-            resource_title: task?.resource_title || '',
-            task_cover: null,
-            video_url: task?.video_url || '',
-            resource_data: task?.resource_data || '',
-            is_active: task ? Number(task.is_active) : 1,
-        }
-    });
-
-    const isActiveValue = form.watch('is_active');
-
-    const onSubmit = (data: TaskFormValues) => {
-        onSave(data);
-    };
-
-    const onError = (errors: any) => {
-        console.error('Task Validation Errors:', errors);
-        toast({ variant: 'destructive', title: 'Validation Failed', description: 'Please check the fields.' });
-    };
-
-    return (
-        <form onSubmit={form.handleSubmit(onSubmit, onError)} className="space-y-4">
-            <div className="space-y-2">
-                <Label htmlFor="resource_title">Resource Title</Label>
-                <Input id="resource_title" {...form.register('resource_title')} placeholder="e.g. Introduction to Pharmacology" />
-                {form.formState.errors.resource_title && <p className="text-sm text-destructive">{form.formState.errors.resource_title.message}</p>}
-            </div>
-            
-            <div className="space-y-2">
-                <Label htmlFor="task_cover">Cover Image (Task Cover)</Label>
-                <Input id="task_cover" type="file" {...form.register('task_cover')} accept="image/*" />
-                {task?.task_cover && (
-                    <div className="mt-1 text-[10px] text-muted-foreground flex items-center gap-1">
-                        <ImageIcon className="h-3 w-3" />
-                        Current: <a href={`${CONTENT_PROVIDER_BASE_URL}/${task.task_cover}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline truncate max-w-[200px]">{task.task_cover}</a>
-                    </div>
-                )}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="video_url">Video URL (Optional)</Label>
-                <Input
-                    id="video_url"
-                    {...form.register('video_url')}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                />
-                <p className="text-[10px] text-muted-foreground">
-                    Add a YouTube/video link to show an embedded player in the student view.
-                </p>
-                {form.formState.errors.video_url && <p className="text-sm text-destructive">{form.formState.errors.video_url.message}</p>}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="resource_data">Resource Data (HTML / Video Embed / Content)</Label>
-                <Textarea 
-                    id="resource_data" 
-                    {...form.register('resource_data')} 
-                    placeholder="Paste HTML, Iframe, or content here..." 
-                    className="font-mono text-xs min-h-[150px]"
-                />
-                {form.formState.errors.resource_data && <p className="text-sm text-destructive">{form.formState.errors.resource_data.message}</p>}
-            </div>
-
-            <div className="space-y-2">
-                <Label htmlFor="is_active">Status</Label>
-                <Select onValueChange={(val) => form.setValue('is_active', parseInt(val))} defaultValue={isActiveValue.toString()}>
-                    <SelectTrigger>
-                        <SelectValue placeholder="Select status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="1">Active</SelectItem>
-                        <SelectItem value="0">Inactive</SelectItem>
-                    </SelectContent>
-                </Select>
-            </div>
-
-            <DialogFooter className="pt-4">
-                <DialogClose asChild><Button variant="outline" disabled={isSaving}>Cancel</Button></DialogClose>
-                <Button type="submit" disabled={isSaving}>
-                    {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                    {task ? 'Save Changes' : 'Create Resource'}
-                </Button>
-            </DialogFooter>
-        </form>
-    );
+const isUrl = (text: string) => {
+  try {
+    new URL(text);
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 export default function ManageWinPharmaLevelTasksPage() {
-    const router = useRouter();
-    const params = useParams();
-    const levelId = params.levelId as string;
-    const queryClient = useQueryClient();
-    const { user } = useAuth();
-    
-    const [searchTerm, setSearchTerm] = useState('');
-    const [isFormOpen, setIsFormOpen] = useState(false);
-    const [selectedTask, setSelectedTask] = useState<WinPharmaTask | null>(null);
-    const [taskToDelete, setTaskToDelete] = useState<WinPharmaTask | null>(null);
+  const { levelId } = useParams<{ levelId: string }>();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
 
-    const { data: level } = useQuery<WinPharmaLevel>({
-        queryKey: ['winPharmaLevel', levelId],
-        queryFn: () => getWinPharmaLevelById(levelId),
-        enabled: !!levelId,
-    });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [toDelete, setToDelete] = useState<WinPharmaTask | null>(null);
 
-    const { data: tasks = [], isLoading, isError, error } = useQuery<WinPharmaTask[]>({
-        queryKey: ['winPharmaTasks', levelId],
-        queryFn: () => getWinPharmaTasks(levelId),
-        enabled: !!levelId,
-    });
+  const { data: level } = useQuery({ queryKey: ["winPharmaLevel", levelId], queryFn: () => getWinPharmaLevelById(levelId) });
+  const tasks = useQuery({ queryKey: ["winPharmaTasks", levelId], queryFn: () => getWinPharmaTasks(levelId) });
+  const rows = useMemo(() => tasks.data && [...tasks.data].sort((a, b) => titleOrder.compare(a.resource_title, b.resource_title)), [tasks.data]);
 
-    const createMutation = useMutation({
-        mutationFn: createWinPharmaTask,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['winPharmaTasks', levelId] });
-            toast({ title: "Resource Created", description: "The new resource has been added to this level." });
-            setIsFormOpen(false);
-        },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Create Failed', description: err.message }),
-    });
+  const edit = (task: WinPharmaTask | null) => setDraft({
+    task,
+    title: task?.resource_title ?? "",
+    cover: null,
+    video: task?.video_url ?? "",
+    content: task?.resource_data ?? "",
+    active: task && Number(task.is_active) !== 1 ? "0" : "1",
+  });
 
-    const updateMutation = useMutation({
-        mutationFn: ({ id, formData }: { id: string, formData: FormData }) => updateWinPharmaTask(id, formData),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['winPharmaTasks', levelId] });
-            toast({ title: "Resource Updated", description: "The resource details have been updated." });
-            setIsFormOpen(false);
-        },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Update Failed', description: err.message }),
-    });
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["winPharmaTasks", levelId] });
 
-    const deleteMutation = useMutation({
-        mutationFn: deleteWinPharmaTask,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['winPharmaTasks', levelId] });
-            toast({ title: 'Resource Deleted' });
-            setTaskToDelete(null);
-        },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Delete Failed', description: err.message }),
-    });
-    
-    const filteredTasks = useMemo(() => {
-        if (!tasks) return [];
-        return tasks
-            .filter(task => task.resource_title.toLowerCase().includes(searchTerm.toLowerCase()))
-            .sort((a, b) => a.resource_title.localeCompare(b.resource_title, undefined, { numeric: true, sensitivity: 'base' }));
-    }, [tasks, searchTerm]);
+  const videoError = draft?.video && !isUrl(draft.video) ? "Type a full link, such as https://www.youtube.com/watch?v=..." : undefined;
 
-    const handleCreate = () => {
-        setSelectedTask(null);
-        setIsFormOpen(true);
-    };
+  const save = async () => {
+    const { task, title, cover, video, content, active } = draft!;
+    if (!user?.username) throw new Error("Sign in again to save.");
+    const data = new FormData();
+    data.append("level_id", levelId);
+    data.append("resource_title", title);
+    data.append("resource_data", content);
+    data.append("created_by", user.username);
+    data.append("is_active", active);
+    // The server keeps the old link unless it gets an empty one
+    if (video || task?.video_url) data.append("video_url", video);
+    if (cover) data.append("task_cover", cover);
+    await (task ? updateWinPharmaTask(idOf(task), data) : createWinPharmaTask(data));
+    refresh();
+    toast({ title: task ? "Task saved" : "Task added" });
+  };
 
-    const handleEdit = (task: WinPharmaTask) => {
-        setSelectedTask(task);
-        setIsFormOpen(true);
-    };
+  const columns: DataTableColumn<WinPharmaTask>[] = [
+    {
+      key: "cover", header: "Cover",
+      cell: (task) => task.task_cover
+        ? <img src={`${FILES_URL}/${task.task_cover}`} alt="" loading="lazy" className="h-10 w-16 rounded border bg-muted object-cover" />
+        : <span className="flex h-10 w-16 items-center justify-center rounded border bg-muted" title="No cover"><ImageIcon className="h-4 w-4 text-muted-foreground" aria-hidden /></span>,
+    },
+    { key: "title", header: "Task", cell: (task) => <span className="font-medium">{task.resource_title}</span>, sortValue: (task) => task.resource_title },
+    { key: "content", header: "Content", cell: (task) => (task.resource_data?.trim() ? "Added" : "Empty"), sortValue: (task) => (task.resource_data?.trim() ? "Added" : "Empty") },
+    {
+      key: "video", header: "Video",
+      cell: (task) => task.video_url ? <a href={task.video_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Open video</a> : "-",
+    },
+    { key: "status", header: "Status", cell: (task) => <StatusBadge status={statusOf(task)} />, sortValue: statusOf },
+    { key: "id", header: "ID", cell: (task) => idOf(task), sortValue: (task) => Number(idOf(task)), optional: "hidden" },
+    {
+      key: "actions", header: "Actions", align: "right",
+      cell: (task) => (
+        <RowButtons>
+          <RowButton label={`Edit ${task.resource_title}`} icon={Edit} onClick={() => edit(task)} />
+          <RowButton label={`Delete ${task.resource_title}`} icon={Trash2} destructive onClick={() => setToDelete(task)} />
+        </RowButtons>
+      ),
+    },
+  ];
 
-    const handleSave = (data: TaskFormValues) => {
-        if (!user?.username) return;
+  return (
+    <div className="space-y-6 p-4 pb-20 md:p-8">
+      <PageHeader title={level?.level_name ? `Tasks of ${level.level_name}` : "Tasks"}
+        description={level?.course_code ? `What students of ${level.course_code} do in this level.` : "What students do in this level."}
+        actions={<Button onClick={() => edit(null)}><Plus className="mr-2 h-4 w-4" />Add task</Button>} />
 
-        const formData = new FormData();
-        formData.append('level_id', levelId);
-        formData.append('resource_title', data.resource_title);
-        formData.append('resource_data', data.resource_data);
-        formData.append('created_by', user.username);
-        formData.append('is_active', data.is_active.toString());
-        if (data.video_url) {
-            formData.append('video_url', data.video_url);
-        }
-        
-        if (data.task_cover?.[0]) {
-            formData.append('task_cover', data.task_cover[0]);
-        }
+      <DataTable
+        rows={rows}
+        columns={columns}
+        getRowId={idOf}
+        rowAction={(task) => () => edit(task)}
+        loading={tasks.isPending}
+        error={tasks.error?.message}
+        onRetry={tasks.refetch}
+        searchText={(task) => task.resource_title}
+        searchPlaceholder="Search tasks"
+        filters={[{ key: "status", label: "Status", value: statusOf, options: ["Active", "Inactive"] }]}
+        saveColumnsAs="winpharma_tasks"
+        emptyTitle="No tasks yet"
+        emptyDescription="Use Add task to add the first one."
+      />
 
-        if (selectedTask) {
-            const id = selectedTask.resource_id || selectedTask.id;
-            updateMutation.mutate({ id: id!, formData });
-        } else {
-            createMutation.mutate(formData);
-        }
-    };
+      <FormDialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}
+        title={draft?.task ? "Edit task" : "Add task"}
+        submitLabel={draft?.task ? "Save task" : "Add task"}
+        submitDisabled={!draft || draft.title.trim().length < 3 || draft.content === "" || !!videoError}
+        onSubmit={save}>
+        {draft && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <FormField id="task-title" label="Title" required hint="At least 3 characters.">
+              <Input id="task-title" value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} aria-describedby="task-title-message" />
+            </FormField>
+            <FormField id="task-status" label="Status">
+              <Select value={draft.active} onValueChange={(active) => setDraft({ ...draft, active })}>
+                <SelectTrigger id="task-status"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="1">Active</SelectItem>
+                  <SelectItem value="0">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </FormField>
+            <FormField id="task-cover" label="Cover image" wide
+              hint={draft.task?.task_cover && (
+                <>Leave empty to keep the <a href={`${FILES_URL}/${draft.task.task_cover}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">current cover</a>.</>
+              )}>
+              <Input id="task-cover" type="file" accept="image/*" onChange={(event) => setDraft({ ...draft, cover: event.target.files?.[0] ?? null })} />
+            </FormField>
+            <FormField id="task-video" label="Video link" wide error={videoError} hint="Students see the video on the task page.">
+              <Input id="task-video" value={draft.video} onChange={(event) => setDraft({ ...draft, video: event.target.value.trim() })}
+                placeholder="https://www.youtube.com/watch?v=..." aria-invalid={!!videoError} aria-describedby="task-video-message" />
+            </FormField>
+            <FormField id="task-content" label="Content" required wide hint="Text, HTML, or the embed code of a video.">
+              <Textarea id="task-content" value={draft.content} onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+                className="min-h-40 font-mono text-xs" aria-describedby="task-content-message" />
+            </FormField>
+          </div>
+        )}
+      </FormDialog>
 
-    const isMutating = createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
-
-    return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
-            <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
-                <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                        <DialogTitle>{selectedTask ? 'Edit' : 'Create'} WinPharma Resource</DialogTitle>
-                        <DialogDescription>
-                            Configure the resource details for {level?.level_name || 'this level'}.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <TaskForm 
-                        task={selectedTask} 
-                        onClose={() => setIsFormOpen(false)} 
-                        onSave={handleSave} 
-                        isSaving={isMutating} 
-                    />
-                </DialogContent>
-            </Dialog>
-
-            <AlertDialog open={!!taskToDelete} onOpenChange={() => setTaskToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete "{taskToDelete?.resource_title}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isMutating}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(taskToDelete!.resource_id || taskToDelete!.id!)} disabled={isMutating}>
-                             {isMutating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                    <Button variant="ghost" onClick={() => router.push('/admin/manage/games/winpharma/levels')} className="-ml-4">
-                        <ArrowLeft className="mr-2 h-4 w-4" /> Back to Levels
-                    </Button>
-                    <h1 className="text-3xl font-headline font-semibold mt-2">
-                        {level ? `${level.level_name}: Resources` : 'Manage Level Resources'}
-                    </h1>
-                    <p className="text-muted-foreground">Add and configure resources for this specific game level.</p>
-                </div>
-                <Button onClick={handleCreate}>
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add New Resource
-                </Button>
-            </header>
-
-            <Card className="shadow-lg">
-                <CardHeader>
-                    <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                        <CardTitle>Resources List</CardTitle>
-                        <div className="relative w-full md:max-w-xs">
-                           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                           <Input 
-                                placeholder="Search resources..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="pl-10"
-                           />
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-64 w-full" />)}
-                        </div>
-                    ) : isError ? (
-                        <div className="text-center py-10 text-destructive">
-                            <AlertTriangle className="h-10 w-10 mx-auto mb-4" />
-                            <p>Error loading resources: {error.message}</p>
-                        </div>
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                            {filteredTasks.length > 0 ? filteredTasks.map(task => {
-                                const id = task.resource_id || task.id;
-                                return (
-                                <Card key={id} className="flex flex-col overflow-hidden group hover:border-primary transition-all">
-                                    <div className="relative w-full h-40 bg-muted flex items-center justify-center overflow-hidden">
-                                        {task.task_cover ? (
-                                            <Image 
-                                                src={`${CONTENT_PROVIDER_BASE_URL}/${task.task_cover}`} 
-                                                alt={task.resource_title} 
-                                                layout="fill" 
-                                                objectFit="cover" 
-                                                className="group-hover:scale-105 transition-transform"
-                                            />
-                                        ) : (
-                                            <div className="text-center">
-                                                <ImageIcon className="h-10 w-10 text-muted-foreground/30 mx-auto" />
-                                                <p className="text-[10px] text-muted-foreground mt-1">No Cover Image</p>
-                                            </div>
-                                        )}
-                                        <div className="absolute top-2 right-2 px-2 py-1 rounded bg-black/50 text-white text-[10px] backdrop-blur-sm">
-                                            ID: {id}
-                                        </div>
-                                        <div className="absolute bottom-2 left-2">
-                                            {Number(task.is_active) === 1 ? (
-                                                <span className="px-1.5 py-0.5 rounded bg-green-500/80 text-white text-[9px] font-bold uppercase backdrop-blur-sm">Active</span>
-                                            ) : (
-                                                <span className="px-1.5 py-0.5 rounded bg-gray-500/80 text-white text-[9px] font-bold uppercase backdrop-blur-sm">Inactive</span>
-                                            )}
-                                        </div>
-                                    </div>
-                                    <CardHeader className="p-4">
-                                        <CardTitle className="text-base line-clamp-1">{task.resource_title}</CardTitle>
-                                        <div className="flex items-center gap-1.5 mt-1">
-                                            <Code className="h-3 w-3 text-muted-foreground" />
-                                            <CardDescription className="text-[10px] line-clamp-1">HTML Content: {task.resource_data ? 'Present' : 'Empty'}</CardDescription>
-                                        </div>
-                                    </CardHeader>
-                                    <CardFooter className="p-4 border-t mt-auto">
-                                        <div className="flex justify-end w-full gap-1">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(task)}><Edit className="h-4 w-4"/></Button>
-                                            <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setTaskToDelete(task)}><Trash2 className="h-4 w-4"/></Button>
-                                        </div>
-                                    </CardFooter>
-                                </Card>
-                            )}) : (
-                                <div className="col-span-full text-center py-10 text-muted-foreground">
-                                    <Layout className="mx-auto h-12 w-12 opacity-20" />
-                                    <h3 className="mt-4 text-lg font-semibold">No Resources Found</h3>
-                                    <p>Click "Add New Resource" to create the first one for this level.</p>
-                                </div>
-                            )}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-        </div>
-    );
+      <ConfirmDialog
+        open={toDelete !== null}
+        onOpenChange={(open) => !open && setToDelete(null)}
+        title={`Delete "${toDelete?.resource_title}"?`}
+        description="This cannot be undone."
+        confirmLabel="Delete task"
+        destructive
+        onConfirm={async () => {
+          await deleteWinPharmaTask(idOf(toDelete!));
+          refresh();
+          toast({ title: "Task deleted" });
+        }}
+      />
+    </div>
+  );
 }

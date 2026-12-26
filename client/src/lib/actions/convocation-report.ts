@@ -1,4 +1,5 @@
 import { LMS_API_URL } from '@/lib/config';
+import { timeLoad } from '@/lib/load-time';
 import type { MedalReportRow } from '../types';
 
 export type ReportItemCounts = Record<
@@ -43,9 +44,12 @@ export interface ConvocationFinalReport {
     }[];
 }
 
-export const getFinalReport = async (convocationId: string): Promise<ConvocationFinalReport> => {
+/** For LoadingProgress: the report takes about half a minute */
+export const finalReportLoadKey = (convocationId: string) => `final-report-${convocationId}`;
+
+export const getFinalReport = (convocationId: string): Promise<ConvocationFinalReport> => timeLoad(finalReportLoadKey(convocationId), async () => {
     const response = await fetch(`${LMS_API_URL}/convocations/${convocationId}/final-report`, { cache: 'no-store' });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Could not load the final report (${response.status})`);
     return data as ConvocationFinalReport;
-};
+});

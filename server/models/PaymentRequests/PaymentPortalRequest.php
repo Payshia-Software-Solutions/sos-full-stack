@@ -16,6 +16,64 @@ class PaymentPortalRequest
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    const SORT_COLUMNS = ['id', 'unique_number', 'paid_amount', 'paid_date'];
+
+    /** The WHERE clause and its values for the admin list. Every search word must match. */
+    public static function searchConditions(array $input)
+    {
+        $text = fn($key) => is_string($input[$key] ?? null) ? trim($input[$key]) : '';
+        $conditions = [];
+        $values = [];
+        foreach (['payment_status', 'payment_reson', 'number_type'] as $column) {
+            if ($text($column) !== '') {
+                $conditions[] = "$column = ?";
+                $values[] = $text($column);
+            }
+        }
+        foreach (array_slice(preg_split('/\s+/', $text('search'), -1, PREG_SPLIT_NO_EMPTY), 0, 5) as $word) {
+            $conditions[] = '(id LIKE ? OR unique_number LIKE ? OR payment_reson LIKE ?)';
+            array_push($values, ...array_fill(0, 3, '%' . addcslashes($word, '\\%_') . '%'));
+        }
+        return [$conditions ? 'WHERE ' . implode(' AND ', $conditions) : '', $values];
+    }
+
+    /** One page of requests, newest first unless a sort is given. A page past the end gives the last page. */
+    public function search(array $input)
+    {
+        [$where, $values] = self::searchConditions($input);
+        $size = max(1, min(100, (int) ($input['page_size'] ?? 25)));
+        $page = max(1, min(1000000, (int) ($input['page'] ?? 1)));
+        $column = in_array($input['sort'] ?? '', self::SORT_COLUMNS, true) ? $input['sort'] : 'id';
+        $direction = ($input['direction'] ?? '') === 'asc' ? 'ASC' : 'DESC';
+        $order = $column === 'id' ? "id $direction" : "$column $direction, id DESC";
+
+        $run = function ($sql) use ($values) {
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($values);
+            return $stmt;
+        };
+        $fetch = fn($page) => $run("SELECT * FROM payment_requests $where ORDER BY $order LIMIT $size OFFSET " . ($page - 1) * $size)
+            ->fetchAll(PDO::FETCH_ASSOC);
+
+        $rows = $fetch($page);
+        $isLastPage = count($rows) < $size && ($rows || $page === 1);
+        $total = $isLastPage
+            ? ($page - 1) * $size + count($rows)
+            : (int) $run("SELECT COUNT(*) FROM payment_requests $where")->fetchColumn();
+        if (!$rows && $total > 0) {
+            $rows = $fetch((int) ceil($total / $size));
+        }
+        return ['rows' => $rows, 'total' => $total];
+    }
+
+    /** How many requests there are for each status and reason. */
+    public function countByStatusAndReason()
+    {
+        return $this->pdo->query(
+            "SELECT payment_status, payment_reson, COUNT(*) AS count FROM payment_requests GROUP BY payment_status, payment_reson"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     // Fetch a payment request by ID
     public function getRecordById($id)
     {

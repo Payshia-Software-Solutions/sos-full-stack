@@ -164,7 +164,8 @@ class DeliveryOrder
      
 
 
-    public function getRecordByIndexNumberAndCourse($index_number, $courseCode)
+    /** The orders of a student for one course, or for all courses */
+    public function getRecordByIndexNumberAndCourse($index_number, $courseCode = null)
     {
         $stmt = $this->pdo->prepare("
             SELECT 
@@ -218,11 +219,8 @@ class DeliveryOrder
     ON 
         do.`delivery_id` = ds.`id`
     WHERE 
-        do.`index_number` = :index_number 
-    AND 
-        do.`course_code` = :course_code;
-    ");
-        $stmt->execute(['index_number' => $index_number, 'course_code' => $courseCode]);
+        do.`index_number` = :index_number" . ($courseCode === null ? '' : " AND do.`course_code` = :course_code"));
+        $stmt->execute(['index_number' => $index_number] + ($courseCode === null ? [] : ['course_code' => $courseCode]));
         return $stmt->fetchAll(PDO::FETCH_ASSOC); // Fetches all matching records with delivery_title
         // Update this
     }

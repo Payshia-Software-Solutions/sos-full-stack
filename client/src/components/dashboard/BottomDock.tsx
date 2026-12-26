@@ -29,7 +29,7 @@ export function BottomDock() {
   }
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-t border-border shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+    <div data-bottom-dock className="fixed bottom-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-md border-t border-border shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
       <nav className="mx-auto max-w-lg">
         <div className="flex justify-around items-center h-14">
           {navItems.map((item) => {

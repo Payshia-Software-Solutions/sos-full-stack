@@ -9,6 +9,9 @@ import { Preloader } from '@/components/ui/preloader';
 import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { getStudentEnrollments } from '@/lib/actions/users';
 import { getStudentKycStatus } from '@/lib/actions/kyc';
+import { ADMIN_TOKEN_KEY } from '@/lib/actions/ai';
+import { deletePrivateData } from '@/lib/private-data';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -19,6 +22,8 @@ interface AuthContextType {
   loginAsStudent: (studentProfile: UserProfile) => void;
   stopImpersonating: () => void;
   isImpersonating: boolean;
+  /** The staff user behind an impersonated student session; null when not impersonating. */
+  staffUser: UserProfile | null;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -31,8 +36,10 @@ const SELECTED_COURSE_STORAGE_KEY = 'selected_course';
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [staffUser, setStaffUser] = useState<UserProfile | null>(null);
+  const isImpersonating = staffUser !== null;
   const router = useRouter();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     try {
@@ -42,7 +49,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       }
       const adminSession = sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
       if (adminSession) {
-        setIsImpersonating(true);
+        setStaffUser(JSON.parse(adminSession));
       }
     } catch (error) {
       console.error("Failed to parse user from localStorage", error);
@@ -90,6 +97,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
         setUser(userProfile);
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(userProfile));
+        if (data.admin_token) localStorage.setItem(ADMIN_TOKEN_KEY, data.admin_token);
+        else localStorage.removeItem(ADMIN_TOKEN_KEY);
 
         if (userProfile.role === 'staff') {
           router.push('/admin/dashboard');
@@ -125,11 +134,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const logout = useCallback(() => {
     setUser(null);
     localStorage.removeItem(USER_STORAGE_KEY);
+    localStorage.removeItem(ADMIN_TOKEN_KEY);
     sessionStorage.removeItem(SELECTED_COURSE_STORAGE_KEY);
     sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-    setIsImpersonating(false);
+    setStaffUser(null);
+    // The next person who logs in here must not see the data of this one
+    queryClient.clear();
+    void deletePrivateData();
     router.push('/login');
-  }, [router]);
+  }, [router, queryClient]);
 
   const loginAsStudent = useCallback((studentProfile: UserProfile) => {
     if (user?.role !== 'staff') {
@@ -138,7 +151,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, JSON.stringify(user));
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(studentProfile));
     setUser(studentProfile);
-    setIsImpersonating(true);
+    setStaffUser(user);
 
     // Asynchronously resolve and populate student KYC verification status
     if (studentProfile.username) {
@@ -168,7 +181,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(adminProfile));
         setUser(adminProfile);
         sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-        setIsImpersonating(false);
+        setStaffUser(null);
         router.push('/admin/manage/login-as');
     }
   }, [router]);
@@ -183,6 +196,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     loginAsStudent,
     stopImpersonating,
     isImpersonating,
+    staffUser,
   };
 
   return (
@@ -219,7 +233,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   // Handle hydration mismatch by ensuring the initial render matches the server (Preloader)
   if (!mounted || isLoading || !isAuthenticated) {
-    return <Preloader message="Loading your dashboard..." />;
+    return <Preloader message={mounted && !isLoading ? "Taking you to the login page..." : "Loading your dashboard..."} />;
   }
 
   return <>{children}</>;

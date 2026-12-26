@@ -14,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
@@ -322,8 +322,6 @@ export default function ManagePackagesPage() {
             queryClient.invalidateQueries({ queryKey: ['packages', ceremonyId] });
             toast({ title: 'Package Deleted' });
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Error', description: err.message }),
-        onSettled: () => setPackageToDelete(null),
     });
 
     const handleOpenForm = (pkg: ConvocationPackage | null = null) => {
@@ -368,17 +366,15 @@ export default function ManagePackagesPage() {
                     <PackageForm pkg={selectedPackage} onSave={handleSave} onClose={() => setIsFormOpen(false)} isSaving={mutation.isPending} />
                 </DialogContent>
             </Dialog>
-            <AlertDialog open={!!packageToDelete} onOpenChange={() => setPackageToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This action will permanently delete the package "{packageToDelete?.package_name}".</AlertDialogDescription></AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(packageToDelete!.package_id)} disabled={deleteMutation.isPending}>
-                           {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!packageToDelete}
+                onOpenChange={() => setPackageToDelete(null)}
+                title={`Delete package "${packageToDelete?.package_name}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete package"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(packageToDelete!.package_id)}
+            />
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>
                      <Button variant="ghost" onClick={() => router.push('/admin/manage/convocation-ceremonies')} className="-ml-4"><ArrowLeft className="mr-2 h-4 w-4"/> Back to Ceremonies</Button>

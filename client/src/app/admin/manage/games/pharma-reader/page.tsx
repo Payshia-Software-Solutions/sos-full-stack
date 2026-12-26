@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowLeft, PlusCircle, Edit, Trash2, AlertTriangle, Loader2, Sparkles, Image as ImageIcon, Check, Flame, Smile, ShieldAlert, Settings } from "lucide-react";
 import { getPrescriptions, savePrescription, deletePrescription, uploadPrescriptionImage, getPharmaReaderSettings, savePharmaReaderSettings, type Prescription, type PharmaReaderSettings } from '@/lib/actions/pharma-reader';
 import { getBatches } from '@/lib/actions/courses';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -170,9 +170,7 @@ export default function ManagePharmaReaderPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['pharmaReaderPrescriptions'] });
             toast({ title: 'Prescription Deleted' });
-            setPrescriptionToDelete(null);
         },
-        onError: (err: Error) => toast({ variant: "destructive", title: 'Delete Failed', description: err.message }),
     });
 
     const handleSubmit = (e: React.FormEvent) => {
@@ -584,26 +582,15 @@ export default function ManagePharmaReaderPage() {
             </Dialog>
 
             {/* ─── Delete Confirmation ─── */}
-            <AlertDialog open={!!prescriptionToDelete} onOpenChange={(open) => !open && setPrescriptionToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete Prescription</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            Are you sure you want to delete <strong>{prescriptionToDelete?.pres_name}</strong>? This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => prescriptionToDelete && deleteMutation.mutate(prescriptionToDelete.id)}
-                            className="bg-destructive hover:bg-destructive/90 text-white"
-                        >
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!prescriptionToDelete}
+                onOpenChange={() => setPrescriptionToDelete(null)}
+                title={`Delete prescription "${prescriptionToDelete?.pres_name}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete prescription"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(prescriptionToDelete!.id)}
+            />
 
             {/* Settings Dialog */}
             <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>

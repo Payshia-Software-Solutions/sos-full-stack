@@ -8,8 +8,8 @@ import { toast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { AlertTriangle, PlusCircle, Loader2, ArrowLeft, Edit, Trash2, Image as ImageIcon } from 'lucide-react';
+import { ConfirmDialog } from '@/components/admin/ui';
+import { AlertTriangle, PlusCircle, ArrowLeft, Edit, Trash2, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { deletePage, getPagesByBookChapterSection } from '@/lib/actions/books';
 import type { PageContent } from '@/lib/types';
@@ -40,23 +40,19 @@ export default function SectionPagesPage() {
             queryClient.invalidateQueries({ queryKey: ['pages', bookId, chapterId, sectionId] });
             toast({ title: 'Success', description: 'Page deleted successfully.' });
         },
-        onError: (error: Error) => toast({ variant: 'destructive', title: 'Error', description: error.message }),
-        onSettled: () => setPageToDelete(null),
     });
 
     return (
         <div className="p-4 md:p-8 space-y-6 pb-20">
-            <AlertDialog open={!!pageToDelete} onOpenChange={() => setPageToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader><AlertDialogTitle>Are you sure?</AlertDialogTitle><AlertDialogDescription>This will permanently delete this page content. This action cannot be undone.</AlertDialogDescription></AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(pageToDelete!.pege_entry_id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!pageToDelete}
+                onOpenChange={() => setPageToDelete(null)}
+                title="Delete this page?"
+                description="The content of the page is deleted too. This cannot be undone."
+                confirmLabel="Delete page"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(pageToDelete!.pege_entry_id)}
+            />
             
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>

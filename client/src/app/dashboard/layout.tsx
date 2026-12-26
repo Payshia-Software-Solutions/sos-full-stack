@@ -8,10 +8,12 @@ import { MobileHeader } from "@/components/dashboard/MobileHeader";
 import { BottomDock } from "@/components/dashboard/BottomDock";
 import { MobileDetailActiveProvider, useMobileDetailActive } from '@/contexts/MobileDetailActiveContext';
 import { useIsMobile } from "@/hooks/use-mobile";
+import { usePageReveal } from "@/hooks/use-page-reveal";
 import { cn } from "@/lib/utils";
 import { ProtectedRoute, useAuth } from "@/contexts/AuthContext";
 import { KYCVerificationGuard } from "@/components/dashboard/KYCVerificationGuard";
 import { ImpersonationBanner } from "@/components/admin/ImpersonationBanner";
+import { SnowOverlay } from "@/components/snow/SnowOverlay";
 import { useEffect, useRef } from "react";
 
 
@@ -28,6 +30,8 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
     }
   }, [pathname]);
 
+  usePageReveal(scrollContainerRef, pathname);
+
   // Hide footer on specific pages
   const hideFooter = pathname === '/dashboard/chat' || pathname.startsWith('/dashboard/tickets');
 
@@ -40,7 +44,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
           <main 
             ref={scrollContainerRef}
             className={cn(
-              "flex flex-col flex-1 overflow-y-auto bg-background animate-in fade-in-50 slide-in-from-bottom-4 duration-500",
+              "flex flex-col flex-1 overflow-y-auto bg-background",
               // Apply pb-14 for bottom dock space only if mobile and not in detail view
               isMobile ? (isMobileDetailActive ? "" : "pb-32") : "",
             )}
@@ -54,6 +58,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
         </div>
       </div>
       <BottomDock />
+      <SnowOverlay />
     </div>
   );
 }

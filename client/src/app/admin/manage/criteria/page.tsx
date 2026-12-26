@@ -1,148 +1,70 @@
 "use client";
 
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Edit, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, Edit, Trash2 } from "lucide-react";
-import Link from 'next/link';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { getCriteriaLists, deleteCriteriaList } from '@/lib/actions/criteria';
-import type { CriteriaList } from '@/lib/types';
-import { toast } from '@/hooks/use-toast';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+import { toast } from "@/hooks/use-toast";
+import { deleteCriteriaList, getCriteriaLists } from "@/lib/actions/criteria";
+import type { CriteriaList } from "@/lib/types";
+
+const editPath = (criteria: CriteriaList) => `/admin/manage/criteria/edit/${criteria.id}`;
+const statusOf = (criteria: CriteriaList) => (Number(criteria.is_active) === 1 ? "Active" : "Inactive");
 
 export default function ManageCriteriaPage() {
-    const queryClient = useQueryClient();
-    const [criteriaToDelete, setCriteriaToDelete] = useState<number | null>(null);
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [toDelete, setToDelete] = useState<CriteriaList | null>(null);
+  const criteria = useQuery<CriteriaList[]>({ queryKey: ["criteriaLists"], queryFn: getCriteriaLists });
 
-    const { data: criteriaLists, isLoading, isError, error } = useQuery<CriteriaList[]>({
-        queryKey: ['criteriaLists'],
-        queryFn: getCriteriaLists,
-    });
+  const columns: DataTableColumn<CriteriaList>[] = [
+    { key: "id", header: "#", cell: (row) => <span className="text-muted-foreground">{row.id}</span>, sortValue: (row) => Number(row.id) },
+    {
+      key: "name", header: "Criteria name", sortValue: (row) => row.list_name,
+      cell: (row) => <Link href={editPath(row)} className="font-medium hover:text-primary hover:underline">{row.list_name}</Link>,
+    },
+    { key: "moq", header: "Required value", align: "right", cell: (row) => row.moq, sortValue: (row) => Number(row.moq) },
+    { key: "status", header: "Status", cell: (row) => <StatusBadge status={statusOf(row)} />, sortValue: statusOf },
+    {
+      key: "actions", header: "Actions", align: "right",
+      cell: (row) => (
+        <RowButtons>
+          <RowButton label={`Edit ${row.list_name}`} icon={Edit} href={editPath(row)} />
+          <RowButton label={`Delete ${row.list_name}`} icon={Trash2} destructive onClick={() => setToDelete(row)} />
+        </RowButtons>
+      ),
+    },
+  ];
 
-    const deleteMutation = useMutation({
-        mutationFn: (id: string) => deleteCriteriaList(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['criteriaLists'] });
-            toast({
-                title: 'Success',
-                description: 'Criteria deleted successfully',
-                variant: 'default',
-            });
-            setCriteriaToDelete(null);
-        },
-        onError: (error: any) => {
-            toast({
-                title: 'Error',
-                description: error.message || 'Failed to delete criteria',
-                variant: 'destructive',
-            });
-            setCriteriaToDelete(null);
-        }
-    });
-
-    const handleDelete = (id: number) => {
-        deleteMutation.mutate(id.toString());
-    };
-
-    if (isLoading) return <div className="flex justify-center items-center h-48"><Loader2 className="w-8 h-8 animate-spin" /></div>;
-    if (isError) return <div className="text-red-500 text-center p-4">Error loading criteria: {(error as Error).message}</div>;
-
-    return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
-            <div className="flex justify-between items-center">
-                <h1 className="text-3xl font-bold tracking-tight">Manage Criteria</h1>
-                <Link href="/admin/manage/criteria/create">
-                    <Button>
-                        <Plus className="mr-2 h-4 w-4" /> Add New Criteria
-                    </Button>
-                </Link>
-            </div>
-
-            <Card>
-                <CardHeader>
-                    <CardTitle>Criteria List</CardTitle>
-                    <CardDescription>Manage all certificate evaluation criteria. Note that new criteria might require additional logic in the backend evaluation script.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>ID</TableHead>
-                                <TableHead>Criteria Name</TableHead>
-                                <TableHead>Required Value (MOQ)</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead className="text-right">Actions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {criteriaLists?.map((criteria) => (
-                                <TableRow key={criteria.id}>
-                                    <TableCell className="font-medium">{criteria.id}</TableCell>
-                                    <TableCell>{criteria.list_name}</TableCell>
-                                    <TableCell>{criteria.moq}</TableCell>
-                                    <TableCell>
-                                        <Badge variant={Number(criteria.is_active) === 1 ? 'default' : 'secondary'}>
-                                            {Number(criteria.is_active) === 1 ? 'Active' : 'Inactive'}
-                                        </Badge>
-                                    </TableCell>
-                                    <TableCell className="text-right space-x-2">
-                                        <Link href={`/admin/manage/criteria/edit/${criteria.id}`}>
-                                            <Button variant="outline" size="sm">
-                                                <Edit className="h-4 w-4" />
-                                            </Button>
-                                        </Link>
-                                        <AlertDialog>
-                                            <AlertDialogTrigger asChild>
-                                                <Button variant="destructive" size="sm" onClick={() => setCriteriaToDelete(criteria.id)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            </AlertDialogTrigger>
-                                            <AlertDialogContent>
-                                                <AlertDialogHeader>
-                                                    <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                                                    <AlertDialogDescription>
-                                                        This action cannot be undone. This will permanently delete the criteria. Make sure no courses are currently using this criteria ID.
-                                                    </AlertDialogDescription>
-                                                </AlertDialogHeader>
-                                                <AlertDialogFooter>
-                                                    <AlertDialogCancel onClick={() => setCriteriaToDelete(null)}>Cancel</AlertDialogCancel>
-                                                    <AlertDialogAction 
-                                                        onClick={() => criteriaToDelete && handleDelete(criteriaToDelete)}
-                                                        className="bg-red-600 hover:bg-red-700"
-                                                        disabled={deleteMutation.isPending}
-                                                    >
-                                                        {deleteMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete"}
-                                                    </AlertDialogAction>
-                                                </AlertDialogFooter>
-                                            </AlertDialogContent>
-                                        </AlertDialog>
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                            {criteriaLists?.length === 0 && (
-                                <TableRow>
-                                    <TableCell colSpan={5} className="text-center py-6 text-muted-foreground">
-                                        No criteria found.
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                </CardContent>
-            </Card>
-        </div>
-    );
+  return (
+    <div className="space-y-8 p-4 pb-20 md:p-8">
+      <PageHeader title="Certificate Criteria" description="What a student must meet to get a certificate. New criteria may also need logic in the server's evaluation script."
+        actions={<Button asChild><Link href="/admin/manage/criteria/create"><Plus className="mr-2 h-4 w-4" />Add Criteria</Link></Button>} />
+      <DataTable
+        rows={criteria.data}
+        columns={columns}
+        getRowId={(row) => String(row.id)}
+        rowAction={(row) => () => router.push(editPath(row))}
+        loading={criteria.isPending}
+        error={criteria.error?.message}
+        onRetry={criteria.refetch}
+        searchText={(row) => row.list_name}
+        searchPlaceholder="Search by name"
+        filters={[{ key: "status", label: "Status", value: statusOf, options: ["Active", "Inactive"] }]}
+        emptyTitle="No criteria yet"
+        emptyDescription="Use Add Criteria to add the first one."
+      />
+      <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}
+        title="Delete these criteria?" description={`"${toDelete?.list_name}" is deleted for good. First make sure that no course uses it.`}
+        confirmLabel="Delete criteria" destructive
+        onConfirm={async () => {
+          await deleteCriteriaList(String(toDelete!.id));
+          queryClient.invalidateQueries({ queryKey: ["criteriaLists"] });
+          toast({ title: "Criteria deleted" });
+        }} />
+    </div>
+  );
 }

@@ -100,6 +100,17 @@ class EditProfileTemp
         return $stmt->execute(['id' => $id]);
     }
 
+    /**
+     * The ID of the login account, such as PA/12/345. Enrollments and payments are saved with it, so a profile
+     * with the username (PA12345) in its place loses its batches and results.
+     */
+    private function studentId($username)
+    {
+        $stmt = $this->pdo->prepare("SELECT userid FROM users WHERE username = ?");
+        $stmt->execute([$username]);
+        return $stmt->fetchColumn() ?: $username;
+    }
+
     public function approveRequest($id, $adminUsername)
     {
         // 1. Get the temp request details
@@ -171,7 +182,7 @@ class EditProfileTemp
                     (:student_id, :username, :civil_status, :first_name, :last_name, :gender, :address_line_1, :address_line_2, :city, :district, :postal_code, :telephone_1, :telephone_2, :nic, :e_mail, :birth_day, :updated_by, CURRENT_TIMESTAMP(6), :full_name, :name_with_initials, :name_on_certificate)";
                 $insertStmt = $this->pdo->prepare($insertSql);
                 $insertStmt->execute([
-                    'student_id' => $request['username'],
+                    'student_id' => $this->studentId($request['username']),
                     'username' => $request['username'],
                     'civil_status' => $request['civil_status'],
                     'first_name' => $request['first_name'],
@@ -314,7 +325,7 @@ class EditProfileTemp
                     ]);
                 } else {
                     $insertDetailsStmt->execute([
-                        'student_id' => $username,
+                        'student_id' => $this->studentId($username),
                         'username' => $username,
                         'civil_status' => $request['civil_status'],
                         'first_name' => $request['first_name'],

@@ -1,124 +1,92 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Edit, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Plus, Edit, Trash2 } from "lucide-react";
 import { LMS_API_URL } from "@/lib/config";
 
+type Blog = { id: number; title: string; slug: string; author: string; status: string; image_url?: string | null; created_at: string };
+
+const imageUrl = (value: string) =>
+  value.startsWith("http") ? value : `https://content-provider.pharmacollege.lk/content-provider/uploads/blogs/${value}`;
+
+const editPath = (blog: Blog) => `/admin/blogs/${blog.id}/edit`;
+
+const getBlogs = async (): Promise<Blog[]> => {
+  const data = await (await fetch(`${LMS_API_URL}/api/blogs`)).json();
+  if (!data.success) throw new Error(data.message || "Failed to load blogs");
+  return data.blogs;
+};
+
+const deleteBlog = async (id: number) => {
+  const data = await (await fetch(`${LMS_API_URL}/api/blogs/${id}`, { method: "DELETE" })).json();
+  if (!data.success) throw new Error(data.message || "Failed to delete");
+};
+
 export default function AdminBlogsPage() {
-    const [blogs, setBlogs] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [toDelete, setToDelete] = useState<Blog | null>(null);
+  const blogs = useQuery({ queryKey: ["adminBlogs"], queryFn: getBlogs });
 
-    const fetchBlogs = async () => {
-        try {
-            const res = await fetch(`${LMS_API_URL}/api/blogs`);
-            const data = await res.json();
-            if (data.success) {
-                setBlogs(data.blogs);
-            }
-        } catch (error) {
-            console.error("Failed to fetch blogs:", error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchBlogs();
-    }, []);
-
-    const deleteBlog = async (id: number) => {
-        if (!confirm("Are you sure you want to delete this blog?")) return;
-        try {
-            const res = await fetch(`${LMS_API_URL}/api/blogs/${id}`, {
-                method: "DELETE",
-            });
-            const data = await res.json();
-            if (data.success) {
-                setBlogs(blogs.filter((b) => b.id !== id));
-            } else {
-                alert(data.message || "Failed to delete");
-            }
-        } catch (error) {
-            console.error("Failed to delete blog:", error);
-        }
-    };
-
-    return (
-        <div className="p-6">
-            <div className="flex justify-between items-center mb-6">
-                <h1 className="text-2xl font-bold">Manage Blogs</h1>
-                <Link href="/admin/blogs/create">
-                    <Button>
-                        <Plus className="w-4 h-4 mr-2" /> Create Blog
-                    </Button>
-                </Link>
-            </div>
-
-            <div className="bg-white rounded-lg shadow border overflow-hidden">
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            <TableHead>Title</TableHead>
-                            <TableHead>Slug</TableHead>
-                            <TableHead>Author</TableHead>
-                            <TableHead>Status</TableHead>
-                            <TableHead>Created At</TableHead>
-                            <TableHead className="text-right">Actions</TableHead>
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {loading ? (
-                            <TableRow>
-                                <TableCell colSpan={6} className="text-center py-8">
-                                    Loading blogs...
-                                </TableCell>
-                            </TableRow>
-                        ) : blogs.length === 0 ? (
-                            <TableRow>
-                                <TableCell colSpan={6} className="text-center py-8">
-                                    No blogs found. Create your first blog!
-                                </TableCell>
-                            </TableRow>
-                        ) : (
-                            blogs.map((blog) => (
-                                <TableRow key={blog.id}>
-                                    <TableCell className="font-medium">
-                                        {blog.image_url && (
-                                            <img 
-                                                src={blog.image_url.startsWith('http') ? blog.image_url : `https://content-provider.pharmacollege.lk/content-provider/uploads/blogs/${blog.image_url}`} 
-                                                alt={blog.title} 
-                                                className="w-12 h-12 rounded object-cover mb-2"
-                                            />
-                                        )}
-                                        {blog.title}
-                                    </TableCell>
-                                    <TableCell>{blog.slug}</TableCell>
-                                    <TableCell>{blog.author}</TableCell>
-                                    <TableCell>
-                                        <span className="px-2 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-800">
-                                            {blog.status}
-                                        </span>
-                                    </TableCell>
-                                    <TableCell>{new Date(blog.created_at).toLocaleDateString()}</TableCell>
-                                    <TableCell className="text-right">
-                                        <Link href={`/admin/blogs/${blog.id}/edit`}>
-                                            <Button variant="ghost" size="icon">
-                                                <Edit className="w-4 h-4" />
-                                            </Button>
-                                        </Link>
-                                        <Button variant="ghost" size="icon" onClick={() => deleteBlog(blog.id)} className="text-red-500 hover:text-red-700 hover:bg-red-50">
-                                            <Trash2 className="w-4 h-4" />
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            ))
-                        )}
-                    </TableBody>
-                </Table>
-            </div>
+  const columns: DataTableColumn<Blog>[] = [
+    {
+      key: "title", header: "Title", sortValue: (blog) => blog.title,
+      cell: (blog) => (
+        <div className="flex items-center gap-3 max-md:justify-end">
+          {blog.image_url && <img src={imageUrl(blog.image_url)} alt="" className="h-8 w-8 shrink-0 rounded object-cover" />}
+          <Link href={editPath(blog)} className="font-medium hover:text-primary hover:underline">{blog.title}</Link>
         </div>
-    );
+      ),
+    },
+    { key: "slug", header: "Slug", cell: (blog) => <span className="break-all">{blog.slug}</span>, optional: "shown" },
+    { key: "author", header: "Author", cell: (blog) => blog.author, sortValue: (blog) => blog.author, optional: "shown" },
+    { key: "status", header: "Status", cell: (blog) => <StatusBadge status={blog.status} />, sortValue: (blog) => blog.status },
+    {
+      key: "created", header: "Created", sortValue: (blog) => blog.created_at, optional: "shown",
+      cell: (blog) => <span className="whitespace-nowrap">{blog.created_at?.slice(0, 10)}</span>,
+    },
+    {
+      key: "actions", header: "Actions", align: "right",
+      cell: (blog) => (
+        <RowButtons>
+          <RowButton label={`Edit ${blog.title}`} icon={Edit} href={editPath(blog)} />
+          <RowButton label={`Delete ${blog.title}`} icon={Trash2} destructive onClick={() => setToDelete(blog)} />
+        </RowButtons>
+      ),
+    },
+  ];
+
+  return (
+    <div className="space-y-8 p-4 pb-20 md:p-8">
+      <PageHeader title="Blogs" description="Articles shown on the website."
+        actions={<Button asChild><Link href="/admin/blogs/create"><Plus className="mr-2 h-4 w-4" />Create Blog</Link></Button>} />
+      <DataTable
+        rows={blogs.data}
+        columns={columns}
+        getRowId={(blog) => String(blog.id)}
+        rowAction={(blog) => () => router.push(editPath(blog))}
+        saveColumnsAs="blogs"
+        loading={blogs.isPending}
+        error={blogs.error?.message}
+        onRetry={blogs.refetch}
+        searchText={(blog) => [blog.title, blog.slug, blog.author].join(" ")}
+        searchPlaceholder="Search by title, slug or author"
+        groupings={[{ key: "status", label: "Status", value: (blog) => blog.status }, { key: "author", label: "Author", value: (blog) => blog.author }]}
+        emptyTitle="No blogs yet"
+        emptyDescription="Use Create Blog to add the first one."
+      />
+      <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}
+        title="Delete this blog?" description={`"${toDelete?.title}" is removed from the website. This cannot be undone.`}
+        confirmLabel="Delete blog" destructive
+        onConfirm={async () => {
+          await deleteBlog(toDelete!.id);
+          queryClient.invalidateQueries({ queryKey: ["adminBlogs"] });
+        }} />
+    </div>
+  );
 }

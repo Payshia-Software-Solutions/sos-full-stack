@@ -9,19 +9,15 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { AlertTriangle, Book, PlusCircle, Loader2, ArrowLeft, Edit, Trash2, Library } from 'lucide-react';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, type DataTableColumn } from '@/components/admin/ui';
+import { PlusCircle, Loader2, Edit, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getSectionsByBook, createSection, updateSection, deleteSection, getBookById } from '@/lib/actions/books';
 import type { Section, CreateSectionPayload, UpdateSectionPayload, Book, Chapter } from '@/lib/types';
-import { format } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 
@@ -122,23 +118,15 @@ export default function ChapterSectionsPage() {
         enabled: !!bookId,
     });
     
-    const { data: sections, isLoading: isLoadingSections, isError, error } = useQuery<Section[]>({
+    const sections = useQuery<Section[]>({
         queryKey: ['sections', bookId],
         queryFn: () => getSectionsByBook(bookId),
         enabled: !!bookId,
     });
 
-    const chapterSections = sections?.filter(s => s.chapter_id === chapterId) || [];
-
-    const deleteMutation = useMutation({
-        mutationFn: (sectionId: string) => deleteSection(sectionId),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['sections', bookId] });
-            toast({ title: 'Success', description: 'Section deleted successfully.' });
-        },
-        onError: (error: Error) => toast({ variant: 'destructive', title: 'Error', description: error.message }),
-        onSettled: () => setSectionToDelete(null),
-    });
+    const chapterSections = sections.data
+        ?.filter(s => s.chapter_id === chapterId)
+        .sort((a, b) => parseInt(a.section_order) - parseInt(b.section_order));
 
     const handleCreate = () => {
         setSelectedSection(null);
@@ -150,14 +138,28 @@ export default function ChapterSectionsPage() {
         setIsFormOpen(true);
     }
     
-    const handleRowClick = (sectionId: string) => {
-        router.push(`/admin/manage/books/${bookId}/chapters/${chapterId}/sections/${sectionId}`);
-    };
+    const sectionPath = (section: Section) => `/admin/manage/books/${bookId}/chapters/${chapterId}/sections/${section.section_id}`;
 
-    const isLoading = isLoadingSections || isLoadingBook;
+    const columns: DataTableColumn<Section>[] = [
+        { key: "order", header: "Order", cell: (section) => section.section_order, sortValue: (section) => Number(section.section_order) },
+        {
+            key: "heading", header: "Heading", sortValue: (section) => section.section_heading,
+            cell: (section) => <Link href={sectionPath(section)} className="font-medium hover:text-primary hover:underline">{section.section_heading}</Link>,
+        },
+        { key: "created", header: "Created", cell: (section) => <span className="whitespace-nowrap">{section.created_at?.slice(0, 10)}</span>, sortValue: (section) => section.created_at },
+        {
+            key: "actions", header: "Actions", align: "right",
+            cell: (section) => (
+                <RowButtons>
+                    <RowButton label={`Edit ${section.section_heading}`} icon={Edit} onClick={() => handleEdit(section)} />
+                    <RowButton label={`Delete ${section.section_heading}`} icon={Trash2} destructive onClick={() => setSectionToDelete(section)} />
+                </RowButtons>
+            ),
+        },
+    ];
 
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
+        <div className="p-4 md:p-8 space-y-8 pb-20">
             <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -170,100 +172,31 @@ export default function ChapterSectionsPage() {
                 </DialogContent>
             </Dialog>
 
-             <AlertDialog open={!!sectionToDelete} onOpenChange={() => setSectionToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently delete the section "{sectionToDelete?.section_heading}". This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(sectionToDelete!.section_id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={sectionToDelete !== null} onOpenChange={(open) => !open && setSectionToDelete(null)}
+                title="Delete this section?" description={`"${sectionToDelete?.section_heading}" is deleted for good.`}
+                confirmLabel="Delete section" destructive
+                onConfirm={async () => {
+                    await deleteSection(sectionToDelete!.section_id);
+                    queryClient.invalidateQueries({ queryKey: ['sections', bookId] });
+                    toast({ title: 'Section deleted' });
+                }} />
 
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                     <Button variant="ghost" onClick={() => router.push(`/admin/manage/books/${bookId}`)} className="-ml-4">
-                        <ArrowLeft className="mr-2 h-4 w-4"/> Back to Chapters
-                    </Button>
-                    <h1 className="text-3xl font-headline font-semibold mt-2">
-                        {isLoading ? <Skeleton className="h-8 w-64" /> : `Sections for Chapter ${chapterId} in "${book?.book_name}"`}
-                    </h1>
-                </div>
-                <Button onClick={handleCreate}>
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add New Section
-                </Button>
-            </header>
+            <PageHeader title={isLoadingBook ? <Skeleton className="h-9 w-64" /> : `${book?.book_name ?? "Book"}, chapter ${chapterId}`} description="The sections of this chapter."
+                actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add Section</Button>} />
 
-             <Card className="shadow-lg">
-                <CardHeader>
-                    <CardTitle>Section Index</CardTitle>
-                    <CardDescription>A list of all sections in this chapter.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {isError ? (
-                         <Alert variant="destructive">
-                            <AlertTriangle className="h-4 w-4" />
-                            <AlertTitle>Error Loading Sections</AlertTitle>
-                            <AlertDescription>{(error as Error).message}</AlertDescription>
-                        </Alert>
-                    ) : (
-                    <div className="relative w-full overflow-auto border rounded-lg">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Order</TableHead>
-                                    <TableHead>Heading</TableHead>
-                                    <TableHead>Created At</TableHead>
-                                    <TableHead className="text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading ? (
-                                    [...Array(3)].map((_, i) => (
-                                        <TableRow key={i}>
-                                            <TableCell><Skeleton className="h-4 w-12" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-48" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-                                            <TableCell className="text-right"><Skeleton className="h-8 w-20 ml-auto" /></TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : chapterSections && chapterSections.length > 0 ? (
-                                    chapterSections.sort((a, b) => parseInt(a.section_order) - parseInt(b.section_order)).map(section => (
-                                        <TableRow key={section.section_id} onClick={() => handleRowClick(section.section_id)} className="cursor-pointer">
-                                            <TableCell className="font-medium">{section.section_order}</TableCell>
-                                            <TableCell>{section.section_heading}</TableCell>
-                                            <TableCell>{format(new Date(section.created_at), 'PPP')}</TableCell>
-                                            <TableCell className="text-right space-x-1" onClick={(e) => e.stopPropagation()}>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(section)}>
-                                                    <Edit className="h-4 w-4" />
-                                                </Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setSectionToDelete(section)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="text-center h-24">
-                                            No sections found for this chapter yet.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                    )}
-                </CardContent>
-            </Card>
+            <DataTable
+                rows={chapterSections}
+                columns={columns}
+                getRowId={(section) => String(section.section_id)}
+                rowAction={(section) => () => router.push(sectionPath(section))}
+                loading={sections.isPending}
+                error={sections.error?.message}
+                onRetry={sections.refetch}
+                searchText={(section) => section.section_heading}
+                searchPlaceholder="Search by heading"
+                emptyTitle="No sections yet"
+                emptyDescription="Use Add Section to add the first one."
+            />
         </div>
     );
 }

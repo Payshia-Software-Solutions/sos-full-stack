@@ -1,342 +1,199 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { BadgePercent, Banknote, CreditCard, Download, Gift } from "lucide-react";
+import { PeriodPicker, usePeriod } from "@/components/admin/PeriodPicker";
+import { DataTable, PageHeader, SearchSelect, StatCard, StatusBadge, type DataTableColumn, type DataTableGrouping } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Download, Loader2, CreditCard, Filter, Calendar, Users, CircleDollarSign, BadgeCheck, AlertCircle } from "lucide-react";
-import { toast } from '@/hooks/use-toast';
-import { LMS_API_URL } from '@/lib/config';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { percentChange } from "@/lib/actions/admin-dashboard";
+import { downloadCsv, type CsvColumn } from "@/lib/csv";
+import {
+  getPaymentReport, getPaymentsBetween, reportTotals, showDays,
+  type BatchReport, type Payment,
+} from "@/lib/payment-report";
 
-interface PaymentStats {
-    total_enrollments: number;
-    total_expected: number;
-    total_paid: number;
-    total_due: number;
-}
+const lkr = (amount: number | string | undefined) =>
+  Number(amount || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const whole = (amount: number) => Math.round(amount).toLocaleString("en-US");
+const changeText = (now: number, before: number) => {
+  const change = percentChange(now, before);
+  return change === null ? "-" : `${change > 0 ? "+" : ""}${change}%`;
+};
 
-interface PaymentRecord {
-    id: string;
-    receipt_number: string;
-    course_code: string;
-    student_id: string;
-    paid_amount: string;
-    discount_amount: string;
-    payment_status: string;
-    payment_type: string;
-    paid_date: string;
-    created_at: string;
-    created_by: string;
-}
+const CourseName = ({ name, code }: { name: string; code: string }) => (
+  <span className="md:block md:min-w-64">{name} <span className="whitespace-nowrap text-muted-foreground">{code}</span></span>
+);
+
+const BATCH_COLUMNS: DataTableColumn<BatchReport>[] = [
+  { key: "course", header: "Batch", cell: (b) => <CourseName name={b.course_name} code={b.course_code} />, sortValue: (b) => b.course_name },
+  { key: "payments", header: "Payments", align: "right", total: true, cell: (b) => b.payments.toLocaleString(), sortValue: (b) => b.payments },
+  { key: "students", header: "Students", align: "right", cell: (b) => b.students.toLocaleString(), sortValue: (b) => b.students, optional: "hidden" },
+  { key: "received", header: "Received (LKR)", align: "right", total: true, cell: (b) => <span className="font-medium">{whole(b.received)}</span>, sortValue: (b) => b.received },
+  { key: "previous", header: "Period before (LKR)", align: "right", total: true, cell: (b) => whole(b.previous_received), sortValue: (b) => b.previous_received, optional: "shown" },
+  { key: "change", header: "Change", align: "right", cell: (b) => changeText(b.received, b.previous_received), sortValue: (b) => percentChange(b.received, b.previous_received) ?? undefined, optional: "shown" },
+  { key: "discounts", header: "Discounts (LKR)", align: "right", total: true, cell: (b) => whole(b.discounts), sortValue: (b) => b.discounts, optional: "hidden" },
+  { key: "free", header: "Free cards (LKR)", align: "right", total: true, cell: (b) => whole(b.free_amount), sortValue: (b) => b.free_amount, optional: "hidden" },
+  { key: "enrolled", header: "Enrolled", align: "right", cell: (b) => b.enrolled.toLocaleString(), sortValue: (b) => b.enrolled, optional: "hidden" },
+  { key: "owing", header: "With balance due", align: "right", cell: (b) => `${b.owing_students.toLocaleString()} of ${b.enrolled.toLocaleString()}`, sortValue: (b) => b.owing_students, optional: "shown" },
+  { key: "owed", header: "Balance due (LKR)", align: "right", total: true, cell: (b) => whole(b.owed), sortValue: (b) => b.owed, optional: "shown" },
+];
+
+const PAYMENT_COLUMNS: DataTableColumn<Payment>[] = [
+  { key: "receipt", header: "Receipt", cell: (p) => <span className="font-medium">{p.receipt_number}</span>, sortValue: (p) => p.receipt_number },
+  { key: "student", header: "Student", cell: (p) => p.student_id, sortValue: (p) => p.student_id },
+  { key: "course", header: "Batch", cell: (p) => <CourseName name={p.course_name} code={p.course_code} />, sortValue: (p) => p.course_name },
+  { key: "amount", header: "Amount (LKR)", align: "right", total: true, cell: (p) => lkr(p.paid_amount), sortValue: (p) => Number(p.paid_amount || 0) },
+  { key: "discount", header: "Discount (LKR)", align: "right", total: true, cell: (p) => lkr(p.discount_amount), sortValue: (p) => Number(p.discount_amount || 0), optional: "hidden" },
+  { key: "status", header: "Status", cell: (p) => <StatusBadge status={p.payment_status} />, sortValue: (p) => p.payment_status },
+  { key: "method", header: "Method", cell: (p) => p.payment_type, sortValue: (p) => p.payment_type, optional: "shown" },
+  { key: "date", header: "Paid on", cell: (p) => <span className="whitespace-nowrap">{p.paid_date?.slice(0, 10) || "-"}</span>, sortValue: (p) => p.paid_date, optional: "shown" },
+  { key: "by", header: "Processed by", cell: (p) => p.created_by || "-", sortValue: (p) => p.created_by, optional: "hidden" },
+];
+
+const GROUPINGS: DataTableGrouping<Payment>[] = [
+  { key: "course", label: "Batch", value: (p) => `${p.course_name} (${p.course_code})` },
+  { key: "month", label: "Month", value: (p) => p.paid_date?.slice(0, 7) },
+  { key: "day", label: "Day", value: (p) => p.paid_date?.slice(0, 10) },
+  { key: "method", label: "Method", value: (p) => p.payment_type },
+  { key: "status", label: "Status", value: (p) => p.payment_status },
+  { key: "by", label: "Processed by", value: (p) => p.created_by },
+];
+
+const BATCH_CSV: CsvColumn<BatchReport>[] = [
+  ["Batch", (b) => b.course_name],
+  ["Course Code", (b) => b.course_code],
+  ["Payments", (b) => b.payments],
+  ["Students", (b) => b.students],
+  ["Received (LKR)", (b) => b.received],
+  ["Period Before (LKR)", (b) => b.previous_received],
+  ["Discounts (LKR)", (b) => b.discounts],
+  ["Free Cards", (b) => b.free_cards],
+  ["Free Cards (LKR)", (b) => b.free_amount],
+  ["Enrolled", (b) => b.enrolled],
+  ["Students With Balance Due", (b) => b.owing_students],
+  ["Balance Due (LKR)", (b) => b.owed],
+];
+
+const PAYMENT_CSV: CsvColumn<Payment>[] = [
+  ["Receipt No", (p) => p.receipt_number],
+  ["Student ID", (p) => p.student_id],
+  ["Batch", (p) => p.course_name],
+  ["Course Code", (p) => p.course_code],
+  ["Amount (LKR)", (p) => p.paid_amount],
+  ["Discount (LKR)", (p) => p.discount_amount],
+  ["Status", (p) => p.payment_status],
+  ["Method", (p) => p.payment_type],
+  ["Paid Date", (p) => p.paid_date],
+  ["Processed By", (p) => p.created_by],
+];
 
 export default function PaymentHistoryPage() {
-    const [payments, setPayments] = useState<PaymentRecord[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [dateFilter, setDateFilter] = useState('all'); // 'all', '7', '30', '90'
-    const [courseFilter, setCourseFilter] = useState('all');
-    
-    const [stats, setStats] = useState<PaymentStats | null>(null);
-    const [isLoadingStats, setIsLoadingStats] = useState(false);
+  const { period, picker } = usePeriod();
+  const [course, setCourse] = useState("all");
+  const [view, setView] = useState("batches");
 
-    // Extract unique course codes from the fetched payments for the dropdown
-    const uniqueCourses = useMemo(() => {
-        const courses = new Set(payments.map(p => p.course_code).filter(Boolean));
-        return Array.from(courses).sort();
-    }, [payments]);
+  const days = period ? [period.from, period.to, period.previousFrom, period.previousTo] : [];
 
-    useEffect(() => {
-        fetchPayments();
-    }, []);
+  const report = useQuery({
+    queryKey: ["paymentReport", ...days],
+    queryFn: () => getPaymentReport(period!),
+    enabled: period !== null,
+    staleTime: 60_000,
+  });
+  const payments = useQuery({
+    queryKey: ["payments", period?.from, period?.to],
+    queryFn: () => getPaymentsBetween(period!),
+    enabled: period !== null && view === "payments",
+    staleTime: 60_000,
+  });
 
-    useEffect(() => {
-        fetchStats(courseFilter);
-    }, [courseFilter]);
+  const batches = useMemo(() => report.data?.filter((b) => course === "all" || b.course_code === course), [report.data, course]);
+  const rows = useMemo(() => payments.data?.filter((p) => course === "all" || p.course_code === course), [payments.data, course]);
+  const courseOptions = useMemo(() => [
+    { value: "all", label: "All batches" },
+    ...(report.data ?? []).map((b) => ({ value: b.course_code, label: b.course_name, note: b.course_code })),
+  ], [report.data]);
 
-    const fetchStats = async (course: string) => {
-        setIsLoadingStats(true);
-        try {
-            let url = `${LMS_API_URL}/student-payments-new/stats`;
-            if (course !== 'all') {
-                url += `?course_code=${encodeURIComponent(course)}`;
-            }
-            const res = await fetch(url);
-            if (!res.ok) throw new Error('Failed to fetch stats');
-            const data = await res.json();
-            setStats(data);
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Stats Error', description: err.message });
-        } finally {
-            setIsLoadingStats(false);
-        }
-    };
+  const totals = batches && reportTotals(batches);
+  const show = (value: string | undefined) => value ?? "-";
+  const loading = report.isLoading;
+  const fileName = (kind: string) => `${kind}_${period?.from}_to_${period?.to}${course === "all" ? "" : `_${course}`}.csv`;
+  const change = totals && percentChange(totals.received, totals.previous_received);
 
-    const fetchPayments = async () => {
-        setIsLoading(true);
-        try {
-            const res = await fetch(`${LMS_API_URL}/student-payments-new/`);
-            if (!res.ok) throw new Error('Failed to fetch payments');
-            const data = await res.json();
-            // Data may come back in an array
-            setPayments(Array.isArray(data) ? data : []);
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Error', description: err.message });
-        } finally {
-            setIsLoading(false);
-        }
-    };
+  return (
+    <div className="space-y-6 p-4 pb-20 md:p-8">
+      <PageHeader title="Payment History" description={period ? `Course payments, ${showDays(period.from, period.to)}.` : "Choose a first day and a last day."} />
 
-    const filteredPayments = useMemo(() => {
-        return payments.filter(p => {
-            // Search filter
-            const searchLower = searchQuery.toLowerCase();
-            const matchesSearch = 
-                (p.student_id?.toLowerCase().includes(searchLower) || '') || 
-                (p.receipt_number?.toLowerCase().includes(searchLower) || '');
-            
-            // Date filter
-            let matchesDate = true;
-            if (dateFilter !== 'all' && p.paid_date) {
-                const paymentDate = new Date(p.paid_date);
-                const today = new Date();
-                const diffTime = Math.abs(today.getTime() - paymentDate.getTime());
-                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-                matchesDate = diffDays <= parseInt(dateFilter);
-            }
+      <div className="flex flex-wrap items-center gap-2">
+        <PeriodPicker {...picker} />
+        <SearchSelect label="Batch" className="w-full sm:w-96" value={course} onChange={setCourse} options={courseOptions}
+          searchPlaceholder="Search name or code" emptyText={report.isLoading ? "Loading batches" : "No payments for this batch in this period."} />
+      </div>
 
-            // Course filter
-            const matchesCourse = courseFilter === 'all' || p.course_code === courseFilter;
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Received (LKR)" icon={Banknote} loading={loading} value={show(totals && whole(totals.received))}
+          note={!totals || !period ? loading : change === null
+            ? `Nothing received ${showDays(period.previousFrom, period.previousTo)}`
+            : `${changeText(totals.received, totals.previous_received)} from ${whole(totals.previous_received)}, ${showDays(period.previousFrom, period.previousTo)}`} />
+        <StatCard label="Payments" icon={CreditCard} loading={loading} value={show(totals?.payments.toLocaleString())}
+          note={totals ? totals.payments > 0 && `Average LKR ${whole(totals.received / totals.payments)}` : loading} />
+        <StatCard label="Discounts (LKR)" icon={BadgePercent} loading={loading} value={show(totals && whole(totals.discounts))} note={totals ? "Given with these payments" : loading} />
+        <StatCard label="Free cards (LKR)" icon={Gift} loading={loading} value={show(totals && whole(totals.free_amount))}
+          note={totals ? `${totals.free_cards.toLocaleString()} ${totals.free_cards === 1 ? "card" : "cards"}, not counted as received` : loading} />
+      </div>
 
-            return matchesSearch && matchesDate && matchesCourse;
-        }).sort((a, b) => new Date(b.paid_date).getTime() - new Date(a.paid_date).getTime());
-    }, [payments, searchQuery, dateFilter, courseFilter]);
-
-    const handleExportCSV = () => {
-        if (filteredPayments.length === 0) {
-            toast({ title: 'No Data', description: 'There is no data to export.' });
-            return;
-        }
-
-        // CSV Headers
-        const headers = ['Receipt No', 'Student ID', 'Course Code', 'Amount (LKR)', 'Discount (LKR)', 'Status', 'Method', 'Paid Date', 'Processed By'];
-        
-        // CSV Rows
-        const rows = filteredPayments.map(p => [
-            p.receipt_number || 'N/A',
-            p.student_id || 'N/A',
-            p.course_code || 'N/A',
-            p.paid_amount || '0',
-            p.discount_amount || '0',
-            p.payment_status || 'N/A',
-            p.payment_type || 'N/A',
-            p.paid_date || 'N/A',
-            p.created_by || 'N/A'
-        ]);
-
-        // Build CSV Content
-        const csvContent = [
-            headers.join(','),
-            ...rows.map(r => r.map(field => `"${field}"`).join(','))
-        ].join('\n');
-
-        // Download logic
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.setAttribute('href', url);
-        link.setAttribute('download', `payment_report_${new Date().toISOString().split('T')[0]}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    };
-
-    return (
-        <div className="p-4 md:p-8 w-full max-w-full space-y-8 animate-in fade-in duration-500 bg-background text-foreground min-h-screen">
-            
-            {/* Header Area */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-card/50 backdrop-blur-xl p-6 rounded-2xl border shadow-sm">
-                <div>
-                    <h1 className="text-3xl font-bold font-headline tracking-tight bg-gradient-to-r from-blue-600 to-indigo-600 dark:from-blue-400 dark:to-indigo-400 bg-clip-text text-transparent flex items-center gap-3">
-                        <CreditCard className="h-8 w-8" />
-                        Payment History
-                    </h1>
-                    <p className="text-muted-foreground mt-1 font-medium">View and export all student payment transactions.</p>
-                </div>
-                <div className="flex gap-3 w-full md:w-auto flex-wrap">
-                    <Button onClick={handleExportCSV} variant="outline" className="h-11 px-6 rounded-xl border-green-200 bg-green-50 hover:bg-green-100 text-green-700 dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
-                        <Download className="mr-2 h-4 w-4" />
-                        Export to CSV
-                    </Button>
-                </div>
-            </div>
-
-            {/* Stats Dashboard */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <Card className="border shadow-sm bg-card">
-                    <CardContent className="p-6">
-                        <div className="flex justify-between items-start">
-                            <div>
-                                <p className="text-sm font-medium text-muted-foreground">Total Enrollments</p>
-                                <h3 className="text-2xl font-bold mt-2">
-                                    {isLoadingStats ? <Loader2 className="h-5 w-5 animate-spin" /> : (stats?.total_enrollments?.toLocaleString() || '0')}
-                                </h3>
-                            </div>
-                            <div className="p-3 rounded-full bg-blue-100 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400">
-                                <Users className="h-5 w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="border shadow-sm bg-card">
-                    <CardContent className="p-6">
-                        <div className="flex justify-between items-start">
-                            <div>
-                                <p className="text-sm font-medium text-muted-foreground">Total Expected (LKR)</p>
-                                <h3 className="text-2xl font-bold mt-2">
-                                    {isLoadingStats ? <Loader2 className="h-5 w-5 animate-spin" /> : parseFloat(stats?.total_expected?.toString() || '0').toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </h3>
-                            </div>
-                            <div className="p-3 rounded-full bg-purple-100 text-purple-600 dark:bg-purple-900/40 dark:text-purple-400">
-                                <CircleDollarSign className="h-5 w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="border shadow-sm bg-card">
-                    <CardContent className="p-6">
-                        <div className="flex justify-between items-start">
-                            <div>
-                                <p className="text-sm font-medium text-muted-foreground">Total Paid (LKR)</p>
-                                <h3 className="text-2xl font-bold mt-2 text-green-600 dark:text-green-500">
-                                    {isLoadingStats ? <Loader2 className="h-5 w-5 animate-spin" /> : parseFloat(stats?.total_paid?.toString() || '0').toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </h3>
-                            </div>
-                            <div className="p-3 rounded-full bg-green-100 text-green-600 dark:bg-green-900/40 dark:text-green-400">
-                                <BadgeCheck className="h-5 w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <Card className="border shadow-sm bg-card">
-                    <CardContent className="p-6">
-                        <div className="flex justify-between items-start">
-                            <div>
-                                <p className="text-sm font-medium text-muted-foreground">Total Due (LKR)</p>
-                                <h3 className="text-2xl font-bold mt-2 text-red-600 dark:text-red-500">
-                                    {isLoadingStats ? <Loader2 className="h-5 w-5 animate-spin" /> : parseFloat(stats?.total_due?.toString() || '0').toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                </h3>
-                            </div>
-                            <div className="p-3 rounded-full bg-red-100 text-red-600 dark:bg-red-900/40 dark:text-red-400">
-                                <AlertCircle className="h-5 w-5" />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-            </div>
-
-            <Card className="border shadow-md bg-card">
-                <CardHeader className="border-b bg-muted/20 pb-4">
-                    <div className="flex flex-col md:flex-row justify-between gap-4">
-                        <div className="relative w-full md:w-96">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="Search by Student ID or Receipt..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="pl-9 h-11 bg-background border-input shadow-sm rounded-xl"
-                            />
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-muted-foreground" />
-                            <Select value={dateFilter} onValueChange={setDateFilter}>
-                                <SelectTrigger className="w-[150px] h-11 rounded-xl">
-                                    <SelectValue placeholder="Filter by date" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Time</SelectItem>
-                                    <SelectItem value="7">Last 7 Days</SelectItem>
-                                    <SelectItem value="30">Last 30 Days</SelectItem>
-                                    <SelectItem value="90">Last 90 Days</SelectItem>
-                                </SelectContent>
-                            </Select>
-                            
-                            <Select value={courseFilter} onValueChange={setCourseFilter}>
-                                <SelectTrigger className="w-[150px] h-11 rounded-xl">
-                                    <SelectValue placeholder="Filter by course" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    <SelectItem value="all">All Courses</SelectItem>
-                                    {uniqueCourses.map(course => (
-                                        <SelectItem key={course} value={course}>{course}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent className="p-0">
-                    <div className="overflow-x-auto">
-                        <Table>
-                            <TableHeader className="bg-muted/50">
-                                <TableRow>
-                                    <TableHead className="whitespace-nowrap font-semibold">Receipt No</TableHead>
-                                    <TableHead className="whitespace-nowrap font-semibold">Student ID</TableHead>
-                                    <TableHead className="whitespace-nowrap font-semibold">Course</TableHead>
-                                    <TableHead className="whitespace-nowrap font-semibold text-right">Amount</TableHead>
-                                    <TableHead className="whitespace-nowrap font-semibold text-center">Status</TableHead>
-                                    <TableHead className="whitespace-nowrap font-semibold">Method</TableHead>
-                                    <TableHead className="whitespace-nowrap font-semibold">Date</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="h-32 text-center">
-                                            <Loader2 className="h-6 w-6 animate-spin mx-auto text-muted-foreground" />
-                                        </TableCell>
-                                    </TableRow>
-                                ) : filteredPayments.length === 0 ? (
-                                    <TableRow>
-                                        <TableCell colSpan={7} className="h-32 text-center text-muted-foreground">
-                                            No payment records found.
-                                        </TableCell>
-                                    </TableRow>
-                                ) : (
-                                    filteredPayments.map((payment) => (
-                                        <TableRow key={payment.id} className="hover:bg-muted/30 transition-colors">
-                                            <TableCell className="font-medium text-foreground">{payment.receipt_number}</TableCell>
-                                            <TableCell>{payment.student_id}</TableCell>
-                                            <TableCell>{payment.course_code}</TableCell>
-                                            <TableCell className="text-right font-semibold text-green-600 dark:text-green-500">
-                                                {parseFloat(payment.paid_amount || '0').toLocaleString()}
-                                            </TableCell>
-                                            <TableCell className="text-center">
-                                                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                                                    payment.payment_status === 'Approved' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
-                                                    payment.payment_status === 'Pending' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
-                                                    'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-                                                }`}>
-                                                    {payment.payment_status}
-                                                </span>
-                                            </TableCell>
-                                            <TableCell className="text-muted-foreground text-sm">{payment.payment_type}</TableCell>
-                                            <TableCell className="text-muted-foreground text-sm whitespace-nowrap">
-                                                {new Date(payment.paid_date).toLocaleDateString()}
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                </CardContent>
-            </Card>
-        </div>
-    );
+      <Tabs value={view} onValueChange={setView}>
+        <TabsList>
+          <TabsTrigger value="batches">By batch</TabsTrigger>
+          <TabsTrigger value="payments">All payments</TabsTrigger>
+        </TabsList>
+        <TabsContent value="batches" className="mt-4">
+          <DataTable
+            key={`${days} ${course}`}
+            rows={period ? batches : []}
+            columns={BATCH_COLUMNS}
+            getRowId={(b) => b.course_code}
+            rowAction={(b) => () => { setCourse(b.course_code); setView("payments"); }}
+            saveColumnsAs="payment-report"
+            loading={loading}
+            error={report.error?.message}
+            onRetry={report.refetch}
+            searchText={(b) => `${b.course_name} ${b.course_code}`}
+            searchPlaceholder="Search by batch"
+            toolbar={(matching) => (
+              <Button variant="ghost" size="sm" className="h-9" disabled={matching.length === 0} onClick={() => downloadCsv(fileName("payment_report"), BATCH_CSV, matching)}>
+                <Download className="mr-2 h-4 w-4" />Export
+              </Button>
+            )}
+            emptyTitle="No payments"
+            emptyDescription="Nothing was paid in this period."
+          />
+        </TabsContent>
+        <TabsContent value="payments" className="mt-4">
+          <DataTable
+            key={`${days} ${course}`}
+            rows={period ? rows : []}
+            columns={PAYMENT_COLUMNS}
+            getRowId={(p) => String(p.id)}
+            saveColumnsAs="payment-history"
+            loading={payments.isLoading}
+            error={payments.error?.message}
+            onRetry={payments.refetch}
+            searchText={(p) => `${p.student_id} ${p.receipt_number} ${p.course_name} ${p.course_code}`}
+            searchPlaceholder="Search by student, receipt or batch"
+            groupings={GROUPINGS}
+            toolbar={(matching) => (
+              <Button variant="ghost" size="sm" className="h-9" disabled={matching.length === 0} onClick={() => downloadCsv(fileName("payments"), PAYMENT_CSV, matching)}>
+                <Download className="mr-2 h-4 w-4" />Export
+              </Button>
+            )}
+            emptyTitle="No payments"
+            emptyDescription="Nothing was paid in this period."
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
 }

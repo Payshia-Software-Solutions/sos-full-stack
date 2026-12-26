@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Eraser, Hash, Info, Loader2, RotateCcw, Search } from 'lucide-react';
+import { ArrowLeft, Eraser, Hash, Info, RotateCcw, Search } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 
 import { Button } from '@/components/ui/button';
@@ -13,14 +13,12 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import {
-    AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+import { ConfirmDialog, LoadingProgress } from '@/components/admin/ui';
 import { toast } from '@/hooks/use-toast';
 import { getConvocationCeremonies } from '@/lib/actions/certificates';
-import { getFinalReport } from '@/lib/actions/convocation-report';
+import { finalReportLoadKey, getFinalReport } from '@/lib/actions/convocation-report';
 import { assignCeremonyNumbersWithProgress, clearConvocationCeremonyNumbers } from '@/lib/actions/convocation-finalize';
-import { buildCeremonyRows, ceremonyNumberErrors, keepCurrentNumbers, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
+import { buildCeremonyRows, ceremonyNumberErrors, keepCurrentNumbers, NOT_IN_LIST, type CeremonyRow } from '@/lib/convocation/ceremony-numbers';
 import type { ConvocationCeremony } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -51,11 +49,9 @@ export default function ConvocationCeremonyNumbersPage() {
     const [session, setSession] = useState('');
     const [search, setSearch] = useState('');
     const [confirmOpen, setConfirmOpen] = useState(false);
-    const [typed, setTyped] = useState('');
     const [busy, setBusy] = useState(false);
     const [progress, setProgress] = useState<{ saved: number; total: number } | null>(null);
     const [clearOpen, setClearOpen] = useState(false);
-    const [clearTyped, setClearTyped] = useState('');
     const savedCutoff = report?.overview.list_cutoff_at ?? null;
 
     // Start from the suggested numbers whenever the list loads
@@ -95,12 +91,11 @@ export default function ConvocationCeremonyNumbersPage() {
                 reference_number: r.reference_number, ceremony_number: norm(values[r.reference_number] ?? ''), session: r.session,
             })), (saved, total) => setProgress({ saved, total }));
             toast({ title: 'Ceremony numbers assigned', description: `${res.count} bookings numbered and confirmed. Payments were not changed.` });
-            setConfirmOpen(false);
             await queryClient.invalidateQueries({ queryKey: ['convocationRegistrations'] });
             await refetch();
         } catch (e) {
-            toast({ variant: 'destructive', title: 'Assign failed', description: (e as Error).message });
             await refetch();
+            throw e;
         } finally {
             setBusy(false);
             setProgress(null);
@@ -112,11 +107,8 @@ export default function ConvocationCeremonyNumbersPage() {
         try {
             const res = await clearConvocationCeremonyNumbers(ceremonyId);
             toast({ title: 'Ceremony numbers removed', description: `${res.count} bookings are back to pending with no number.` });
-            setClearOpen(false);
             await queryClient.invalidateQueries({ queryKey: ['convocationRegistrations'] });
             await refetch();
-        } catch (e) {
-            toast({ variant: 'destructive', title: 'Remove failed', description: (e as Error).message });
         } finally {
             setBusy(false);
         }
@@ -150,18 +142,18 @@ export default function ConvocationCeremonyNumbersPage() {
                         title="Numbered bookings keep their number; new bookings get the next free number of their session">
                         Keep current numbers
                     </Button>
-                    <Button variant="outline" className="text-destructive" onClick={() => { setClearTyped(''); setClearOpen(true); }}
+                    <Button variant="outline" className="text-destructive" onClick={() => setClearOpen(true)}
                         disabled={!rows.length || busy}>
                         <Eraser className="mr-2 h-4 w-4" /> Remove all numbers
                     </Button>
-                    <Button onClick={() => { setTyped(''); setConfirmOpen(true); }} disabled={!rows.length || errorCount > 0 || busy}>
+                    <Button onClick={() => setConfirmOpen(true)} disabled={!rows.length || errorCount > 0 || busy}>
                         <Hash className="mr-2 h-4 w-4" /> Assign &amp; confirm ({rows.length})
                     </Button>
                 </div>
             </div>
 
             {!ceremonyId && <p className="text-muted-foreground">Open this page from a convocation&apos;s registrations page.</p>}
-            {isLoading && <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading the final list…</div>}
+            {isLoading && <LoadingProgress loadKey={finalReportLoadKey(ceremonyId)} title="Loading the final list" description="Reading the bookings, results and medals of every student." />}
             {error && <p className="text-destructive">{(error as Error).message}</p>}
 
             {rows.length > 0 && (
@@ -212,7 +204,14 @@ export default function ConvocationCeremonyNumbersPage() {
                                     return [
                                         header && (
                                             <TableRow key={`h-${r.list}`} className="bg-muted/50 hover:bg-muted/50">
-                                                <TableCell colSpan={10} className="font-semibold text-primary">{r.list}</TableCell>
+                                                <TableCell colSpan={10} className="font-semibold text-primary">
+                                                    {r.list}
+                                                    {r.list === NOT_IN_LIST && (
+                                                        <p className="text-xs font-normal text-muted-foreground">
+                                                            These students have a booking, but no batch of the booked course was found for them. So there is no result, and they come last. Check that the student is enrolled, and that the student ID in the profile is the same as in the enrollment (such as PA/12/345).
+                                                        </p>
+                                                    )}
+                                                </TableCell>
                                             </TableRow>
                                         ),
                                         <TableRow key={r.reference_number}>
@@ -256,62 +255,41 @@ export default function ConvocationCeremonyNumbersPage() {
                 </>
             )}
 
-            <AlertDialog open={confirmOpen} onOpenChange={open => { if (!busy) setConfirmOpen(open); }}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Assign ceremony numbers?</AlertDialogTitle>
-                        <AlertDialogDescription asChild>
-                            <div className="space-y-3 text-sm">
-                                <ul className="space-y-1">
-                                    {sessions.map(s => <li key={s}>Session {s}: <b>{rows.filter(r => r.session === s).length}</b> bookings</li>)}
-                                </ul>
-                                <p><b>{changedCount}</b> bookings get a different number from the one they have now.</p>
-                                <p>All these bookings are set to <b>confirmed</b>. Payment status is not changed.</p>
-                                {progress && (
-                                    <div className="space-y-1.5">
-                                        <Progress value={progress.total ? (progress.saved / progress.total) * 100 : 0} />
-                                        <p className="text-xs text-muted-foreground">
-                                            {progress.saved === 0 ? 'Checking the numbers…' : `Saved ${progress.saved} of ${progress.total}`}
-                                        </p>
-                                    </div>
-                                )}
-                                <div className="space-y-1.5 pt-1">
-                                    <label htmlFor="assign-confirm" className="font-medium text-foreground">Type <b>ASSIGN</b> to confirm</label>
-                                    <Input id="assign-confirm" value={typed} onChange={e => setTyped(e.target.value)} placeholder="ASSIGN" autoComplete="off" disabled={busy} />
-                                </div>
+            <ConfirmDialog
+                open={confirmOpen}
+                onOpenChange={setConfirmOpen}
+                title="Assign ceremony numbers?"
+                description={
+                    <div className="space-y-3">
+                        <ul className="space-y-1">
+                            {sessions.map(s => <li key={s}>Session {s}: <b>{rows.filter(r => r.session === s).length}</b> bookings</li>)}
+                        </ul>
+                        <p><b>{changedCount}</b> bookings get a different number from the one they have now.</p>
+                        <p>All these bookings are set to <b>confirmed</b>. Payment status is not changed.</p>
+                        {progress && (
+                            <div className="space-y-1.5">
+                                <Progress value={progress.total ? (progress.saved / progress.total) * 100 : 0} />
+                                <p className="text-xs">
+                                    {progress.saved === 0 ? 'Checking the numbers…' : `Saved ${progress.saved} of ${progress.total}`}
+                                </p>
                             </div>
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                        <Button onClick={assign} disabled={busy || norm(typed) !== 'ASSIGN'}>
-                            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Assign &amp; confirm
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
-            <AlertDialog open={clearOpen} onOpenChange={open => { if (!busy) setClearOpen(open); }}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Remove all ceremony numbers?</AlertDialogTitle>
-                        <AlertDialogDescription asChild>
-                            <div className="space-y-3 text-sm">
-                                <p>Every active booking of this convocation loses its ceremony number and goes back to <b>pending</b>. Payment status is not changed.</p>
-                                <div className="space-y-1.5 pt-1">
-                                    <label htmlFor="clear-confirm" className="font-medium text-foreground">Type <b>REMOVE</b> to confirm</label>
-                                    <Input id="clear-confirm" value={clearTyped} onChange={e => setClearTyped(e.target.value)} placeholder="REMOVE" autoComplete="off" disabled={busy} />
-                                </div>
-                            </div>
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-                        <Button variant="destructive" onClick={clearAll} disabled={busy || norm(clearTyped) !== 'REMOVE'}>
-                            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Remove all
-                        </Button>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+                        )}
+                    </div>
+                }
+                typeToConfirm="ASSIGN"
+                confirmLabel="Assign and confirm"
+                onConfirm={assign}
+            />
+            <ConfirmDialog
+                open={clearOpen}
+                onOpenChange={setClearOpen}
+                title="Remove all ceremony numbers?"
+                description={<>Every active booking of this convocation loses its ceremony number and goes back to <b>pending</b>. Payment status is not changed.</>}
+                typeToConfirm="REMOVE"
+                confirmLabel="Remove all numbers"
+                destructive
+                onConfirm={clearAll}
+            />
         </div>
     );
 }
@@ -325,7 +303,7 @@ function ListOrderInfo() {
         ['Then each course', 'Advanced, then Certificate, then the other courses. Workshops are not graded and go by booking id.'],
         ['Inside a list', 'Grade by grade (A+ first). Same grade: the earlier booking id comes first, not the higher %.'],
         ['Late bookings', 'If a list cutoff is set, bookings made after it come after everyone else, in booking time order.'],
-        ['Not in the list', 'Active bookings with no matching enrollment come last, by booking id.'],
+        ['No batch enrollment', 'Active bookings with no matching enrollment come last, by booking id.'],
     ];
     return (
         <Dialog>

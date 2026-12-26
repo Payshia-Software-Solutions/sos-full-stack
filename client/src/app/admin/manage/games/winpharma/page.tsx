@@ -1,81 +1,33 @@
-"use client";
+import Link from "next/link";
+import { BarChart3, ClipboardCheck, FileSpreadsheet, Layers, MessageSquareQuote } from "lucide-react";
+import { PageHeader } from "@/components/admin/ui";
+import { Card } from "@/components/ui/card";
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { ArrowLeft, ArrowRight, Layers, LayoutGrid, ClipboardCheck, MessageSquareQuote, BarChart3, FileSpreadsheet } from "lucide-react";
-import { useRouter } from "next/navigation";
-import Link from 'next/link';
-import { WinPharmaIcon } from "@/components/icons/module-icons";
+const LINKS = [
+  { title: "WinPharma Submissions", description: "Grade the work students sent, batch by batch.", href: "/admin/manage/winpharma-submissions", icon: ClipboardCheck },
+  { title: "Levels and tasks", description: "Set up the levels of each batch and the tasks in them.", href: "/admin/manage/games/winpharma/levels", icon: Layers },
+  { title: "Common Reasons", description: "Ready-made feedback to pick when grading.", href: "/admin/manage/winpharma-common-reasons", icon: MessageSquareQuote },
+  { title: "Grading Performance", description: "What each grader did for a batch, and what they earn.", href: "/admin/manage/games/winpharma/performance", icon: BarChart3 },
+  { title: "Assessment Report", description: "Marks and completion of a batch, to export or print.", href: "/admin/manage/game-reports?game=winpharma", icon: FileSpreadsheet },
+];
 
 export default function WinPharmaSetupPage() {
-    const router = useRouter();
-
-    const managementLinks = [
-        {
-            title: "Level Creation",
-            description: "Create and configure the different levels that players will progress through.",
-            href: "/admin/manage/games/winpharma/levels",
-            icon: Layers,
-        },
-        {
-            title: "WinPharma Submissions",
-            description: "Review and grade student work submissions from course batches.",
-            href: "/admin/manage/winpharma-submissions",
-            icon: ClipboardCheck,
-        },
-        {
-            title: "Common Reasons Template",
-            description: "Manage standardized feedback templates for student evaluations.",
-            href: "/admin/manage/winpharma-common-reasons",
-            icon: MessageSquareQuote,
-        },
-        {
-            title: "Grading Performance",
-            description: "View employee grading counts and payment overview for this game.",
-            href: "/admin/manage/games/winpharma/performance",
-            icon: BarChart3,
-        },
-        {
-            title: "Assessment Report",
-            description: "View, search, export, and print batch evaluation marks and completion percentages.",
-            href: "/admin/manage/game-reports?game=winpharma",
-            icon: FileSpreadsheet,
-        },
-    ];
-
-    return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
-            <header>
-                <Button variant="ghost" onClick={() => router.push('/admin/manage')} className="-ml-4">
-                    <ArrowLeft className="mr-2 h-4 w-4" /> Back to Management
-                </Button>
-                <div className="flex items-center gap-4 mt-4">
-                    <div className="p-3 rounded-lg bg-gradient-to-br from-blue-400 to-indigo-500">
-                        <WinPharmaIcon className="w-8 h-8 text-white" />
-                    </div>
-                    <div>
-                        <h1 className="text-3xl font-headline font-semibold">WinPharma Setup</h1>
-                        <p className="text-muted-foreground">Configure levels and tasks for the WinPharma game.</p>
-                    </div>
-                </div>
-            </header>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-               {managementLinks.map(link => (
-                    <Link key={link.href} href={link.href} className="group block h-full">
-                        <Card className="shadow-lg h-full flex flex-col hover:border-primary transition-all">
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-3 text-lg group-hover:text-primary"><link.icon className="w-6 h-6"/> {link.title}</CardTitle>
-                                <CardDescription>{link.description}</CardDescription>
-                            </CardHeader>
-                             <CardFooter className="mt-auto">
-                                <Button variant="outline" className="w-full">
-                                    Manage <ArrowRight className="ml-2 h-4 w-4 group-hover:translate-x-1 transition-transform" />
-                                </Button>
-                            </CardFooter>
-                        </Card>
-                    </Link>
-               ))}
-            </div>
-        </div>
-    );
+  return (
+    <div className="space-y-6 p-4 pb-20 md:p-8">
+      <PageHeader title="WinPharma" description="Set up the game, grade the work, and see the results." />
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        {LINKS.map(({ title, description, href, icon: Icon }) => (
+          <Link key={href} href={href} className="group rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Card className="flex h-full items-start gap-4 p-4 transition-colors group-hover:border-primary">
+              <Icon className="mt-0.5 h-6 w-6 shrink-0 text-primary" strokeWidth={1.5} aria-hidden />
+              <span>
+                <span className="block font-medium">{title}</span>
+                <span className="block text-sm text-muted-foreground">{description}</span>
+              </span>
+            </Card>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
 }

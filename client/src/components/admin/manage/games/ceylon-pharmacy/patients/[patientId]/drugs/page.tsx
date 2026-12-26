@@ -10,12 +10,12 @@ import * as z from 'zod';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ArrowLeft, Loader2, AlertTriangle, PlusCircle, Edit, Trash2, Save } from 'lucide-react';
+import { ArrowLeft, Loader2, PlusCircle, Edit, Trash2, Save } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { getPrescriptionDetails, updatePrescriptionContent } from '@/lib/actions/games';
 import type { PrescriptionDetail } from '@/lib/types';
 import Link from 'next/link';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Skeleton } from '@/components/ui/skeleton';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/contexts/AuthContext';
@@ -114,36 +114,19 @@ export default function ManageDrugsPage() {
       );
       toast({ title: 'Drug Removed', description: 'The drug has been removed from the prescription.' });
     },
-    onError: (error: Error) => {
-        toast({ variant: 'destructive', title: 'Deletion Failed', description: error.message });
-    },
-    onSettled: () => setDrugToDelete(null),
   });
-
-  const handleDeleteConfirm = () => {
-    if (drugToDelete) {
-        // This is a mock deletion since there's no backend endpoint for it yet.
-        // It optimistically updates the UI.
-        deleteMutation.mutate(drugToDelete.cover_id);
-    }
-  };
 
   return (
     <div className="p-4 md:p-8 space-y-6 pb-20">
-       <AlertDialog open={!!drugToDelete} onOpenChange={() => setDrugToDelete(null)}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                <AlertDialogDescription>This will permanently delete the drug "{drugToDelete?.content}" from this prescription.</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction onClick={handleDeleteConfirm} disabled={deleteMutation.isPending}>
-                    {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>} Delete
-                </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+       <ConfirmDialog
+           open={!!drugToDelete}
+           onOpenChange={() => setDrugToDelete(null)}
+           title={`Remove "${drugToDelete?.content}"?`}
+           description="The drug is taken out of this prescription."
+           confirmLabel="Remove drug"
+           destructive
+           onConfirm={() => deleteMutation.mutateAsync(drugToDelete!.cover_id)}
+       />
       
       <AddDrugDialog
         key={nextCoverId} 

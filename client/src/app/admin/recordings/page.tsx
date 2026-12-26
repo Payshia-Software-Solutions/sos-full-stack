@@ -2,176 +2,97 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { useRouter } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Edit, Plus, Trash2 } from "lucide-react";
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, type DataTableColumn } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { PlusCircle, Edit, Trash2 } from "lucide-react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getBatches, getCourseContentTitles, deleteCourseContent } from "@/lib/actions/courses";
-import type { CourseContent, Batch } from "@/lib/types";
 import { toast } from "@/hooks/use-toast";
-import { Skeleton } from "@/components/ui/skeleton";
+import { deleteCourseContent, getBatches, getCourseContentTitles } from "@/lib/actions/courses";
+import type { Batch, CourseContent } from "@/lib/types";
+
+const editPath = (content: CourseContent) => `/admin/recordings/edit/${content.id}?course=${content.course_code}`;
+
+const COLUMNS = (onDelete: (content: CourseContent) => void): DataTableColumn<CourseContent>[] => [
+  {
+    key: "module", header: "Module", sortValue: (content) => content.title_name,
+    cell: (content) => <Link href={editPath(content)} className="font-medium hover:text-primary hover:underline">{content.title_name}</Link>,
+  },
+  { key: "type", header: "Type", cell: (content) => content.resource_type, sortValue: (content) => content.resource_type },
+  {
+    key: "description", header: "Description", optional: "shown",
+    cell: (content) => <div className="md:max-w-xs md:truncate" title={content.description}>{content.description || "-"}</div>,
+  },
+  {
+    key: "link", header: "Link or file", optional: "shown",
+    cell: (content) => (
+      <div className="break-all md:max-w-xs md:truncate">
+        {content.web_link
+          ? <a href={content.web_link} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{content.web_link}</a>
+          : content.file_path || "-"}
+      </div>
+    ),
+  },
+  {
+    key: "actions", header: "Actions", align: "right",
+    cell: (content) => (
+      <RowButtons>
+        <RowButton label={`Edit ${content.title_name}`} icon={Edit} href={editPath(content)} />
+        <RowButton label={`Delete ${content.title_name}`} icon={Trash2} destructive onClick={() => onDelete(content)} />
+      </RowButtons>
+    ),
+  },
+];
 
 export default function AdminRecordingsPage() {
-  const [selectedCourseCode, setSelectedCourseCode] = useState<string>("CPCC2"); // Default test course or let user pick
+  const router = useRouter();
   const queryClient = useQueryClient();
+  const [courseCode, setCourseCode] = useState("CPCC2");
+  const [toDelete, setToDelete] = useState<CourseContent | null>(null);
 
-  const { data: batches, isLoading: isLoadingBatches } = useQuery<Batch[]>({
-    queryKey: ['batches'],
-    queryFn: getBatches,
+  const { data: batches } = useQuery<Batch[]>({ queryKey: ["batches"], queryFn: getBatches });
+  const contents = useQuery<CourseContent[]>({
+    queryKey: ["adminCourseContent", courseCode],
+    queryFn: () => getCourseContentTitles(courseCode),
   });
-
-  const { data: contents, isLoading: isLoadingContents } = useQuery<CourseContent[]>({
-    queryKey: ['adminCourseContent', selectedCourseCode],
-    queryFn: () => getCourseContentTitles(selectedCourseCode),
-    enabled: !!selectedCourseCode,
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: deleteCourseContent,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['adminCourseContent', selectedCourseCode] });
-      toast({
-        title: "Content Deleted",
-        description: "The course content has been successfully removed.",
-      });
-    },
-    onError: () => {
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Failed to delete course content.",
-      });
-    }
-  });
-
-  const handleDelete = (id: string) => {
-    deleteMutation.mutate(id);
-  };
 
   return (
-    <div className="p-4 md:p-8 space-y-6 pb-20">
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-headline font-semibold">Manage Course Content</h1>
-          <p className="text-muted-foreground">Add, edit, or delete video recordings, links, and files.</p>
-        </div>
-        <Button asChild>
-          <Link href={`/admin/recordings/create?course=${selectedCourseCode}`}>
-            <PlusCircle className="mr-2 h-4 w-4" /> Create New
-          </Link>
-        </Button>
-      </header>
-
-      <Card className="shadow-lg">
-        <CardHeader className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-          <CardTitle>Course Content List</CardTitle>
-          <div className="w-full md:w-72">
-            <Select value={selectedCourseCode} onValueChange={setSelectedCourseCode}>
-              <SelectTrigger>
-                <SelectValue placeholder="Select a batch" />
-              </SelectTrigger>
-              <SelectContent>
-                {batches?.map(batch => (
-                  <SelectItem key={batch.courseCode} value={batch.courseCode}>
-                    {batch.name} ({batch.courseCode})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="relative w-full overflow-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Module</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Link / File</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoadingContents ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center h-24"><Skeleton className="h-10 w-full" /></TableCell>
-                  </TableRow>
-                ) : contents && contents.length > 0 ? contents.map((content) => (
-                  <TableRow key={content.id}>
-                    <TableCell className="font-medium whitespace-nowrap">
-                       <Badge variant="outline">{content.title_name}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="secondary">{content.resource_type}</Badge>
-                    </TableCell>
-                    <TableCell className="max-w-[200px] truncate" title={content.description}>
-                      {content.description}
-                    </TableCell>
-                    <TableCell className="max-w-[200px] truncate">
-                      {content.web_link ? (
-                        <a href={content.web_link} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
-                          {content.web_link}
-                        </a>
-                      ) : content.file_path ? (
-                        <span className="text-muted-foreground">{content.file_path}</span>
-                      ) : (
-                        "-"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <Button variant="ghost" size="icon" asChild>
-                           <Link href={`/admin/recordings/edit/${content.id}?course=${content.course_code}`}>
-                             <Edit className="h-4 w-4" />
-                           </Link>
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive">
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This action cannot be undone. This will permanently delete the content entry.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => handleDelete(content.id)}>Delete</AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                )) : (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center h-24">No content found for this batch.</TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-8 p-4 pb-20 md:p-8">
+      <PageHeader title="Course Content" description="Video recordings, links and files of each batch."
+        actions={<Button asChild><Link href={`/admin/recordings/create?course=${courseCode}`}><Plus className="mr-2 h-4 w-4" />Add Content</Link></Button>} />
+      <DataTable
+        key={courseCode}
+        rows={contents.data}
+        columns={COLUMNS(setToDelete)}
+        getRowId={(content) => String(content.id)}
+        rowAction={(content) => () => router.push(editPath(content))}
+        saveColumnsAs="recordings"
+        loading={contents.isPending}
+        error={contents.error?.message}
+        onRetry={contents.refetch}
+        searchText={(content) => [content.title_name, content.resource_type, content.description].join(" ")}
+        searchPlaceholder="Search by module, type or description"
+        groupings={[{ key: "module", label: "Module", value: (content) => content.title_name }, { key: "type", label: "Type", value: (content) => content.resource_type }]}
+        toolbar={
+          <Select value={courseCode} onValueChange={setCourseCode}>
+            <SelectTrigger className="h-9 w-56" aria-label="Batch"><SelectValue placeholder="Select a batch" /></SelectTrigger>
+            <SelectContent>
+              {batches?.map((batch) => <SelectItem key={batch.courseCode} value={batch.courseCode}>{batch.name} ({batch.courseCode})</SelectItem>)}
+            </SelectContent>
+          </Select>
+        }
+        emptyTitle="No content for this batch yet"
+        emptyDescription="Use Add Content to add the first recording, link or file."
+      />
+      <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}
+        title="Delete this content?" description={`"${toDelete?.title_name}" is deleted for good. Students of ${courseCode} no longer see it.`}
+        confirmLabel="Delete content" destructive
+        onConfirm={async () => {
+          await deleteCourseContent(toDelete!.id);
+          queryClient.invalidateQueries({ queryKey: ["adminCourseContent", courseCode] });
+          toast({ title: "Content deleted" });
+        }} />
     </div>
   );
 }

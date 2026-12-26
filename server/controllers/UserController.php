@@ -2,6 +2,7 @@
 // controllers/UserController.php
 
 require_once './models/User.php';
+require_once __DIR__ . '/../helpers/AdminToken.php';
 
 class UserController
 {
@@ -124,12 +125,23 @@ class UserController
             return;
         }
 
+        $adminToken = null;
+        if ($user['userlevel'] !== 'Student') {
+            try {
+                $adminToken = AdminToken::create($user['id'], $user['password']);
+            } catch (RuntimeException $e) {
+                // Without a token the login still works; only the AI assistant stays closed
+                error_log('Admin token: ' . $e->getMessage());
+            }
+        }
+
         // Login success - remove password from response
         unset($user['password']);
 
         echo json_encode([
             'message' => 'Login successful',
-            'user' => $user
+            'user' => $user,
+            'admin_token' => $adminToken
         ]);
     }
 

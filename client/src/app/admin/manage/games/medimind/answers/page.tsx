@@ -10,7 +10,7 @@ import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/hooks/use-toast';
@@ -101,9 +101,7 @@ export default function ManageAnswersPage() {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['mediMindAnswers'] });
             toast({ title: 'Answer Deleted' });
-            setAnswerToDelete(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Delete Failed', description: err.message }),
     });
 
     const answersByQuestion = useMemo(() => {
@@ -165,24 +163,15 @@ export default function ManageAnswersPage() {
                 </DialogContent>
             </Dialog>
 
-            <AlertDialog open={!!answerToDelete} onOpenChange={() => setAnswerToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete the answer "{answerToDelete?.answer}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction 
-                            onClick={() => deleteMutation.mutate(answerToDelete!.id)} 
-                            disabled={deleteMutation.isPending}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                             {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!answerToDelete}
+                onOpenChange={() => setAnswerToDelete(null)}
+                title={`Delete answer "${answerToDelete?.answer}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete answer"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(answerToDelete!.id)}
+            />
 
             <header>
                 <Button variant="ghost" onClick={() => router.push('/admin/manage/games/medimind')} className="-ml-4">

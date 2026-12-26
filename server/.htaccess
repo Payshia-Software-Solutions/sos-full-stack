@@ -2,6 +2,9 @@
 
 RewriteEngine On
 
+# Hidden files such as .env hold passwords and must never be served (.well-known is for SSL certificates)
+RewriteRule (^|/)\.(?!well-known(/|$)) - [F,L]
+
 # Redirect all requests to index.php
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

@@ -52,6 +52,29 @@ class TempLmsUser
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * The course name for the activation SMS of an approved registration: the batch
+     * the account was activated in, or else the parent course the student chose.
+     * selected_course holds a parent course id, not a batch code.
+     */
+    public function getActivationCourseName(array $tempUser): string
+    {
+        $stmt = $this->pdo->prepare("SELECT c.course_name
+            FROM user_full_details u
+            INNER JOIN student_course sc ON sc.student_id = u.student_id
+            INNER JOIN course c ON c.course_code = sc.course_code
+            WHERE u.username = ?
+            ORDER BY sc.id
+            LIMIT 1");
+        $stmt->execute([$tempUser['index_number']]);
+        $name = $stmt->fetchColumn();
+        if ($name) return $name;
+
+        $stmt = $this->pdo->prepare("SELECT course_name FROM parent_main_course WHERE id = ?");
+        $stmt->execute([$tempUser['selected_course']]);
+        return $stmt->fetchColumn() ?: '';
+    }
+
     // Create a new user
     public function createUser($data)
     {
@@ -154,7 +177,7 @@ class TempLmsUser
     }
 
     // Get users by approval status with pagination, search, and sorting
-    public function getUsersByApprovalStatus($status, $limit = 10, $offset = 0, $search = '', $startDate = null, $endDate = null)
+    public function getUsersByApprovalStatus($status, $limit = 10, $offset = 0, $search = '', $startDate = null, $endDate = null, $withSlips = false)
     {
         $searchParam = "%$search%";
         $whereClauses = ["t.aprroved_status = :status"];
@@ -171,6 +194,22 @@ class TempLmsUser
             $whereClauses[] = "DATE(t.created_at) <= :end_date";
         }
         
+        // Registrations with a payment slip: used for the slip filter and to list them first
+        $slipStmt = $this->pdo->prepare("SELECT DISTINCT unique_number FROM payment_requests WHERE number_type = 'ref_number'");
+        $slipStmt->execute();
+        $slipUsers = $slipStmt->fetchAll(PDO::FETCH_COLUMN);
+        
+        $slipIds = [];
+        foreach ($slipUsers as $uid) {
+            if (is_numeric($uid)) {
+                $slipIds[] = (int)$uid;
+            }
+        }
+
+        if ($withSlips) {
+            $whereClauses[] = count($slipIds) > 0 ? 't.id IN (' . implode(',', $slipIds) . ')' : '1 = 0';
+        }
+
         $whereString = implode(' AND ', $whereClauses);
 
         // Get total count for pagination
@@ -198,17 +237,6 @@ class TempLmsUser
         $total = $countStmt->fetchColumn();
 
         // Optimized sorting without schema changes:
-        $slipStmt = $this->pdo->prepare("SELECT DISTINCT unique_number FROM payment_requests WHERE number_type = 'ref_number'");
-        $slipStmt->execute();
-        $slipUsers = $slipStmt->fetchAll(PDO::FETCH_COLUMN);
-        
-        $slipIds = [];
-        foreach ($slipUsers as $uid) {
-            if (is_numeric($uid)) {
-                $slipIds[] = (int)$uid;
-            }
-        }
-        
         $orderClause = "t.id DESC";
         if ($status === 'Approved') {
             $orderClause = "t.index_number DESC";
