@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { DataTable, type DataTableColumn } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -54,7 +54,6 @@ export function ActivationReport() {
       setTotal(data.total || 0);
     } catch (e: any) {
       setError(e?.message || "Failed to load report");
-      setRows([]);
       setTotal(0);
     } finally {
       setLoading(false);
@@ -88,6 +87,14 @@ export function ActivationReport() {
     a.click();
     URL.revokeObjectURL(a.href);
   };
+
+  const columns: DataTableColumn<ReportRow>[] = [
+    { key: "by", header: "Activated by", cell: (r) => <span className={r.activated_by === "Not recorded" ? "text-muted-foreground" : "font-medium"}>{r.activated_by}</span>, sortValue: (r) => r.activated_by },
+    { key: "accounts", header: "Accounts", align: "right", total: true, cell: (r) => Number(r.total).toLocaleString(), sortValue: (r) => Number(r.total) },
+    { key: "share", header: "Share", align: "right", cell: (r) => `${(total ? (Number(r.total) / total) * 100 : 0).toFixed(1)}%` },
+    { key: "first", header: "First activation", cell: (r) => fmt(r.first_activation), sortValue: (r) => r.first_activation },
+    { key: "last", header: "Last activation", cell: (r) => fmt(r.last_activation), sortValue: (r) => r.last_activation },
+  ];
 
   return (
     <Card>
@@ -157,59 +164,17 @@ export function ActivationReport() {
           </div>
         </div>
 
-        {error && <p className="text-sm text-destructive">{error}</p>}
 
-        <div className="rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Activated By</TableHead>
-                <TableHead className="text-right">Accounts</TableHead>
-                <TableHead className="text-right">Share</TableHead>
-                <TableHead>First Activation</TableHead>
-                <TableHead>Last Activation</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8">
-                    <Loader2 className="h-5 w-5 animate-spin inline" />
-                  </TableCell>
-                </TableRow>
-              ) : rows.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                    No activations in this period.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                rows.map((r) => {
-                  const n = Number(r.total);
-                  const pct = total ? (n / total) * 100 : 0;
-                  return (
-                    <TableRow key={r.activated_by}>
-                      <TableCell className={r.activated_by === "Not recorded" ? "text-muted-foreground italic" : "font-medium"}>
-                        {r.activated_by}
-                      </TableCell>
-                      <TableCell className="text-right font-semibold">{n.toLocaleString()}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <div className="h-1.5 w-16 rounded bg-muted overflow-hidden">
-                            <div className="h-full bg-primary" style={{ width: `${pct}%` }} />
-                          </div>
-                          <span className="text-xs w-12 text-right">{pct.toFixed(1)}%</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-xs">{fmt(r.first_activation)}</TableCell>
-                      <TableCell className="text-xs">{fmt(r.last_activation)}</TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable
+          rows={loading ? undefined : rows}
+          columns={columns}
+          getRowId={(r) => r.activated_by}
+          loading={loading}
+          error={error ?? undefined}
+          onRetry={() => load()}
+          emptyTitle="No activations in this period"
+        />
+
         {!dated && rows.some((r) => r.activated_by === "Not recorded") && (
           <p className="text-xs text-muted-foreground">
             "Not recorded" means older activations from before the admin name was saved. A date filter leaves them out.

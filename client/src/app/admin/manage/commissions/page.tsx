@@ -3,88 +3,41 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { AlertTriangle, ArrowRight, Briefcase } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { DataTable, PageHeader, type DataTableColumn } from '@/components/admin/ui';
+import { Briefcase } from 'lucide-react';
 import { getStaffMembers } from '@/lib/actions/users';
 import type { StaffMember } from '@/lib/types';
-import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import Link from 'next/link';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
-function StaffList() {
-    const { data: staffMembers, isLoading, isError, error } = useQuery<StaffMember[]>({
-        queryKey: ['staffMembersForCommissions'],
-        queryFn: getStaffMembers,
-    });
-     if (isLoading) {
-        return (
-            <div className="space-y-2">
-               <Skeleton className="h-12 w-full" />
-               <Skeleton className="h-12 w-full" />
-               <Skeleton className="h-12 w-full" />
-            </div>
-        );
-    }
+const editPath = (staff: StaffMember) => `/admin/manage/commissions/${staff.id}`;
 
-    if (isError) {
-        return (
-            <div className="p-4 md:p-8">
-                <h1 className="text-xl font-semibold text-destructive">An Error Occurred</h1>
-                <p className="text-muted-foreground">{(error as Error).message}</p>
-            </div>
-        );
-    }
-    
-    return (
-        <Card className="shadow-lg">
-            <CardHeader>
-                <CardTitle>Staff Rates</CardTitle>
-                <CardDescription>Select a staff member to manage their individual commission rates.</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <div className="relative w-full overflow-auto border rounded-lg">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Staff Member</TableHead>
-                                <TableHead>Email</TableHead>
-                                <TableHead className="text-right">Actions</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {staffMembers && staffMembers.length > 0 ? staffMembers.map((staff) => (
-                                <TableRow key={staff.id}>
-                                    <TableCell className="font-medium flex items-center gap-3">
-                                        <Avatar className="h-9 w-9">
-                                            <AvatarImage src={staff.avatar} alt={staff.name} />
-                                            <AvatarFallback>{staff.name.charAt(0)}</AvatarFallback>
-                                        </Avatar>
-                                        <span>{staff.name}</span>
-                                    </TableCell>
-                                    <TableCell>{staff.email}</TableCell>
-                                    <TableCell className="text-right">
-                                        <Button asChild variant="outline" size="sm">
-                                            <Link href={`/admin/manage/commissions/${staff.id}`}>
-                                                Manage Commissions <ArrowRight className="ml-2 h-4 w-4"/>
-                                            </Link>
-                                        </Button>
-                                    </TableCell>
-                                </TableRow>
-                            )) : (
-                                <TableRow>
-                                    <TableCell colSpan={3} className="text-center h-24">
-                                        No staff members found.
-                                    </TableCell>
-                                </TableRow>
-                            )}
-                        </TableBody>
-                    </Table>
-                </div>
-            </CardContent>
-        </Card>
-    )
+const COLUMNS: DataTableColumn<StaffMember>[] = [
+  {
+    key: "name", header: "Staff member", sortValue: (staff) => staff.name,
+    cell: (staff) => <Link href={editPath(staff)} className="font-medium hover:text-primary hover:underline">{staff.name}</Link>,
+  },
+  { key: "email", header: "Email", cell: (staff) => <span className="break-all">{staff.email || "-"}</span>, sortValue: (staff) => staff.email },
+];
+
+function StaffList() {
+  const router = useRouter();
+  const staff = useQuery<StaffMember[]>({ queryKey: ["staffMembersForCommissions"], queryFn: getStaffMembers });
+  return (
+    <DataTable
+      rows={staff.data}
+      columns={COLUMNS}
+      getRowId={(member) => String(member.id)}
+      rowAction={(member) => () => router.push(editPath(member))}
+      loading={staff.isPending}
+      error={staff.error?.message}
+      onRetry={staff.refetch}
+      searchText={(member) => `${member.name} ${member.email}`}
+      searchPlaceholder="Search by name or email"
+      emptyTitle="No staff members yet"
+    />
+  );
 }
 
 function ManagementCommissionsTab() {
@@ -116,11 +69,8 @@ function ManagementCommissionsTab() {
 
 export default function ManageCommissionsPage() {
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
-            <header>
-                <h1 className="text-3xl font-headline font-semibold">Commissions Management</h1>
-                <p className="text-muted-foreground">Set and manage staff rates and management commission structures.</p>
-            </header>
+        <div className="p-4 md:p-8 space-y-8 pb-20">
+            <PageHeader title="Commissions" description="The commission rates of each staff member. Click a name to set the rates." />
 
             <Tabs defaultValue="staff" className="w-full">
                 <TabsList className="grid w-full grid-cols-2">

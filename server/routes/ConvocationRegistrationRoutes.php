@@ -21,6 +21,11 @@ return [
         return $convocationRegistrationController->getAdditionalSeatsCountsBySessions($sessionId, $ceremonyId);
     },
 
+    // Courses that booked students completed but did not book
+    'GET /convocation-registrations/eligible-courses/(\d+)/$' => function ($ceremonyId) use ($convocationRegistrationController) {
+        return $convocationRegistrationController->getEligibleCourses($ceremonyId);
+    },
+
     // GET download booking slip PDF by ID, reference number, or student number
     'GET /convocation-registrations/download-slip/([A-Za-z0-9_\-]+)/$' => function ($id) use ($convocationRegistrationController) {
         return $convocationRegistrationController->downloadBookingSummaryPdf($id);

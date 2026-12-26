@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useToast } from "@/hooks/use-toast";
+import { deleteSavedCopies } from "@/lib/private-data";
 
 // This interface is needed because BeforeInstallPromptEvent is not in the default TS libs.
 interface BeforeInstallPromptEvent extends Event {
@@ -26,8 +27,9 @@ export function PWAProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
 
   useEffect(() => {
+    void deleteSavedCopies();
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
+      const register = () => {
         navigator.serviceWorker.register('/sw.js').then(
           (registration) => {
             console.log('Service Worker registered with scope:', registration.scope);
@@ -36,7 +38,10 @@ export function PWAProvider({ children }: { children: ReactNode }) {
             console.error('Service Worker registration failed:', error);
           }
         );
-      });
+      };
+      // Often the page has loaded before this runs, and the event does not come any more
+      if (document.readyState === 'complete') register();
+      else window.addEventListener('load', register, { once: true });
     }
 
     const handleBeforeInstallPrompt = (e: Event) => {

@@ -58,8 +58,7 @@ export default function RootLayout({
             <AuthProvider>
               <PWAProvider>
                 <Suspense fallback={<Preloader />}>
-                  <TopLoader />
-                  {children}
+                  <TopLoader>{children}</TopLoader>
                 </Suspense>
                 <Toaster />
               </PWAProvider>

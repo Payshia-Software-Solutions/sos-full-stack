@@ -14,7 +14,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getMasterProducts, updateMasterProduct, createMasterProduct, deleteMasterProduct } from '@/lib/actions/games';
 import type { MasterProduct } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from "@/components/admin/ui";
 
 const ItemForm = ({ item, onSave, onClose, isSaving }: { item: MasterProduct | null; onSave: (data: { name: string, price: string }) => void; onClose: () => void; isSaving: boolean }) => {
     const [name, setName] = useState(item?.DisplayName || '');
@@ -137,11 +137,7 @@ export default function ManageStoreItemsPage() {
                 oldData ? oldData.filter(item => item.product_id !== id) : []
             );
             toast({ title: 'Item Deleted' });
-            setItemToDelete(null);
         },
-        onError: (err: Error) => {
-            toast({ variant: 'destructive', title: 'Delete Error', description: err.message });
-        }
     });
     
     const openDialog = (item: MasterProduct | null = null) => {
@@ -177,20 +173,15 @@ export default function ManageStoreItemsPage() {
                     />
                 </DialogContent>
             </Dialog>
-            <AlertDialog open={!!itemToDelete} onOpenChange={() => setItemToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete "{itemToDelete?.DisplayName}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(itemToDelete!.product_id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin"/>} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!itemToDelete}
+                onOpenChange={() => setItemToDelete(null)}
+                title={`Delete "${itemToDelete?.DisplayName}"?`}
+                description="This cannot be undone."
+                confirmLabel="Delete item"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(itemToDelete!.product_id)}
+            />
 
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>

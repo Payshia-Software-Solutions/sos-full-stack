@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { ArrowLeft, Image as ImageIcon, Loader2, Settings, Globe, CalendarDays } from "lucide-react";
+import { toast } from "@/hooks/use-toast";
 import { LMS_API_URL } from "@/lib/config";
 import "react-quill-new/dist/quill.snow.css";
 
@@ -90,11 +91,11 @@ export default function EventForm({ mode, eventId, initialData }: EventFormProps
             if (data.success && data.url) {
                 setFormData(prev => ({ ...prev, image_url: data.url }));
             } else {
-                alert(data.message || "Failed to upload image");
+                toast({ variant: "destructive", title: "Image not uploaded", description: data.message || "The server did not accept the image." });
             }
         } catch (error) {
             console.error("Error uploading image:", error);
-            alert("Error uploading image");
+            toast({ variant: "destructive", title: "Image not uploaded", description: "Check your connection and try again." });
         } finally {
             setUploading(false);
         }
@@ -116,11 +117,11 @@ export default function EventForm({ mode, eventId, initialData }: EventFormProps
                 router.push("/admin/events");
                 router.refresh();
             } else {
-                alert(data.message || "Failed to save event");
+                toast({ variant: "destructive", title: "Event not saved", description: data.message || "The server did not accept the event." });
             }
         } catch (error) {
             console.error("Error saving event:", error);
-            alert("Error saving event");
+            toast({ variant: "destructive", title: "Event not saved", description: "Check your connection and try again." });
         } finally {
             setLoading(false);
         }
@@ -153,7 +154,7 @@ export default function EventForm({ mode, eventId, initialData }: EventFormProps
                 </div>
             </div>
 
-            <div className="max-w-[1600px] w-full mx-auto px-6 mt-8">
+            <div className="w-full px-6 mt-8">
                 <div className="flex flex-col lg:flex-row gap-8">
                     {/* Main canvas */}
                     <div className="flex-1 space-y-6">

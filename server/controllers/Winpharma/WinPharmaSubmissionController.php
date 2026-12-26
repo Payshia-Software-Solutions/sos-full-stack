@@ -317,8 +317,16 @@ class WinPharmaSubmissionController
             return;
         }
 
-        $performance = $this->model->getGraderPerformance($courseCode);
-        $batchStats = $this->model->getBatchGradingStats($courseCode);
+        $from = (string)($_GET['from'] ?? '');
+        $to = (string)($_GET['to'] ?? '');
+        if (!WinPharmaSubmission::isDayOrEmpty($from) || !WinPharmaSubmission::isDayOrEmpty($to)) {
+            http_response_code(400);
+            echo json_encode(['success' => false, 'error' => 'from and to must be days, such as 2026-12-31']);
+            return;
+        }
+
+        $performance = $this->model->getGraderPerformance($courseCode, $from, $to);
+        $batchStats = $this->model->getBatchGradingStats($courseCode, $from, $to);
 
         echo json_encode([
             'success' => true,

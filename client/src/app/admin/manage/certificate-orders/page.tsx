@@ -36,16 +36,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from '@/hooks/use-toast';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from '@/components/admin/ui';
 import {
   Dialog,
   DialogContent,
@@ -253,9 +244,7 @@ export default function CertificateOrdersPage() {
         onSuccess: () => {
             toast({ title: 'Order Deleted', description: 'The certificate order has been removed.' });
             queryClient.invalidateQueries({ queryKey: ['certificateOrders'] });
-            setOrderToDelete(null);
         },
-        onError: (err: Error) => toast({ variant: 'destructive', title: 'Deletion Failed', description: err.message }),
     });
 
     // Sync form state when modal opens
@@ -496,26 +485,15 @@ export default function CertificateOrdersPage() {
             </header>
 
             {/* Delete Confirmation Alert */}
-            <AlertDialog open={!!orderToDelete} onOpenChange={() => setOrderToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Delete this order?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently delete Certificate Order #{orderToDelete?.id}. This cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => deleteMutation.mutate(orderToDelete!.id)}
-                            disabled={deleteMutation.isPending}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        >
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete Order
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!orderToDelete}
+                onOpenChange={() => setOrderToDelete(null)}
+                title={`Delete certificate order #${orderToDelete?.id}?`}
+                description="This cannot be undone."
+                confirmLabel="Delete order"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(orderToDelete!.id)}
+            />
 
             {/* Status summary: click a card to filter */}
             <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">

@@ -16,6 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SnowToggle } from "@/components/snow/SnowToggle";
 import { Button } from "@/components/ui/button";
 import { MoreHorizontal, Shield, LogOut, Home, User } from "lucide-react";
 
@@ -37,11 +38,13 @@ export function MobileHeader() {
         <Link href={isAdminSection ? "/admin/dashboard" : "/dashboard"} legacyBehavior passHref>
           <a className="flex items-center gap-2">
             <Image unoptimized src="https://content-provider.pharmacollege.lk/app-icon/android-chrome-192x192.png" alt="SOS App Logo" width={28} height={28} className="w-7 h-7" />
-            <span className="text-lg font-headline font-semibold text-card-foreground">SOS App</span>
+            <span className="text-lg font-headline font-semibold text-card-foreground">{isAdminSection ? "Admin Panel" : "SOS App"}</span>
           </a>
         </Link>
       </div>
       
+      <div className="flex items-center gap-1">
+      <SnowToggle />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" className="h-10 w-10 rounded-full">
@@ -75,7 +78,7 @@ export function MobileHeader() {
                 </Link>
             </DropdownMenuItem>
           )}
-          {user?.role === 'staff' && (
+          {user?.role === 'staff' && !isAdminSection && (
             <DropdownMenuItem asChild>
                 <Link href="/admin/dashboard">
                     <Shield className="mr-2 h-4 w-4" />
@@ -84,12 +87,13 @@ export function MobileHeader() {
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
-           <DropdownMenuItem onClick={logout} className="text-destructive focus:bg-destructive/10 focus:text-destructive">
+           <DropdownMenuItem onClick={logout} className="text-destructive focus:bg-destructive/10 focus:text-destructive dark:text-red-400 dark:focus:text-red-400">
             <LogOut className="mr-2 h-4 w-4" />
             <span>Logout</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      </div>
 
     </div>
   );

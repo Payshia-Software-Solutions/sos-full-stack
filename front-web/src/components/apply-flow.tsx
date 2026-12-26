@@ -52,7 +52,8 @@ import {
   findMatchingCity
 } from '@/lib/cities-data';
 import { useTranslation } from '@/context/language-context';
-import { submitApplication, uploadPaymentSlip } from '@/app/actions';
+import { submitApplication } from '@/app/actions';
+import { uploadPaymentSlip } from '@/lib/payment-slip';
 import { parseNIC } from '@/lib/nic-parser';
 import { BankInfoDialog } from '@/components/bank-info-dialog';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -548,7 +549,7 @@ export default function ApplyFlow({ initialCourses }: ApplyFlowProps) {
       fd.append('paymentReason', 'course');
       fd.append('slip', slipFile);
 
-      const res = await uploadPaymentSlip(null, fd);
+      const res = await uploadPaymentSlip(fd);
       if (res.success) {
         setSlipUploadSuccess(true);
       } else {

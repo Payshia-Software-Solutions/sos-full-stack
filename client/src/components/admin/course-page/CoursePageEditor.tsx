@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ArrowLeft, ExternalLink, Languages, Loader2, Rocket, Save } from 'lucide-react';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
+import { ConfirmDialog } from '@/components/admin/ui';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -135,7 +135,6 @@ export function CoursePageEditor({ courseCode }: { courseCode: string }) {
   };
 
   const onPublish = async () => {
-    setConfirmPublish(false);
     setBusy('publish');
     try {
       if (!(await saveDraft())) return;
@@ -192,21 +191,15 @@ export function CoursePageEditor({ courseCode }: { courseCode: string }) {
 
   return (
     <div className="space-y-6 p-4 md:p-8">
-      <AlertDialog open={confirmPublish} onOpenChange={setConfirmPublish}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Publish this page to pharmacollege.lk?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Your draft is saved first and then goes live for students.
-              {staleSi + staleTa > 0 && ` ${staleSi} Sinhala and ${staleTa} Tamil fields are still empty and will show the English text.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={onPublish}>Publish</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+          open={confirmPublish}
+          onOpenChange={setConfirmPublish}
+          title="Publish this page to pharmacollege.lk?"
+          description={`Your draft is saved first and then goes live for students.${staleSi + staleTa > 0 ? ` ${staleSi} Sinhala and ${staleTa} Tamil fields are still empty and will show the English text.` : ''}`}
+          confirmLabel="Publish page"
+          // Not awaited: the popup closes, and the page shows the progress and any error
+          onConfirm={() => { void onPublish(); }}
+      />
 
       <header className="space-y-3">
         <Button variant="ghost" size="sm" asChild className="-ml-3">

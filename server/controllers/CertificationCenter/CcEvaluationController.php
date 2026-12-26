@@ -117,8 +117,13 @@ class CcEvaluationController
 
     public function GetStudentFullDetails($loggedUser)
     {
-        $studentBalance = $this->model->GetStudentBalance($loggedUser);
         $studentInfo = $this->model->GetLmsStudentsByUserName($loggedUser);
+        if (isset($studentInfo['error'])) {
+            http_response_code(500);
+            echo json_encode(['error' => $studentInfo['error'], 'message' => 'The student record did not load']);
+            return;
+        }
+        $studentBalance = $this->model->GetStudentBalance($loggedUser);
         $studentEnrollments = $this->model->getUserEnrollmentsFullDetails($loggedUser);
         $pendingPaymentRequests = $this->model->getPendingPaymentRequests($loggedUser);
 

@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Preloader } from '@/components/ui/preloader';
 import { useAuth } from '@/contexts/AuthContext';
 
 export default function HomePage() {
@@ -22,9 +23,5 @@ export default function HomePage() {
     }
   }, [user, isAuthenticated, isLoading, router]);
 
-  return (
-    <div className="flex h-screen items-center justify-center">
-      <p>Loading...</p>
-    </div>
-  );
+  return <Preloader />;
 }

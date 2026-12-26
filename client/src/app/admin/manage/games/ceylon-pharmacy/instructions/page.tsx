@@ -15,16 +15,7 @@ import { getAllCareInstructions, createCareInstruction, updateCareInstruction, d
 import type { Instruction } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/contexts/AuthContext';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/ui";
 
 const InstructionForm = ({ instruction, onSave, onClose, isSaving }: { instruction: Instruction | null; onSave: (text: string) => void; onClose: () => void; isSaving: boolean; }) => {
     const [instructionText, setInstructionText] = useState(instruction?.instruction || '');
@@ -113,12 +104,6 @@ export default function ManageInstructionsPage() {
             queryClient.invalidateQueries({ queryKey: ['allCareInstructions'] });
             toast({ title: 'Instruction Deleted' });
         },
-        onError: (err: Error) => {
-            toast({ variant: 'destructive', title: 'Delete Failed', description: err.message });
-        },
-        onSettled: () => {
-            setInstructionToDelete(null);
-        }
     });
 
 
@@ -160,26 +145,15 @@ export default function ManageInstructionsPage() {
                     />
                 </DialogContent>
             </Dialog>
-            <AlertDialog open={!!instructionToDelete} onOpenChange={() => setInstructionToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This action will permanently delete the instruction "{instructionToDelete?.instruction}".
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={() => deleteMutation.mutate(instructionToDelete!.id)}
-                            disabled={deleteMutation.isPending}
-                        >
-                            {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog
+                open={!!instructionToDelete}
+                onOpenChange={() => setInstructionToDelete(null)}
+                title="Delete this instruction?"
+                description={`"${instructionToDelete?.instruction}" is deleted. This cannot be undone.`}
+                confirmLabel="Delete instruction"
+                destructive
+                onConfirm={() => deleteMutation.mutateAsync(instructionToDelete!.id)}
+            />
             <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
                 <div>
                     <Button variant="ghost" onClick={() => router.push('/admin/manage/games/ceylon-pharmacy')} className="-ml-4">

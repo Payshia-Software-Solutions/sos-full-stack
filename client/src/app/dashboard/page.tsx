@@ -63,11 +63,10 @@ const TicketStats = ({ tickets, isLoading }: { tickets: Ticket[], isLoading: boo
 
     return (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            {statCards.map((stat, index) => (
+            {statCards.map((stat) => (
                 <Card 
                     key={stat.title} 
-                    className="shadow-lg hover:shadow-xl transition-shadow animate-in fade-in-50 slide-in-from-bottom-4"
-                    style={{ animationDelay: `${index * 100}ms`, animationFillMode: 'backwards' }}
+                    className="shadow-lg hover:shadow-xl transition-shadow"
                 >
                     <CardHeader className="flex flex-row items-center justify-between pb-2">
                         <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
@@ -383,7 +382,7 @@ export default function StudentDashboardPage() {
             <DeliveryConfirmationPrompt user={user} enrollments={enrollments} />
 
             {/* --- Profile Header --- */}
-            <Card className="shadow-lg overflow-hidden animate-in fade-in-50">
+            <Card className="shadow-lg overflow-hidden">
                 <div className="bg-card p-4 sm:p-6 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
                     <Avatar className="w-20 h-20 text-3xl border-4 border-primary/50 shrink-0" data-ai-hint="student avatar">
                         <AvatarImage src={user?.avatar} alt={user?.name} />
@@ -396,7 +395,7 @@ export default function StudentDashboardPage() {
                 </div>
             </Card>
 
-              <section className="animate-in fade-in-50 slide-in-from-bottom-4 delay-100">
+              <section>
                 <h2 className="text-2xl font-semibold font-headline mb-4">My Course</h2>
                 {isLoadingEnrollments ? (
                     <Skeleton className="h-32 w-full" />
@@ -444,7 +443,7 @@ export default function StudentDashboardPage() {
                 )}
             </section>
             
-             <section className="animate-in fade-in-50 slide-in-from-bottom-4 delay-400">
+             <section>
                  <h2 className="text-2xl font-semibold font-headline mb-4">Games & Challenges</h2>
                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                      <QuickActionCard title="Ceylon Pharmacy" description="Patient simulation game." href="/dashboard/ceylon-pharmacy" icon={<CeylonPharmacyIcon className="w-8 h-8 text-white"/>} colorClass="from-cyan-400 to-sky-500" selectedCourseCode={selectedCourseCode} setDialogContent={setDialogContent} />
@@ -456,7 +455,7 @@ export default function StudentDashboardPage() {
                  </div>
             </section>
 
-            <section className="animate-in fade-in-50 slide-in-from-bottom-4 delay-150">
+            <section>
                 <h2 className="text-2xl font-semibold font-headline mb-4">Quick Actions</h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
                    {quickActions.map((action) => (
@@ -470,14 +469,14 @@ export default function StudentDashboardPage() {
                 </div>
             </section>
             
-            <section className="animate-in fade-in-50 slide-in-from-bottom-4 delay-300">
+            <section>
                 <h2 className="text-2xl font-semibold font-headline mb-4">Ticket Summary</h2>
                 <div className="w-full">
                     <TicketStats tickets={tickets || []} isLoading={isLoadingTickets} />
                 </div>
             </section>
 
-            <section className="animate-in fade-in-50 slide-in-from-bottom-4 delay-500">
+            <section>
                  <h2 className="text-2xl font-semibold font-headline mb-4">Recent Tickets</h2>
                  <Card className="shadow-lg">
                     <CardContent className="p-4 md:p-6">

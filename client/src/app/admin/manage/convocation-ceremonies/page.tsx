@@ -1,7 +1,8 @@
 
 "use client";
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,22 +10,16 @@ import * as z from 'zod';
 import { format, parseISO } from 'date-fns';
 import { getConvocationCeremonies, createConvocationCeremony, updateConvocationCeremony, deleteConvocationCeremony } from '@/lib/actions/certificates';
 import type { ConvocationCeremony } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { PlusCircle, Edit, Trash2, Loader2, AlertTriangle, GraduationCap, Package, Users, Award, FileUp, Medal } from 'lucide-react';
-import { FinalReportButton } from '@/components/admin/convocation/FinalReportButton';
-import { FinalizeListButton } from '@/components/admin/convocation/FinalizeListButton';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
+import { PlusCircle, Edit, Trash2, Loader2 } from 'lucide-react';
+import { CeremonyPanel } from '@/components/admin/convocation/CeremonyPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
-import Link from 'next/link';
 import { CsvUploadDialog } from '@/components/admin/convocation/CsvUploadDialog';
 
 
@@ -87,6 +82,7 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
+            queryClient.invalidateQueries({ queryKey: ['convocation-summary'] });
             toast({ title: 'Success', description: `Ceremony ${ceremony ? 'updated' : 'created'} successfully.` });
             onClose();
         },
@@ -128,7 +124,7 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
                     {form.formState.errors.session_2 && <p className="text-sm text-destructive">{form.formState.errors.session_2.message}</p>}
                 </div>
                  <div className="space-y-2">
-                    <Label htmlFor="parent_seats">Total Parent Seats Capacity</Label>
+                    <Label htmlFor="parent_seats">Extra Guest Seats (per session)</Label>
                     <Input id="parent_seats" type="number" {...form.register('parent_seats')} />
                     {form.formState.errors.parent_seats && <p className="text-sm text-destructive">{form.formState.errors.parent_seats.message}</p>}
                 </div>
@@ -181,29 +177,36 @@ const CeremonyForm = ({ ceremony, onClose }: { ceremony?: ConvocationCeremony | 
 };
 
 
+/** Of all sessions */
+const seatsOf = (c: ConvocationCeremony) => Number(c.student_seats) + (Number(c.session_count) > 1 ? Number(c.session_2) : 0);
+const bookingOf = (c: ConvocationCeremony) => (String(c.accept_booking) === '1' ? 'Open' : 'Closed');
+
+const PAGE_PATH = '/admin/manage/convocation-ceremonies';
+
+/** The next ceremony, or the last one held when none is planned. Expects the newest first. */
+const defaultCeremony = (newestFirst: ConvocationCeremony[]) => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    return newestFirst.filter((c) => c.held_on.slice(0, 10) >= today).pop() ?? newestFirst[0];
+};
+
 export default function ManageConvocationCeremoniesPage() {
     const queryClient = useQueryClient();
+    const router = useRouter();
+    const ceremonyId = useSearchParams().get('ceremonyId');
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [selectedCeremony, setSelectedCeremony] = useState<ConvocationCeremony | null>(null);
     const [ceremonyToDelete, setCeremonyToDelete] = useState<ConvocationCeremony | null>(null);
     const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
     const [ceremonyForUpload, setCeremonyForUpload] = useState<ConvocationCeremony | null>(null);
 
-    const { data: ceremonies, isLoading, isError, error } = useQuery<ConvocationCeremony[]>({
+    const ceremonies = useQuery<ConvocationCeremony[]>({
         queryKey: ['convocationCeremonies'],
         queryFn: getConvocationCeremonies,
     });
     
-    const deleteMutation = useMutation({
-        mutationFn: deleteConvocationCeremony,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
-            toast({ title: 'Success', description: 'Ceremony deleted successfully.' });
-        },
-        onError: (error: Error) => toast({ variant: 'destructive', title: 'Error', description: error.message }),
-        onSettled: () => setCeremonyToDelete(null),
-    });
-    
+    const rows = useMemo(() => ceremonies.data && [...ceremonies.data].sort((a, b) => b.held_on.localeCompare(a.held_on)), [ceremonies.data]);
+    const shown = rows && (rows.find((c) => String(c.id) === ceremonyId) ?? defaultCeremony(rows));
+
     const handleCreate = () => {
         setSelectedCeremony(null);
         setIsFormOpen(true);
@@ -214,8 +217,29 @@ export default function ManageConvocationCeremoniesPage() {
         setIsFormOpen(true);
     };
 
+    const columns: DataTableColumn<ConvocationCeremony>[] = [
+        { key: 'name', header: 'Event', cell: (c) => <span className={c === shown ? 'font-semibold text-primary' : 'font-medium'}>{c.convocation_name}</span>, sortValue: (c) => c.convocation_name },
+        { key: 'date', header: 'Date', cell: (c) => <span className="whitespace-nowrap">{c.held_on?.slice(0, 10)}</span>, sortValue: (c) => c.held_on },
+        { key: 'cutoff', header: 'List cutoff', cell: (c) => <span className="whitespace-nowrap">{c.list_cutoff_at?.slice(0, 10) ?? 'Not set'}</span>, optional: 'hidden' },
+        { key: 'finalized', header: 'Student list', cell: (c) => <StatusBadge status={c.list_finalized_at ? 'Finalized' : 'Not finalized'} tone={c.list_finalized_at ? 'success' : 'neutral'} />, optional: 'shown' },
+        { key: 'sessions', header: 'Sessions', align: 'right', cell: (c) => c.session_count, optional: 'hidden' },
+        { key: 'seats', header: 'Student seats', align: 'right', cell: (c) => seatsOf(c).toLocaleString(), sortValue: seatsOf, optional: 'shown' },
+        { key: 'price', header: 'Parent seat (LKR)', align: 'right', cell: (c) => Number(c.parent_seat_price || 750).toLocaleString(), optional: 'hidden' },
+        { key: 'tokens', header: 'Tokens', align: 'right', cell: (c) => c.refreshment_tokens || '0', optional: 'hidden' },
+        { key: 'booking', header: 'Booking', cell: (c) => <StatusBadge status={bookingOf(c)} tone={bookingOf(c) === 'Open' ? 'success' : 'neutral'} /> },
+        {
+            key: 'actions', header: 'Actions', align: 'right',
+            cell: (c) => (
+                <RowButtons>
+                    <RowButton label={`Edit ${c.convocation_name}`} icon={Edit} onClick={() => handleEdit(c)} />
+                    <RowButton label={`Delete ${c.convocation_name}`} icon={Trash2} destructive onClick={() => setCeremonyToDelete(c)} />
+                </RowButtons>
+            ),
+        },
+    ];
+
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
+        <div className="p-4 md:p-8 space-y-8 pb-20">
             <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -237,133 +261,44 @@ export default function ManageConvocationCeremoniesPage() {
                 convocationName={ceremonyForUpload?.convocation_name || ''}
             />
 
-            <AlertDialog open={!!ceremonyToDelete} onOpenChange={() => setCeremonyToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>This will permanently delete "{ceremonyToDelete?.convocation_name}".</AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(ceremonyToDelete!.id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={ceremonyToDelete !== null} onOpenChange={(open) => !open && setCeremonyToDelete(null)}
+                title="Delete this ceremony?" description={`"${ceremonyToDelete?.convocation_name}" is deleted for good.`}
+                confirmLabel="Delete ceremony" destructive
+                onConfirm={async () => {
+                    await deleteConvocationCeremony(ceremonyToDelete!.id);
+                    queryClient.invalidateQueries({ queryKey: ['convocationCeremonies'] });
+                    toast({ title: 'Ceremony deleted' });
+                }} />
 
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                    <h1 className="text-3xl font-headline font-semibold">Manage Convocation Ceremonies</h1>
-                    <p className="text-muted-foreground">View, create, and manage convocation events.</p>
-                </div>
-                <Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add New Ceremony</Button>
-            </header>
+            <PageHeader title="Convocation Ceremonies" description="Bookings, student list and certificates of each convocation."
+                actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add Ceremony</Button>} />
 
-            <Card className="shadow-lg">
-                <CardHeader>
-                    <CardTitle>All Ceremonies</CardTitle>
-                    <CardDescription>{isLoading ? "Loading..." : `${ceremonies?.length || 0} ceremonies found.`}</CardDescription>
-                </CardHeader>
-                <CardContent>
-                     {isLoading ? (
-                        <div className="space-y-2">
-                            <Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" />
-                        </div>
-                    ) : isError ? (
-                         <div className="p-4 text-destructive"><AlertTriangle className="inline-block mr-2" />Error: {(error as Error).message}</div>
-                    ) : (
-                        <div className="relative w-full overflow-auto border rounded-lg">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Event Name</TableHead>
-                                        <TableHead>Date</TableHead>
-                                        <TableHead>List Cutoff</TableHead>
-                                        <TableHead>Finalized</TableHead>
-                                        <TableHead>Sessions</TableHead>
-                                        <TableHead>Student Seats</TableHead>
-                                        <TableHead>Parent Seat Price</TableHead>
-                                        <TableHead>Refreshment Tokens</TableHead>
-                                        <TableHead>Booking Status</TableHead>
-                                        <TableHead className="text-right">Actions</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {ceremonies && ceremonies.length > 0 ? (
-                                        ceremonies.map(c => (
-                                            <TableRow key={c.id}>
-                                                <TableCell className="font-medium">{c.convocation_name}</TableCell>
-                                                <TableCell>{format(new Date(c.held_on), 'PPP')}</TableCell>
-                                                <TableCell>
-                                                    {c.list_cutoff_at ? (
-                                                        <div className="flex flex-col">
-                                                            <span>{format(new Date(c.list_cutoff_at.replace(' ', 'T')), 'PPP')}</span>
-                                                        </div>
-                                                    ) : <span className="text-muted-foreground">Not set</span>}
-                                                </TableCell>
-                                                <TableCell>
-                                                    {c.list_finalized_at ? (
-                                                        <div className="flex flex-col">
-                                                            <span>{format(new Date(c.list_finalized_at.replace(' ', 'T')), 'PPP')}</span>
-                                                            <span className="text-xs text-muted-foreground">{format(new Date(c.list_finalized_at.replace(' ', 'T')), 'p')}</span>
-                                                        </div>
-                                                    ) : <span className="text-muted-foreground">Not finalized</span>}
-                                                </TableCell>
-                                                <TableCell>{c.session_count}</TableCell>
-                                                <TableCell>{c.student_seats}</TableCell>
-                                                <TableCell>LKR {Number(c.parent_seat_price || 750).toLocaleString()}</TableCell>
-                                                <TableCell>{c.refreshment_tokens || '0'}</TableCell>
-                                                <TableCell>
-                                                    <Badge variant={String(c.accept_booking) === '1' ? 'default' : 'secondary'}>
-                                                        {String(c.accept_booking) === '1' ? 'Open' : 'Closed'}
-                                                    </Badge>
-                                                </TableCell>
-                                                <TableCell className="text-right space-x-1">
-                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation?ceremonyId=${c.id}`}>
-                                                            <Users className="mr-2 h-4 w-4" /> Registrations
-                                                        </Link>
-                                                    </Button>
-                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation-generate?ceremonyId=${c.id}`}>
-                                                            <Award className="mr-2 h-4 w-4" /> Generate
-                                                        </Link>
-                                                    </Button>
-                                                     <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation-ceremonies/${c.id}`}>
-                                                            <Package className="mr-2 h-4 w-4" /> Packages
-                                                        </Link>
-                                                    </Button>
-                                                    <Button asChild variant="outline" size="sm">
-                                                        <Link href={`/admin/manage/convocation-medals?ceremonyId=${c.id}`}>
-                                                            <Medal className="mr-2 h-4 w-4" /> Medals
-                                                        </Link>
-                                                    </Button>
-                                                    <FinalReportButton convocationId={String(c.id)} sessionCount={Number(c.session_count)} />
-                                                    <FinalizeListButton convocationId={String(c.id)} finalizedAt={c.list_finalized_at} />
-                                                    <Button variant="outline" size="sm" onClick={() => {
-                                                        setCeremonyForUpload(c);
-                                                        setIsUploadDialogOpen(true);
-                                                    }}>
-                                                        <FileUp className="mr-2 h-4 w-4" /> CSV Upload
-                                                    </Button>
-                                                    <Button variant="ghost" size="icon" onClick={() => handleEdit(c)}><Edit className="h-4 w-4"/></Button>
-                                                    <Button variant="ghost" size="icon" className="text-destructive" onClick={() => setCeremonyToDelete(c)}><Trash2 className="h-4 w-4"/></Button>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))
-                                    ) : (
-                                        <TableRow>
-                                            <TableCell colSpan={10} className="text-center h-24">No ceremonies found.</TableCell>
-                                        </TableRow>
-                                    )}
-                                </TableBody>
-                            </Table>
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
+            {shown && (
+                <CeremonyPanel key={shown.id} ceremony={shown} onEdit={() => handleEdit(shown)}
+                    onUpload={() => { setCeremonyForUpload(shown); setIsUploadDialogOpen(true); }} />
+            )}
+
+            <div className="space-y-3">
+            <div>
+                <h2 className="text-lg font-semibold">All ceremonies</h2>
+                <p className="text-sm text-muted-foreground">Click a ceremony to show it above.</p>
+            </div>
+            <DataTable
+                rows={rows}
+                columns={columns}
+                getRowId={(c) => String(c.id)}
+                rowAction={(c) => () => router.push(`${PAGE_PATH}?ceremonyId=${c.id}`)}
+                saveColumnsAs="convocation-ceremonies"
+                loading={ceremonies.isPending}
+                error={ceremonies.error?.message}
+                onRetry={ceremonies.refetch}
+                searchText={(c) => c.convocation_name}
+                searchPlaceholder="Search by name"
+                filters={[{ key: 'booking', label: 'Booking', value: bookingOf, options: ['Open', 'Closed'] }]}
+                emptyTitle="No ceremonies yet"
+                emptyDescription="Use Add Ceremony to add the first one."
+            />
+            </div>
         </div>
     );
 }

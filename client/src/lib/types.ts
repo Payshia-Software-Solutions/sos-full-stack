@@ -166,9 +166,21 @@ export type CreateChatMessageClientPayload = {
   attachments?: Attachment[];
 };
 
+/** One row of the student search */
 export interface StudentSearchResult {
+  username: string;
   student_id: string;
   full_name: string;
+  nic: string | null;
+  phone: string | null;
+  email: string | null;
+  city: string | null;
+  status: string;
+  userlevel: string;
+  /** Batch codes, the newest first */
+  courses: string | null;
+  /** The whole search text is the number, NIC, phone or email of this student */
+  exact: boolean;
 }
 
 export interface UserFullDetails {
@@ -373,14 +385,6 @@ export interface ConvocationCourse {
   course_code: string;
 }
 
-export interface FilteredConvocationRegistration {
-  registration_id: string;
-  reference_number: string;
-  student_number: string;
-  course_id: string;
-  ceremony_number: string;
-}
-
 export interface CeylonPharmacyInfo {
     title: string;
     userName: string;
@@ -528,9 +532,29 @@ export interface FullStudentData {
 // --- End Types for Find Student Page ---
 
 
+/** A course that a booked student completed but did not book */
+export interface EligibleConvocationCourse {
+  registration_id: string;
+  reference_number: string;
+  student_number: string;
+  student_name: string | null;
+  session: string | number;
+  ceremony_number: string | null;
+  package_name: string | null;
+  /** The package of the booking includes the course */
+  in_package: boolean;
+  booked_course_ids: string[];
+  course_id: string;
+  course_name: string;
+  /** Completed batches of the course */
+  batches: { course_code: string; name: string }[];
+}
+
 export interface UpdateConvocationCoursesPayload {
   registrationId: string;
-  courseIds: number[];
+  courseIds: (number | string)[];
+  /** The batch to use for a course that has more than one */
+  batchCodes?: string[];
 }
 
 export interface UpdateCertificateOrderCoursesPayload {
@@ -1317,6 +1341,14 @@ export interface WinPharmaSubmission {
   date_time: string;
   attempt: number;
   grade_status: string; // "Pending", "Completed", etc.
+  grade?: string | number;
+  /** Ids of common reasons with commas between them, or free text on old records. */
+  reason?: string | null;
+  recorrection_count?: number;
+  update_by?: string | null;
+  update_at?: string | null;
+  /** Only in lists. */
+  resource_title?: string | null;
   payment_status: string;
 }
 

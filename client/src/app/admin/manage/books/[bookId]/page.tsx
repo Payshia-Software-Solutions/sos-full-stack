@@ -9,19 +9,15 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from '@/hooks/use-toast';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { AlertTriangle, Book, PlusCircle, Loader2, ArrowLeft, Edit, Trash2 } from 'lucide-react';
+import { ConfirmDialog, DataTable, PageHeader, RowButton, RowButtons, type DataTableColumn } from '@/components/admin/ui';
+import { PlusCircle, Loader2, Edit, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getChaptersByBook, createChapter, updateChapter, deleteChapter, getBookById } from '@/lib/actions/books';
 import type { Chapter, CreateChapterPayload, Book, UpdateChapterPayload } from '@/lib/types';
-import { format } from 'date-fns';
 import { useAuth } from '@/contexts/AuthContext';
 import Link from 'next/link';
 
@@ -121,20 +117,10 @@ export default function BookChaptersPage() {
         enabled: !!bookId,
     });
     
-    const { data: chapters, isLoading: isLoadingChapters, isError, error } = useQuery<Chapter[]>({
+    const chapters = useQuery<Chapter[]>({
         queryKey: ['chapters', bookId],
         queryFn: () => getChaptersByBook(bookId),
         enabled: !!bookId,
-    });
-
-    const deleteMutation = useMutation({
-        mutationFn: (chapterId: string) => deleteChapter(chapterId),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['chapters', bookId] });
-            toast({ title: 'Success', description: 'Chapter deleted successfully.' });
-        },
-        onError: (error: Error) => toast({ variant: 'destructive', title: 'Error', description: error.message }),
-        onSettled: () => setChapterToDelete(null),
     });
 
     const handleCreate = () => {
@@ -147,14 +133,28 @@ export default function BookChaptersPage() {
         setIsFormOpen(true);
     }
 
-    const handleRowClick = (chapterId: string) => {
-        router.push(`/admin/manage/books/${bookId}/chapters/${chapterId}`);
-    };
+    const chapterPath = (chapter: Chapter) => `/admin/manage/books/${bookId}/chapters/${chapter.chapter_id}`;
 
-    const isLoading = isLoadingBook || isLoadingChapters;
+    const columns: DataTableColumn<Chapter>[] = [
+        { key: "number", header: "Chapter", cell: (chapter) => chapter.chapter_number, sortValue: (chapter) => chapter.chapter_number },
+        {
+            key: "title", header: "Title", sortValue: (chapter) => chapter.chapter_title,
+            cell: (chapter) => <Link href={chapterPath(chapter)} className="font-medium hover:text-primary hover:underline">{chapter.chapter_title}</Link>,
+        },
+        { key: "created", header: "Created", cell: (chapter) => <span className="whitespace-nowrap">{chapter.created_at?.slice(0, 10)}</span>, sortValue: (chapter) => chapter.created_at },
+        {
+            key: "actions", header: "Actions", align: "right",
+            cell: (chapter) => (
+                <RowButtons>
+                    <RowButton label={`Edit ${chapter.chapter_title}`} icon={Edit} onClick={() => handleEdit(chapter)} />
+                    <RowButton label={`Delete ${chapter.chapter_title}`} icon={Trash2} destructive onClick={() => setChapterToDelete(chapter)} />
+                </RowButtons>
+            ),
+        },
+    ];
 
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
+        <div className="p-4 md:p-8 space-y-8 pb-20">
             <Dialog open={isFormOpen} onOpenChange={setIsFormOpen}>
                 <DialogContent>
                     <DialogHeader>
@@ -167,102 +167,31 @@ export default function BookChaptersPage() {
                 </DialogContent>
             </Dialog>
 
-             <AlertDialog open={!!chapterToDelete} onOpenChange={() => setChapterToDelete(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will permanently delete the chapter "{chapterToDelete?.chapter_title}". This action cannot be undone.
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={deleteMutation.isPending}>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => deleteMutation.mutate(chapterToDelete!.chapter_id)} disabled={deleteMutation.isPending}>
-                            {deleteMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : null}
-                            Delete
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={chapterToDelete !== null} onOpenChange={(open) => !open && setChapterToDelete(null)}
+                title="Delete this chapter?" description={`"${chapterToDelete?.chapter_title}" is deleted for good.`}
+                confirmLabel="Delete chapter" destructive
+                onConfirm={async () => {
+                    await deleteChapter(chapterToDelete!.chapter_id);
+                    queryClient.invalidateQueries({ queryKey: ['chapters', bookId] });
+                    toast({ title: 'Chapter deleted' });
+                }} />
 
+            <PageHeader title={isLoadingBook ? <Skeleton className="h-9 w-64" /> : book?.book_name ?? "Book"} description="The chapters of this book."
+                actions={<Button onClick={handleCreate}><PlusCircle className="mr-2 h-4 w-4" /> Add Chapter</Button>} />
 
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                     <Button variant="ghost" onClick={() => router.push('/admin/manage/bnf')} className="-ml-4">
-                        <ArrowLeft className="mr-2 h-4 w-4"/> Back to Books
-                    </Button>
-                    <h1 className="text-3xl font-headline font-semibold mt-2">
-                        {isLoadingBook ? <Skeleton className="h-8 w-64" /> : `Chapters for "${book?.book_name}"`}
-                    </h1>
-                </div>
-                <Button onClick={handleCreate}>
-                    <PlusCircle className="mr-2 h-4 w-4" /> Add New Chapter
-                </Button>
-            </header>
-
-             <Card className="shadow-lg">
-                <CardHeader>
-                    <CardTitle>Chapter Index</CardTitle>
-                    <CardDescription>A list of all chapters in this book.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                    {isError ? (
-                         <Alert variant="destructive">
-                            <AlertTriangle className="h-4 w-4" />
-                            <AlertTitle>Error Loading Chapters</AlertTitle>
-                            <AlertDescription>{(error as Error).message}</AlertDescription>
-                        </Alert>
-                    ) : (
-                    <div className="relative w-full overflow-auto border rounded-lg">
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Chapter #</TableHead>
-                                    <TableHead>Title</TableHead>
-                                    <TableHead>Created At</TableHead>
-                                    <TableHead className="text-right">Actions</TableHead>
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {isLoading ? (
-                                    [...Array(3)].map((_, i) => (
-                                        <TableRow key={i}>
-                                            <TableCell><Skeleton className="h-4 w-12" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-48" /></TableCell>
-                                            <TableCell><Skeleton className="h-4 w-32" /></TableCell>
-                                            <TableCell className="text-right"><Skeleton className="h-8 w-20 ml-auto" /></TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : chapters && chapters.length > 0 ? (
-                                    chapters.map(chapter => (
-                                        <TableRow key={chapter.chapter_id} onClick={() => handleRowClick(chapter.chapter_id)} className="cursor-pointer">
-                                            <TableCell className="font-medium">{chapter.chapter_number}</TableCell>
-                                            <TableCell>{chapter.chapter_title}</TableCell>
-                                            <TableCell>{format(new Date(chapter.created_at), 'PPP')}</TableCell>
-                                            <TableCell className="text-right space-x-1" onClick={(e) => e.stopPropagation()}>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => handleEdit(chapter)}>
-                                                    <Edit className="h-4 w-4" />
-                                                </Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" onClick={() => setChapterToDelete(chapter)}>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))
-                                ) : (
-                                    <TableRow>
-                                        <TableCell colSpan={4} className="text-center h-24">
-                                            No chapters found for this book yet.
-                                        </TableCell>
-                                    </TableRow>
-                                )}
-                            </TableBody>
-                        </Table>
-                    </div>
-                    )}
-                </CardContent>
-            </Card>
+            <DataTable
+                rows={chapters.data}
+                columns={columns}
+                getRowId={(chapter) => String(chapter.chapter_id)}
+                rowAction={(chapter) => () => router.push(chapterPath(chapter))}
+                loading={chapters.isPending}
+                error={chapters.error?.message}
+                onRetry={chapters.refetch}
+                searchText={(chapter) => `${chapter.chapter_number} ${chapter.chapter_title}`}
+                searchPlaceholder="Search by number or title"
+                emptyTitle="No chapters yet"
+                emptyDescription="Use Add Chapter to add the first one."
+            />
         </div>
     );
 }
-

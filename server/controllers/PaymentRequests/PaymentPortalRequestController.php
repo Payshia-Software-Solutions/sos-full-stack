@@ -21,6 +21,17 @@ class PaymentPortalRequestController
         echo json_encode($records);
     }
 
+    // One page of requests for the admin list, from the search, filter, sort and page in the URL
+    public function searchRecords()
+    {
+        echo json_encode($this->model->search($_GET));
+    }
+
+    public function getCounts()
+    {
+        echo json_encode($this->model->countByStatusAndReason());
+    }
+
     // Get a payment request by ID
     public function getRecordById($id)
     {

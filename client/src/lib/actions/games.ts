@@ -1274,8 +1274,12 @@ export async function deleteWinpharmaCommonReason(id: string | number): Promise<
     return response.json();
 }
 
-export async function getWinPharmaGraderPerformance(courseCode: string): Promise<any> {
-    const response = await fetch(`${QA_API_BASE_URL}/win_pharma_submission/performance/?courseCode=${courseCode}`);
+/** from and to are the days of grading (yyyy-MM-dd, both included). Leave one empty for no limit. */
+export async function getWinPharmaGraderPerformance(courseCode: string, from = '', to = ''): Promise<any> {
+    const query = new URLSearchParams({ courseCode });
+    if (from) query.set('from', from);
+    if (to) query.set('to', to);
+    const response = await fetch(`${QA_API_BASE_URL}/win_pharma_submission/performance/?${query}`);
     if (!response.ok) {
         throw new Error('Failed to fetch grader performance data');
     }

@@ -1,43 +1,57 @@
 
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getParentCourses, getBatches } from '@/lib/actions/courses';
 import { getStudentsByCourseCode } from '@/lib/actions/delivery';
 import { getStudentFullInfo } from '@/lib/actions/users';
 import { getGeneratedCertificatesByBatch } from '@/lib/actions/certificates';
 import type { ParentCourse, Batch, StudentInBatch, FullStudentData, GeneratedCertificateBatchInfo } from '@/lib/types';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { DataTable, EmptyState, FormField, PageHeader, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
+import { downloadCsv } from '@/lib/csv';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
-import { Search, FileDown, Loader2, CheckCircle, XCircle, AlertCircle, Info, Award, Phone, MapPin, Clock, Eye } from 'lucide-react';
+import { Download, Loader2 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { cn } from '@/lib/utils';
+
+type Enrollment = FullStudentData['studentEnrollments'][string];
+
+/** One cell of a student's full record. The cells of a row share one request, and only the page on screen is loaded. */
+function Detail({ student, batch, show }: {
+    student: StudentInBatch;
+    batch: string;
+    show: (detail: { info: FullStudentData['studentInfo']; enrollment: Enrollment | undefined }) => ReactNode;
+}) {
+    const { data, isPending } = useQuery<FullStudentData>({
+        queryKey: ['studentFullInfo', student.username],
+        queryFn: () => getStudentFullInfo(student.username),
+        staleTime: 1000 * 60 * 5,
+        retry: 1,
+        refetchOnWindowFocus: false,
+    });
+    if (isPending) return <Skeleton className="h-4 w-20 max-md:ml-auto" />;
+    if (!data) return <span className="text-muted-foreground">Not loaded</span>;
+    return show({ info: data.studentInfo, enrollment: Object.values(data.studentEnrollments).find((e) => e.course_code === batch) });
+}
+
+/** The criteria that the student has not met, with how far they are. */
+function Criteria({ criteria }: { criteria: Enrollment['criteria_details'] }) {
+    const open = criteria.filter((c) => !c.evaluation.completed);
+    if (open.length === 0) return <span className="text-muted-foreground">Nothing</span>;
+    return open.map((c) => (
+        <div key={c.id}>{c.list_name} <span className="tabular-nums text-muted-foreground">{c.evaluation.currentValue}/{c.evaluation.requiredValue}</span></div>
+    ));
+}
 
 export default function CourseCompletionReportPage() {
     const [selectedParentCourseId, setSelectedParentCourseId] = useState<string>('');
     const [selectedBatchCode, setSelectedBatchCode] = useState<string>('');
-    const [isReportViewed, setIsReportViewed] = useState(false);
-    const [searchTerm, setSearchTerm] = useState('');
-    const [currentPage, setCurrentPage] = useState(1);
-    const [itemsPerPage, setItemsPerPage] = useState(25);
     const [isExporting, setIsExporting] = useState(false);
     
-    const [studentDataMap, setStudentDataMap] = useState<Map<string, FullStudentData>>(new Map());
 
     const { data: parentCourses, isLoading: isLoadingParentCourses } = useQuery<ParentCourse[]>({
         queryKey: ['parentCoursesForReport'],
@@ -56,7 +70,7 @@ export default function CourseCompletionReportPage() {
         return allBatches.filter(b => b.parent_course_id === selectedParentCourseId);
     }, [allBatches, selectedParentCourseId]);
 
-    const { data: students, isLoading: isLoadingStudents, isError, error } = useQuery<StudentInBatch[]>({
+    const { data: students, isLoading: isLoadingStudents, error, refetch } = useQuery<StudentInBatch[]>({
         queryKey: ['studentsByBatchForReport', selectedBatchCode],
         queryFn: () => getStudentsByCourseCode(selectedBatchCode),
         enabled: !!selectedBatchCode,
@@ -79,76 +93,10 @@ export default function CourseCompletionReportPage() {
         return map;
     }, [batchCertificates]);
 
-    useEffect(() => {
-        setCurrentPage(1);
-        setIsReportViewed(false); // Reset view when batch changes
-    }, [selectedBatchCode]);
-
-    useEffect(() => {
-        setCurrentPage(1);
-    }, [searchTerm, itemsPerPage]);
-
-    const filteredStudents = useMemo(() => {
-        if (!students) return [];
-        const lower = searchTerm.toLowerCase();
-        return students.filter(s => 
-            s.username.toLowerCase().includes(lower) || 
-            s.full_name.toLowerCase().includes(lower)
-        );
-    }, [students, searchTerm]);
-
-    const totalPages = Math.ceil(filteredStudents.length / itemsPerPage);
-    const paginatedStudents = useMemo(() => {
-        return filteredStudents.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-    }, [filteredStudents, currentPage, itemsPerPage]);
-
-    const studentUsernamesToFetch = useMemo(() => {
-        return paginatedStudents
-            .map(s => s.username)
-            .filter(un => !studentDataMap.has(un));
-    }, [paginatedStudents, studentDataMap]);
-
-    const { isLoading: isLoadingDetails } = useQuery({
-        queryKey: ['batchCompletionDetails', studentUsernamesToFetch],
-        queryFn: async () => {
-            if (studentUsernamesToFetch.length === 0) return null;
-            const results: (FullStudentData | null)[] = [];
-            const chunkSize = 5;
-            for (let i = 0; i < studentUsernamesToFetch.length; i += chunkSize) {
-                const chunk = studentUsernamesToFetch.slice(i, i + chunkSize);
-                const chunkResults = await Promise.all(
-                    chunk.map(un => getStudentFullInfo(un).catch(() => null))
-                );
-                results.push(...chunkResults);
-            }
-            setStudentDataMap(prev => {
-                const newMap = new Map(prev);
-                results.forEach((data, index) => {
-                    if (data) newMap.set(studentUsernamesToFetch[index], data);
-                });
-                return newMap;
-            });
-            return true;
-        },
-        enabled: isReportViewed && studentUsernamesToFetch.length > 0,
-        refetchOnWindowFocus: false,
-    });
-
     const estimatedExportTime = useMemo(() => {
         if (!students?.length) return 0;
         return Math.ceil(students.length / 10) * 1.5;
     }, [students]);
-
-    const handlePageInputChange = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') {
-            const pageNum = parseInt(e.currentTarget.value, 10);
-            if (!isNaN(pageNum) && pageNum >= 1 && pageNum <= totalPages) {
-                setCurrentPage(pageNum);
-            } else {
-                 toast({ variant: 'destructive', title: 'Invalid Page', description: `Enter 1-${totalPages}` });
-            }
-        }
-    };
 
     const handleExport = async () => {
         if (!students || students.length === 0) {
@@ -210,19 +158,7 @@ export default function CourseCompletionReportPage() {
                 ];
             });
 
-            const csvContent = [
-                headers.join(','),
-                ...rows.map(row => row.map(val => `"${String(val || '').replace(/"/g, '""')}"`).join(','))
-            ].join('\n');
-
-            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement('a');
-            link.setAttribute('href', URL.createObjectURL(blob));
-            link.setAttribute('download', `Completion_Report_${selectedBatchCode}_${format(new Date(), 'yyyyMMdd')}.csv`);
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-
+            downloadCsv(`Completion_Report_${selectedBatchCode}_${format(new Date(), 'yyyyMMdd')}.csv`, headers.map((header, i) => [header, (row: unknown[]) => String(row[i] || '')]), rows);
             toast({ title: 'Export Successful', description: 'The report has been downloaded.' });
         } catch (err) {
             toast({ variant: 'destructive', title: 'Export Failed', description: 'Could not generate report.' });
@@ -231,258 +167,76 @@ export default function CourseCompletionReportPage() {
         }
     };
 
+    const columns: DataTableColumn<StudentInBatch>[] = [
+        { key: 'student', header: 'Student', cell: (s) => <span className="font-medium">{s.username}</span>, sortValue: (s) => s.username },
+        { key: 'name', header: 'Full name', cell: (s) => s.full_name, sortValue: (s) => s.full_name },
+        { key: 'phone', header: 'Phone', optional: 'shown', cell: (s) => <Detail student={s} batch={selectedBatchCode} show={({ info }) => [info.telephone_1, info.telephone_2].filter(Boolean).join(', ') || '-'} /> },
+        { key: 'address', header: 'Address', optional: 'hidden', cell: (s) => <Detail student={s} batch={selectedBatchCode} show={({ info }) => [info.address_line_1, info.city].filter(Boolean).join(', ') || '-'} /> },
+        {
+            key: 'documents', header: 'Documents', optional: 'shown',
+            cell: (s) => batchCertificatesMap.get(s.username)?.map((cert) => <div key={cert.certificate_id} className="whitespace-nowrap" title={cert.document_type}>{cert.certificate_id}</div>) ?? <span className="text-muted-foreground">None</span>,
+        },
+        {
+            key: 'grade', header: 'Average grade', align: 'right', optional: 'shown',
+            cell: (s) => <Detail student={s} batch={selectedBatchCode} show={({ enrollment }) => enrollment ? `${parseFloat(enrollment.assignment_grades.average_grade).toFixed(2)}%` : '-'} />,
+        },
+        {
+            key: 'status', header: 'Status',
+            cell: (s) => <Detail student={s} batch={selectedBatchCode} show={({ enrollment }) => enrollment?.certificate_eligibility ? <StatusBadge status="Completed" /> : <StatusBadge status="Incomplete" tone="warning" />} />,
+        },
+        {
+            key: 'criteria', header: 'Not met yet',
+            cell: (s) => <Detail student={s} batch={selectedBatchCode} show={({ enrollment }) => enrollment
+                ? <Criteria criteria={enrollment.criteria_details} />
+                : '-'} />,
+        },
+    ];
+
     return (
-        <div className="p-4 md:p-8 space-y-6 pb-20">
-            <header className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-                <div>
-                    <h1 className="text-3xl font-headline font-semibold">Course Completion Report</h1>
-                    <p className="text-muted-foreground">Monitor and export students' progress and issued certificates.</p>
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                    <Button onClick={handleExport} disabled={!selectedBatchCode || isExporting || isLoadingStudents}>
-                        {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
-                        {isExporting ? 'Preparing...' : 'Export Report (CSV)'}
-                    </Button>
-                    {selectedBatchCode && !isExporting && students && students.length > 0 && (
-                        <p className="text-[10px] text-muted-foreground flex items-center gap-1">
-                            <Clock className="h-3 w-3" /> Est. Time: {Math.ceil(estimatedExportTime)}s
-                        </p>
-                    )}
-                </div>
-            </header>
+        <div className="space-y-8 p-4 pb-20 md:p-8">
+            <PageHeader title="Course Completion Report" description="How far each student of a batch is, and which documents they got." />
 
-            <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Card className="shadow-lg">
-                    <CardHeader>
-                        <CardTitle className="text-lg">Step 1: Select Filters</CardTitle>
-                        <CardDescription>Choose a parent course then a specific batch.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="space-y-2">
-                            <Label>Parent Course</Label>
-                            <Select value={selectedParentCourseId} onValueChange={(val) => { setSelectedParentCourseId(val); setSelectedBatchCode(''); }}>
-                                <SelectTrigger><SelectValue placeholder={isLoadingParentCourses ? "Loading..." : "Choose Course..."} /></SelectTrigger>
-                                <SelectContent>
-                                    {parentCourses?.map(pc => <SelectItem key={pc.id} value={pc.id}>{pc.course_name}</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Batch (Course Code)</Label>
-                            <Select value={selectedBatchCode} onValueChange={setSelectedBatchCode} disabled={!selectedParentCourseId || isLoadingBatches}>
-                                <SelectTrigger><SelectValue placeholder={isLoadingBatches ? "Loading..." : "Choose Batch..."} /></SelectTrigger>
-                                <SelectContent>
-                                    {filteredBatches.map(b => <SelectItem key={b.id} value={b.courseCode}>{b.name} ({b.courseCode})</SelectItem>)}
-                                </SelectContent>
-                            </Select>
-                        </div>
-                        {selectedBatchCode && (
-                            <Button className="w-full mt-4" variant={isReportViewed ? "secondary" : "default"} onClick={() => setIsReportViewed(true)}>
-                                <Eye className="mr-2 h-4 w-4" />
-                                {isReportViewed ? "Refresh Detailed Report" : "View Detailed Report"}
-                            </Button>
-                        )}
-                    </CardContent>
-                </Card>
+            <div className="grid gap-4 sm:grid-cols-2 xl:max-w-4xl">
+                <FormField id="report-course" label="Course">
+                    <Select value={selectedParentCourseId} onValueChange={(val) => { setSelectedParentCourseId(val); setSelectedBatchCode(''); }}>
+                        <SelectTrigger id="report-course"><SelectValue placeholder={isLoadingParentCourses ? "Loading..." : "Select a course"} /></SelectTrigger>
+                        <SelectContent>
+                            {parentCourses?.map(pc => <SelectItem key={pc.id} value={pc.id}>{pc.course_name}</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </FormField>
+                <FormField id="report-batch" label="Batch">
+                    <Select value={selectedBatchCode} onValueChange={setSelectedBatchCode} disabled={!selectedParentCourseId || isLoadingBatches}>
+                        <SelectTrigger id="report-batch"><SelectValue placeholder={isLoadingBatches ? "Loading..." : "Select a batch"} /></SelectTrigger>
+                        <SelectContent>
+                            {filteredBatches.map(b => <SelectItem key={b.id} value={b.courseCode}>{b.name} ({b.courseCode})</SelectItem>)}
+                        </SelectContent>
+                    </Select>
+                </FormField>
+            </div>
 
-                <Card className="shadow-lg">
-                    <CardHeader>
-                        <CardTitle className="text-lg">Step 2: Refine Results</CardTitle>
-                        <CardDescription>Quick search and batch summary.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="space-y-2">
-                            <Label>Search Students</Label>
-                            <div className="relative">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <Input 
-                                    placeholder="Name or ID..." 
-                                    className="pl-10" 
-                                    value={searchTerm} 
-                                    onChange={(e) => setSearchTerm(e.target.value)}
-                                    disabled={!selectedBatchCode}
-                                />
-                            </div>
-                        </div>
-                        <div className="pt-4 flex items-center justify-between text-sm">
-                            <span className="text-muted-foreground font-medium">Batch Population:</span>
-                            <span className="font-bold">{isLoadingStudents ? "..." : (students?.length || 0)} Students</span>
-                        </div>
-                    </CardContent>
-                </Card>
-            </section>
-
-            {isReportViewed && selectedBatchCode && (
-                <Card className="shadow-lg border-primary/10 animate-in fade-in-50 duration-500">
-                    <CardHeader className="bg-muted/20">
-                        <CardTitle>Batch Completion Status: {selectedBatchCode}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="p-0">
-                        {isLoadingStudents || isLoadingBatchCerts ? (
-                            <div className="p-8 space-y-4"><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /><Skeleton className="h-12 w-full" /></div>
-                        ) : isError ? (
-                            <Alert variant="destructive" className="m-6"><AlertCircle className="h-4 w-4" /><AlertTitle>Data Load Error</AlertTitle><AlertDescription>{(error as Error).message}</AlertDescription></Alert>
-                        ) : (
-                            <div className="w-full overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead className="w-[120px]">Student ID</TableHead>
-                                            <TableHead>Full Name</TableHead>
-                                            <TableHead>Contact</TableHead>
-                                            <TableHead className="max-w-[150px]">Address</TableHead>
-                                            <TableHead>Generated Docs</TableHead>
-                                            <TableHead>Avg Grade</TableHead>
-                                            <TableHead className="w-[150px]">Status</TableHead>
-                                            <TableHead className="text-right pr-6">Eligibility Details</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {paginatedStudents.length > 0 ? paginatedStudents.map((s) => {
-                                            const data = studentDataMap.get(s.username);
-                                            const enrollment = data ? Object.values(data.studentEnrollments).find(e => e.course_code === selectedBatchCode) : null;
-                                            const isCompleted = enrollment?.certificate_eligibility || false;
-                                            const isRowLoading = isLoadingDetails && !data;
-                                            const issuedCerts = batchCertificatesMap.get(s.username) || [];
-
-                                            return (
-                                                <TableRow key={s.student_course_id}>
-                                                    <TableCell className="font-mono font-bold text-xs">{s.username}</TableCell>
-                                                    <TableCell className="text-xs font-medium">{s.full_name}</TableCell>
-                                                    <TableCell className="text-[10px]">
-                                                        {isRowLoading ? <Skeleton className="h-4 w-20" /> : 
-                                                         data ? (
-                                                            <div className="flex flex-col gap-0.5">
-                                                                <span className="flex items-center gap-1"><Phone className="h-2.5 w-2.5" />{data.studentInfo.telephone_1}</span>
-                                                                {data.studentInfo.telephone_2 && <span className="text-muted-foreground">{data.studentInfo.telephone_2}</span>}
-                                                            </div>
-                                                         ) : "N/A"}
-                                                    </TableCell>
-                                                    <TableCell className="text-[10px] max-w-[150px] truncate">
-                                                        {isRowLoading ? <Skeleton className="h-4 w-32" /> : 
-                                                         data ? (
-                                                            <div className="flex items-start gap-1">
-                                                                <MapPin className="h-2.5 w-2.5 shrink-0 mt-0.5" />
-                                                                <span className="truncate">{data.studentInfo.address_line_1}, {data.studentInfo.city}</span>
-                                                            </div>
-                                                         ) : "N/A"}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex flex-wrap gap-1">
-                                                            {issuedCerts.length > 0 ? (
-                                                                issuedCerts.map(cert => (
-                                                                    <TooltipProvider key={cert.certificate_id}>
-                                                                        <Tooltip>
-                                                                            <TooltipTrigger asChild>
-                                                                                <Badge variant="outline" className="h-5 px-1.5 text-[10px] gap-1 font-mono">
-                                                                                    <Award className="h-2.5 w-2.5 text-primary" />
-                                                                                    {cert.certificate_id}
-                                                                                </Badge>
-                                                                            </TooltipTrigger>
-                                                                            <TooltipContent>
-                                                                                <p className="text-xs font-bold">{cert.document_type}</p>
-                                                                                <p className="text-[10px] text-muted-foreground">ID: {cert.certificate_id}</p>
-                                                                            </TooltipContent>
-                                                                        </Tooltip>
-                                                                    </TooltipProvider>
-                                                                ))
-                                                            ) : (
-                                                                <span className="text-[10px] text-muted-foreground italic">None issued</span>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        {isRowLoading ? <Skeleton className="h-4 w-12" /> : 
-                                                         enrollment ? <span className="font-mono text-xs">{parseFloat(enrollment.assignment_grades.average_grade).toFixed(2)}%</span> : "N/A"}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        {isRowLoading ? <Skeleton className="h-6 w-24 rounded-full" /> : (
-                                                            <div className="flex items-center gap-2">
-                                                                <Badge variant={isCompleted ? "default" : "destructive"} className={cn("uppercase text-[10px]", isCompleted && "bg-green-600")}>
-                                                                    {isCompleted ? <CheckCircle className="mr-1 h-3 w-3" /> : <XCircle className="mr-1 h-3 w-3" />}
-                                                                    {isCompleted ? "Completed" : "Incomplete"}
-                                                                </Badge>
-                                                            </div>
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell className="text-right pr-6">
-                                                        {isRowLoading ? <Skeleton className="h-8 w-8 rounded-md ml-auto" /> : enrollment && (
-                                                            <TooltipProvider>
-                                                                <Tooltip>
-                                                                    <TooltipTrigger asChild>
-                                                                        <Button variant="ghost" size="sm" className="h-8 px-2 text-xs gap-1.5">
-                                                                            <Info className="h-3.5 w-3.5" />
-                                                                            {isCompleted ? "All Verified" : `${enrollment.criteria_details.filter(c => !c.evaluation.completed).length} Pending`}
-                                                                        </Button>
-                                                                    </TooltipTrigger>
-                                                                    <TooltipContent side="left" className="w-64 p-3">
-                                                                        <p className="font-bold text-xs mb-2 border-b pb-1">Criteria Verification</p>
-                                                                        <div className="space-y-1.5">
-                                                                            {enrollment.criteria_details.map(c => (
-                                                                                <div key={c.id} className="flex justify-between items-center text-[10px]">
-                                                                                    <span className={cn(c.evaluation.completed ? "text-green-600" : "text-destructive")}>
-                                                                                        {c.evaluation.completed ? "✓" : "×"} {c.list_name}
-                                                                                    </span>
-                                                                                    <span className="font-mono">{c.evaluation.currentValue}/{c.evaluation.requiredValue}</span>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    </TooltipContent>
-                                                                </Tooltip>
-                                                            </TooltipProvider>
-                                                        )}
-                                                    </TableCell>
-                                                </TableRow>
-                                            )
-                                        }) : (
-                                            <TableRow><TableCell colSpan={8} className="text-center h-32 text-muted-foreground italic">No students found.</TableCell></TableRow>
-                                        )}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        )}
-                    </CardContent>
-                    {totalPages > 0 && (
-                        <CardFooter className="flex flex-col-reverse items-center gap-y-4 gap-x-6 sm:flex-row sm:justify-between pt-6 border-t">
-                            <div className="text-sm text-muted-foreground">
-                                Total: {filteredStudents.length} students
-                            </div>
-                            <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-                                <div className="flex items-center space-x-2">
-                                    <Label htmlFor="rows-per-page" className="whitespace-nowrap text-sm font-normal">Rows</Label>
-                                    <Select
-                                        value={`${itemsPerPage}`}
-                                        onValueChange={(value) => setItemsPerPage(Number(value))}
-                                    >
-                                        <SelectTrigger id="rows-per-page" className="h-8 w-[70px]">
-                                            <SelectValue placeholder={`${itemsPerPage}`} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {[10, 25, 50, 100].map((pageSize) => (
-                                                <SelectItem key={pageSize} value={`${pageSize}`}>{pageSize}</SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                                <div className="flex items-center justify-center text-sm font-medium">
-                                    Page 
-                                    <Input
-                                        key={currentPage}
-                                        type="number"
-                                        defaultValue={currentPage}
-                                        onKeyDown={handlePageInputChange}
-                                        className="h-8 w-[200px] mx-2 text-center"
-                                    />
-                                    of {totalPages}
-                                </div>
-                                <div className="flex items-center space-x-2">
-                                    <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(p - 1, 1))} disabled={currentPage === 1}>Previous</Button>
-                                    <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(p + 1, totalPages))} disabled={currentPage === totalPages || totalPages === 0}>Next</Button>
-                                </div>
-                            </div>
-                        </CardFooter>
-                    )}
-                </Card>
+            {selectedBatchCode === '' ? (
+                <Card><EmptyState title="Select a course and a batch" description="The progress of its students shows here." /></Card>
+            ) : (
+                <DataTable
+                    key={selectedBatchCode}
+                    rows={students}
+                    columns={columns}
+                    getRowId={(s) => String(s.student_course_id)}
+                    saveColumnsAs="course-completion"
+                    loading={isLoadingStudents}
+                    error={error?.message}
+                    onRetry={refetch}
+                    searchText={(s) => `${s.username} ${s.full_name}`}
+                    searchPlaceholder="Search by student number or name"
+                    pageSize={25}
+                    toolbar={
+                        <Button variant="ghost" size="sm" className="h-9" onClick={handleExport} disabled={isExporting || isLoadingStudents || isLoadingBatchCerts || !students?.length} title={`Exports every student of the batch. Takes about ${Math.ceil(estimatedExportTime)} seconds.`}>
+                            {isExporting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}{isExporting ? 'Preparing' : 'Export all'}
+                        </Button>
+                    }
+                    emptyTitle="No students in this batch"
+                />
             )}
         </div>
     );

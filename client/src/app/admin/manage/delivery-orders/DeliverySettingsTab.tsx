@@ -2,29 +2,16 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
+import { ConfirmDialog, DataTable, EmptyState, RowButton, RowButtons, StatusBadge, type DataTableColumn } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Badge } from '@/components/ui/badge';
-import { Package, PlusCircle, Edit2, Trash2, Loader2, Save, X } from 'lucide-react';
+import { Package, PlusCircle, Edit2, Trash2, Loader2, Save } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/hooks/use-toast';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 
 import { getDeliverySettingsForCourse, createDeliverySetting, updateDeliverySetting, deleteDeliverySetting } from '@/lib/actions/delivery';
 import { getCourses } from '@/lib/actions/courses';
@@ -40,7 +27,8 @@ export default function DeliverySettingsTab() {
         staleTime: Infinity,
     });
 
-    const { data: settings, isLoading: isLoadingSettings } = useQuery<DeliverySetting[]>({
+    const [toDelete, setToDelete] = useState<DeliverySetting | null>(null);
+    const settings = useQuery<DeliverySetting[]>({
         queryKey: ['deliverySettings', selectedCourseCode],
         queryFn: () => getDeliverySettingsForCourse(selectedCourseCode),
         enabled: !!selectedCourseCode,
@@ -105,16 +93,22 @@ export default function DeliverySettingsTab() {
         }
     });
 
-    const deleteMutation = useMutation({
-        mutationFn: deleteDeliverySetting,
-        onSuccess: () => {
-            toast({ title: 'Success', description: 'Delivery package deleted.' });
-            queryClient.invalidateQueries({ queryKey: ['deliverySettings', selectedCourseCode] });
+    const statusOf = (setting: DeliverySetting) => (setting.is_active === '1' ? 'Active' : 'Inactive');
+
+    const columns: DataTableColumn<DeliverySetting>[] = [
+        { key: 'title', header: 'Title', cell: (setting) => <span className="font-medium">{setting.delivery_title}</span>, sortValue: (setting) => setting.delivery_title },
+        { key: 'price', header: 'Price (LKR)', align: 'right', cell: (setting) => parseFloat(setting.value).toLocaleString(), sortValue: (setting) => Number(setting.value) },
+        { key: 'status', header: 'Status', cell: (setting) => <StatusBadge status={statusOf(setting)} />, sortValue: statusOf },
+        {
+            key: 'actions', header: 'Actions', align: 'right',
+            cell: (setting) => (
+                <RowButtons>
+                    <RowButton label={`Edit ${setting.delivery_title}`} icon={Edit2} onClick={() => handleOpenEdit(setting)} />
+                    <RowButton label={`Delete ${setting.delivery_title}`} icon={Trash2} destructive onClick={() => setToDelete(setting)} />
+                </RowButtons>
+            ),
         },
-        onError: (error: Error) => {
-            toast({ variant: 'destructive', title: 'Error', description: error.message });
-        }
-    });
+    ];
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -201,90 +195,29 @@ export default function DeliverySettingsTab() {
             </div>
 
             {selectedCourseCode ? (
-                <Card className="shadow-lg">
-                    <CardHeader>
-                        <CardTitle>Delivery Packages</CardTitle>
-                        <CardDescription>Manage the delivery options available for students to order.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        {isLoadingSettings ? (
-                             <div className="space-y-2">
-                                <Skeleton className="h-12 w-full" />
-                                <Skeleton className="h-12 w-full" />
-                            </div>
-                        ) : settings && settings.length > 0 ? (
-                            <div className="border rounded-md overflow-hidden">
-                                <Table>
-                                    <TableHeader className="bg-muted/50">
-                                        <TableRow>
-                                            <TableHead>Title</TableHead>
-                                            <TableHead>Price (LKR)</TableHead>
-                                            <TableHead>Status</TableHead>
-                                            <TableHead className="text-right">Actions</TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {settings.map(setting => (
-                                            <TableRow key={setting.id}>
-                                                <TableCell className="font-medium">
-                                                    <div className="flex items-center gap-2">
-                                                        <Package className="w-4 h-4 text-muted-foreground" />
-                                                        {setting.delivery_title}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell>{parseFloat(setting.value).toLocaleString()}</TableCell>
-                                                <TableCell>
-                                                    {setting.is_active === '1' ? (
-                                                        <Badge className="bg-green-500">Active</Badge>
-                                                    ) : (
-                                                        <Badge variant="secondary">Inactive</Badge>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    <div className="flex justify-end gap-2">
-                                                        <Button variant="ghost" size="sm" onClick={() => handleOpenEdit(setting)}>
-                                                            <Edit2 className="w-4 h-4" />
-                                                        </Button>
-                                                        <AlertDialog>
-                                                            <AlertDialogTrigger asChild>
-                                                                <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10">
-                                                                    <Trash2 className="w-4 h-4" />
-                                                                </Button>
-                                                            </AlertDialogTrigger>
-                                                            <AlertDialogContent>
-                                                                <AlertDialogHeader>
-                                                                    <AlertDialogTitle>Delete Package?</AlertDialogTitle>
-                                                                    <AlertDialogDescription>This will permanently remove the delivery package option. Existing orders will not be affected.</AlertDialogDescription>
-                                                                </AlertDialogHeader>
-                                                                <AlertDialogFooter>
-                                                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                                    <AlertDialogAction onClick={() => deleteMutation.mutate(setting.id)} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Delete</AlertDialogAction>
-                                                                </AlertDialogFooter>
-                                                            </AlertDialogContent>
-                                                        </AlertDialog>
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
-                        ) : (
-                            <div className="text-center py-12 text-muted-foreground bg-muted/20 rounded-md border border-dashed">
-                                <Package className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                                <p>No delivery packages found for this course.</p>
-                                <Button variant="link" onClick={handleOpenCreate}>Create one now</Button>
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
+                <DataTable
+                    key={selectedCourseCode}
+                    rows={settings.data}
+                    columns={columns}
+                    getRowId={(setting) => String(setting.id)}
+                    rowAction={(setting) => () => handleOpenEdit(setting)}
+                    loading={settings.isPending}
+                    error={settings.error?.message}
+                    onRetry={settings.refetch}
+                    emptyTitle="No delivery packages for this course"
+                    emptyDescription="Use Add Package to add the first one."
+                />
             ) : (
-                <div className="text-center py-16 text-muted-foreground bg-muted/10 rounded-md border border-dashed">
-                    <Package className="w-12 h-12 mx-auto mb-4 opacity-20" />
-                    <p className="text-lg font-medium text-foreground">Select a course</p>
-                    <p>Choose a course from the dropdown above to view and manage its delivery packages.</p>
-                </div>
+                <Card><EmptyState title="Select a course" description="Its delivery packages show here." icon={Package} /></Card>
             )}
+            <ConfirmDialog open={toDelete !== null} onOpenChange={(open) => !open && setToDelete(null)}
+                title="Delete this package?" description={`Students can no longer order "${toDelete?.delivery_title}". Existing orders do not change.`}
+                confirmLabel="Delete package" destructive
+                onConfirm={async () => {
+                    await deleteDeliverySetting(toDelete!.id);
+                    queryClient.invalidateQueries({ queryKey: ['deliverySettings', selectedCourseCode] });
+                    toast({ title: 'Package deleted' });
+                }} />
         </div>
     );
 }

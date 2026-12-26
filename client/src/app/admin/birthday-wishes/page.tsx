@@ -371,7 +371,7 @@ export default function BirthdayWishesPage() {
     ];
 
     return (
-        <div className="p-4 md:p-8 space-y-8 pb-20 w-full max-w-[1600px] mx-auto">
+        <div className="p-4 md:p-8 space-y-8 pb-20 w-full">
             <header className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                 <div className="space-y-1">
                     <h1 className="text-4xl font-headline font-bold flex items-center gap-3 tracking-tight">

@@ -25,7 +25,8 @@ import {
   CreditCard
 } from 'lucide-react';
 import { useTranslation } from '@/context/language-context';
-import { uploadPaymentSlip, lookupStudentByReference } from '@/app/actions';
+import { lookupStudentByReference } from '@/app/actions';
+import { uploadPaymentSlip } from '@/lib/payment-slip';
 import { BankInfoDialog } from '@/components/bank-info-dialog';
 
 interface StudentInfo {
@@ -134,7 +135,7 @@ function PaymentPortalContent() {
       fd.append('paymentReason', 'course');
       fd.append('slip', slipFile);
 
-      const res = await uploadPaymentSlip(null, fd);
+      const res = await uploadPaymentSlip(fd);
       if (res.success) {
         setSubmitSuccess(true);
       } else {

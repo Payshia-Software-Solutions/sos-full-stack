@@ -1,23 +1,27 @@
-
 "use client";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Ticket, Wrench, MoreHorizontal } from "lucide-react";
+import { Gauge, Sparkles, Ticket, LayoutGrid, MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAdminAccess } from "@/hooks/use-admin-access";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useMobileDetailActive } from '@/contexts/MobileDetailActiveContext';
 
+const APPS_PATH = "/admin/manage";
+
 const navItems = [
-  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/admin/dashboard", label: "Dashboard", icon: Gauge },
+  { href: "/admin/ai-assistant", label: "AI", icon: Sparkles },
   { href: "/admin/tickets", label: "Tickets", icon: Ticket },
-  { href: "/admin/manage", label: "Manage", icon: Wrench },
+  { href: APPS_PATH, label: "Apps", icon: LayoutGrid },
   { href: "/admin/more", label: "More", icon: MoreHorizontal },
 ];
 
 export function AdminBottomDock() {
   const pathname = usePathname();
   const isMobile = useIsMobile();
+  const { can } = useAdminAccess();
   const { isMobileDetailActive } = useMobileDetailActive();
 
   // Hide the BottomDock if not on mobile or if a mobile detail view is active
@@ -25,42 +29,34 @@ export function AdminBottomDock() {
     return null;
   }
 
-  return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t">
-      <div className="relative flex justify-around items-center h-16">
-        {navItems.map((item) => {
-          const currentItemIsActive = item.href === '/admin/dashboard'
-              ? pathname === item.href
-              : pathname.startsWith(item.href);
+  const items = navItems.filter((item) => can(item.href));
+  // Every page without its own item, such as Find Student, is opened from Apps
+  const current = items.find(({ href }) => pathname === href || pathname.startsWith(`${href}/`))?.href ?? APPS_PATH;
 
+  return (
+    <nav aria-label="Main menu" data-bottom-dock className="fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
+      <ul className="flex h-16">
+        {items.map(({ href, label, icon: Icon }) => {
+          const isActive = href === current;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={cn(
-                "flex flex-col items-center justify-center text-xs font-medium w-full p-1 transition-all duration-300 ease-in-out focus:outline-none h-full",
-                currentItemIsActive ? "text-primary -translate-y-3" : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <div className={cn(
-                "flex items-center justify-center transition-all duration-300 ease-in-out mb-1",
-                 currentItemIsActive ? "w-14 h-14 bg-primary text-primary-foreground rounded-2xl shadow-lg" : "w-8 h-8"
-              )}>
-                <item.icon className="h-6 w-6" />
-              </div>
-              <span className={cn(
-                  "relative text-[11px]",
-                  currentItemIsActive && "font-bold"
-              )}>
-                {item.label}
-                 {currentItemIsActive && (
-                  <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-4 h-[3px] bg-primary rounded-full" />
+            <li key={href} className="min-w-0 flex-1">
+              <Link
+                href={href}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex h-full flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 )}
-              </span>
-            </Link>
+              >
+                <span className={cn("flex h-7 w-14 items-center justify-center rounded-full transition-colors", isActive && "bg-primary/10")}>
+                  <Icon className="h-5 w-5" aria-hidden />
+                </span>
+                {label}
+              </Link>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </nav>
   );
 }

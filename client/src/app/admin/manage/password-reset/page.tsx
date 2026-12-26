@@ -12,17 +12,7 @@ import { Search, Loader2, AlertTriangle, User, Mail, Phone, KeyRound, Send } fro
 import { toast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
+import { useConfirm } from '@/components/admin/ui';
 
 
 // Minimal type for this page
@@ -75,67 +65,50 @@ export default function PasswordResetPage() {
         }
     };
 
-    const handleResetPassword = async () => {
-        if (!newPassword || newPassword.length < 6) {
-            toast({ variant: 'destructive', title: 'Error', description: 'Please enter a password with at least 6 characters.' });
-            return;
-        }
-        
-        try {
-            const response = await fetch(`${LMS_API_URL}/password-reset/admin-reset`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    student_number: studentData?.studentInfo.student_id,
-                    new_password: newPassword,
-                }),
-            });
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(data.message || 'Failed to reset password.');
-            }
+    const { confirm, confirmDialog } = useConfirm();
 
-            toast({
-                title: 'Password Reset Successful',
-                description: `The password for ${studentData?.studentInfo.full_name} has been updated.`,
-            });
-            setNewPassword('');
-        } catch (err: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Reset Failed',
-                description: err.message || 'Could not update password.',
-            });
+    const handleResetPassword = async () => {
+        if (newPassword.length < 6) throw new Error('The password must have at least 6 characters.');
+
+        const response = await fetch(`${LMS_API_URL}/password-reset/admin-reset`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                student_number: studentData?.studentInfo.student_id,
+                new_password: newPassword,
+            }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.message || 'Failed to reset password.');
         }
+
+        toast({
+            title: 'Password Reset Successful',
+            description: `The password for ${studentData?.studentInfo.full_name} has been updated.`,
+        });
+        setNewPassword('');
     };
 
     const handleSendResetLink = async () => {
         if (!studentData) return;
-        
-        try {
-            const response = await fetch(`${LMS_API_URL}/password-reset/request-otp`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    identifier: studentData.studentInfo.student_id,
-                }),
-            });
-            const data = await response.json();
-            if (!response.ok) {
-                throw new Error(data.message || 'Failed to send OTP.');
-            }
 
-            toast({
-                title: 'Reset OTP Sent',
-                description: `A password reset OTP has been sent to ${studentData.studentInfo.full_name} (${data.masked_phone || 'registered phone'}).`,
-            });
-        } catch (err: any) {
-            toast({
-                variant: 'destructive',
-                title: 'Failed to Send',
-                description: err.message || 'Could not send reset OTP.',
-            });
+        const response = await fetch(`${LMS_API_URL}/password-reset/request-otp`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                identifier: studentData.studentInfo.student_id,
+            }),
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.message || 'Failed to send OTP.');
         }
+
+        toast({
+            title: 'Reset OTP Sent',
+            description: `A password reset OTP has been sent to ${studentData.studentInfo.full_name} (${data.masked_phone || 'registered phone'}).`,
+        });
     };
     
     return (
@@ -216,46 +189,24 @@ export default function PasswordResetPage() {
                             </div>
                         </CardContent>
                         <CardFooter className="flex items-center gap-4">
-                            <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                     <Button disabled={!newPassword}>
-                                        <KeyRound className="mr-2 h-4 w-4" /> Reset Password
-                                    </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                        This action will permanently change the password for {studentData.studentInfo.full_name}. 
-                                        The student will need to use this new password to log in.
-                                    </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={handleResetPassword}>Continue</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
+                            <Button disabled={!newPassword} onClick={() => confirm({
+                                title: `Change the password of ${studentData.studentInfo.full_name}?`,
+                                description: 'The old password stops working at once. Tell the student the new one: no message is sent.',
+                                confirmLabel: 'Change password',
+                                onConfirm: handleResetPassword,
+                            })}>
+                                <KeyRound className="mr-2 h-4 w-4" /> Reset Password
+                            </Button>
 
-                            <AlertDialog>
-                                <AlertDialogTrigger asChild>
-                                     <Button variant="outline">
-                                        <Send className="mr-2 h-4 w-4" /> Send Reset Link
-                                    </Button>
-                                </AlertDialogTrigger>
-                                <AlertDialogContent>
-                                    <AlertDialogHeader>
-                                    <AlertDialogTitle>Send Password Reset Link?</AlertDialogTitle>
-                                    <AlertDialogDescription>
-                                        This will send a password reset link to {studentData.studentInfo.full_name} at their registered email address ({studentData.studentInfo.e_mail}). Are you sure?
-                                    </AlertDialogDescription>
-                                    </AlertDialogHeader>
-                                    <AlertDialogFooter>
-                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                    <AlertDialogAction onClick={handleSendResetLink}>Send Link</AlertDialogAction>
-                                    </AlertDialogFooter>
-                                </AlertDialogContent>
-                            </AlertDialog>
+                            <Button variant="outline" onClick={() => confirm({
+                                title: `Send a reset code to ${studentData.studentInfo.full_name}?`,
+                                description: 'The code goes by SMS to the registered mobile number and works for 10 minutes.',
+                                confirmLabel: 'Send code',
+                                onConfirm: handleSendResetLink,
+                            })}>
+                                <Send className="mr-2 h-4 w-4" /> Send Reset Code
+                            </Button>
+                            {confirmDialog}
                         </CardFooter>
                     </Card>
                 </div>

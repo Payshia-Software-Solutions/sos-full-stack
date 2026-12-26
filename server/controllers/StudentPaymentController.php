@@ -19,9 +19,36 @@ class StudentPaymentControllerNew
         echo json_encode($this->model->getPaymentStats($courseCode));
     }
 
-    // Get all student payments
+    /** The dates with these names from the URL, or null after a 400 answer when one is not a date. */
+    private function datesFromQuery(array $names)
+    {
+        $dates = array_map(fn($name) => $_GET[$name] ?? '', $names);
+        foreach ($dates as $date) {
+            $parsed = is_string($date) ? DateTime::createFromFormat('!Y-m-d', $date) : false;
+            if (!$parsed || $parsed->format('Y-m-d') !== $date) {
+                http_response_code(400);
+                echo json_encode(['error' => implode(', ', $names) . ' must be dates like 2026-12-31']);
+                return null;
+            }
+        }
+        return $dates;
+    }
+
+    // Money received, waived and owed per batch between two dates
+    public function getReport()
+    {
+        $dates = $this->datesFromQuery(['from', 'to', 'previous_from', 'previous_to']);
+        if ($dates) echo json_encode($this->model->getReport(...$dates));
+    }
+
+    // Get all student payments, or those between ?from= and ?to=
     public function getAll()
     {
+        if (isset($_GET['from']) || isset($_GET['to'])) {
+            $dates = $this->datesFromQuery(['from', 'to']);
+            if ($dates) echo json_encode($this->model->getBetween(...$dates));
+            return;
+        }
         echo json_encode($this->model->getAll());
     }
 

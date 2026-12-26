@@ -81,6 +81,147 @@
     --sidebar-border: 174 88% 15%;
     --sidebar-ring: 145 63% 42%;
   }
+
+  /* Admin side: deep teal on neutral greys. app/admin/layout.tsx puts the class on <html>,
+     so dialogs and menus rendered outside the layout get it too. */
+  .admin-theme {
+    --background: 210 40% 98%;            /* #F8FAFC, so white cards stand out */
+    --primary: 175 77% 26%;               /* Deep teal #0F766E */
+    --primary-foreground: 0 0% 100%;
+    --accent: 166 76% 97%;
+    --accent-foreground: 176 69% 22%;
+    --ring: 175 77% 26%;
+    --chart-1: 175 77% 26%;
+    --sidebar-primary: 175 77% 26%;
+    --sidebar-accent: 166 76% 95%;
+    --sidebar-accent-foreground: 176 69% 22%;
+    --sidebar-ring: 175 77% 26%;
+  }
+  .admin-theme.dark {
+    --background: 202 21% 7%;
+    --foreground: 204 20% 92%;
+    --card: 204 18% 11%;
+    --card-foreground: 204 20% 92%;
+    --popover: 204 18% 12%;
+    --popover-foreground: 204 20% 92%;
+    --primary: 172 66% 50%;               /* Bright teal #2DD4BF; text on it is dark */
+    --primary-foreground: 176 84% 10%;
+    --secondary: 204 14% 17%;
+    --secondary-foreground: 204 20% 92%;
+    --muted: 204 14% 16%;
+    --muted-foreground: 205 10% 65%;
+    --accent: 175 32% 16%;
+    --accent-foreground: 170 60% 78%;
+    --border: 204 14% 20%;
+    --input: 204 14% 24%;
+    --ring: 172 66% 50%;
+    --chart-1: 172 66% 50%;
+    --sidebar-background: 200 20% 9%;
+    --sidebar-foreground: 204 14% 82%;
+    --sidebar-primary: 172 66% 50%;
+    --sidebar-primary-foreground: 176 84% 10%;
+    --sidebar-accent: 175 32% 16%;
+    --sidebar-accent-foreground: 170 60% 78%;
+    --sidebar-border: 204 14% 17%;
+    --sidebar-ring: 172 66% 50%;
+  }
+  /* The other dark themes change only what differs from the block above. Chosen in ThemePicker, see lib/admin-theme.ts. */
+  .admin-theme.dark[data-dark-theme="dimmed"] {
+    --background: 215 15% 16%;            /* #22272E */
+    --foreground: 212 20% 84%;
+    --card: 214 13% 20%;                  /* #2D333B */
+    --card-foreground: 212 20% 84%;
+    --popover: 214 13% 21%;
+    --popover-foreground: 212 20% 84%;
+    --primary: 173 47% 55%;               /* Softer teal #57C2B5 */
+    --primary-foreground: 176 84% 8%;
+    --secondary: 213 12% 27%;
+    --secondary-foreground: 212 20% 86%;
+    --muted: 213 12% 25%;
+    --muted-foreground: 212 14% 70%;
+    --accent: 180 18% 26%;
+    --accent-foreground: 171 45% 80%;
+    --border: 213 12% 30%;
+    --input: 213 12% 34%;
+    --ring: 173 47% 55%;
+    --chart-1: 173 47% 55%;
+    --sidebar-background: 215 15% 14%;
+    --sidebar-foreground: 212 16% 78%;
+    --sidebar-primary: 173 47% 55%;
+    --sidebar-primary-foreground: 176 84% 8%;
+    --sidebar-accent: 180 18% 24%;
+    --sidebar-accent-foreground: 171 45% 80%;
+    --sidebar-border: 213 12% 25%;
+    --sidebar-ring: 173 47% 55%;
+  }
+  .admin-theme.dark[data-dark-theme="orange"] {
+    --background: 0 0% 3%;                /* #080808 */
+    --foreground: 0 0% 95%;
+    --card: 0 0% 8%;
+    --card-foreground: 0 0% 95%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 95%;
+    --primary: 25 95% 53%;                /* Orange #F97316; text on it is black */
+    --primary-foreground: 0 0% 5%;
+    --secondary: 0 0% 15%;
+    --secondary-foreground: 0 0% 95%;
+    --muted: 0 0% 14%;
+    --muted-foreground: 0 0% 65%;
+    --accent: 24 45% 14%;
+    --accent-foreground: 31 97% 72%;
+    --border: 0 0% 19%;
+    --input: 0 0% 23%;
+    --ring: 25 95% 53%;
+    --chart-1: 25 95% 53%;
+    --sidebar-background: 0 0% 5%;
+    --sidebar-foreground: 0 0% 82%;
+    --sidebar-primary: 25 95% 53%;
+    --sidebar-primary-foreground: 0 0% 5%;
+    --sidebar-accent: 24 45% 14%;
+    --sidebar-accent-foreground: 31 97% 72%;
+    --sidebar-border: 0 0% 15%;
+    --sidebar-ring: 25 95% 53%;
+  }
+  /* Tables made straight from ui/table get the compact rows of DataTable. Cells with their own padding keep it. */
+  .admin-theme th.h-12.px-4 {
+    height: 2.5rem;
+    font-weight: 600;
+    color: hsl(var(--foreground));
+  }
+  .admin-theme td.p-4.align-middle:not([class*="py-"]) {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+  /* Slim scrollbars: no arrows, no track, a brighter thumb on hover.
+     Not on phones, where they would take room at the right; those show their own thin one over the page. */
+  @media (min-width: 768px) {
+    .admin-theme ::-webkit-scrollbar {
+      width: 10px;
+      height: 10px;
+    }
+    .admin-theme ::-webkit-scrollbar-track,
+    .admin-theme ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    .admin-theme ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 9999px;
+      background: hsl(var(--muted-foreground) / 0.35) content-box;
+    }
+    .admin-theme ::-webkit-scrollbar-thumb:hover {
+      background-color: hsl(var(--muted-foreground) / 0.7);
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .admin-theme * {
+      scrollbar-width: thin;
+      scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+    }
+  }
+  /* Many pages set text-white on primary buttons, which is unreadable on bright teal */
+  .admin-theme.dark .bg-primary.text-white {
+    color: hsl(var(--primary-foreground));
+  }
 }
 
 @layer base {
@@ -110,6 +251,63 @@
 /* Custom class for the blue progress bar */
 .bg-blue-progress {
   background-color: hsl(var(--blue-progress));
+}
+
+/* The colours of the snow, see lib/snow-draw.ts */
+.snow-canvas {
+  --snow: #e6eff6;
+  --snow-shade: #a9bfd0;
+}
+.dark .snow-canvas {
+  --snow: #f4f6f5;
+  --snow-shade: #c5ced6;
+}
+
+/* Santa and his reindeer, see components/snow/SantaFlight.tsx */
+.santa-flight {
+  /* The colour of the app, a little deeper, so that it is calm in the dark theme too */
+  --sleigh: color-mix(in srgb, hsl(var(--primary)) 78%, #0b2b2a);
+  --sack: color-mix(in srgb, hsl(var(--primary)) 40%, #0b2b2a);
+}
+/* At the stop: the legs rest and everyone laughs */
+.santa-happy { display: none; }
+[data-party="true"] .santa-happy { display: inline; }
+[data-party="true"] .santa-plain { display: none; }
+[data-party="true"] .santa-leg { animation: none; }
+[data-party="true"] .santa-laugh { animation: santa-laugh 0.16s ease-in-out infinite alternate; }
+.santa-says { transform-box: fill-box; transform-origin: bottom left; animation: santa-says 0.3s cubic-bezier(0.3, 1.5, 0.6, 1) both; }
+@keyframes santa-laugh {
+  from { transform: translateY(0.6px); }
+  to { transform: translateY(-1.4px); }
+}
+@keyframes santa-says {
+  from { opacity: 0; transform: scale(0.4); }
+}
+.santa-bob { animation: santa-bob 2.4s ease-in-out infinite alternate; }
+.santa-leg, .santa-wave, .santa-nose, .santa-spark { transform-box: fill-box; }
+.santa-leg { transform-origin: top center; animation: santa-swing 0.3s ease-in-out infinite alternate; }
+.santa-wave { transform-origin: bottom right; animation: santa-wave 0.45s ease-in-out infinite alternate; }
+.santa-nose { transform-origin: center; animation: santa-glow 0.8s ease-in-out infinite alternate; }
+.santa-spark { transform-origin: center; animation: santa-spark 1.3s ease-out infinite; }
+@keyframes santa-bob {
+  from { transform: translateY(12px) rotate(1.5deg); }
+  to { transform: translateY(-12px) rotate(-3deg); }
+}
+@keyframes santa-swing {
+  from { transform: rotate(32deg); }
+  to { transform: rotate(-32deg); }
+}
+@keyframes santa-wave {
+  from { transform: rotate(-8deg); }
+  to { transform: rotate(14deg); }
+}
+@keyframes santa-glow {
+  from { opacity: 0.15; transform: scale(0.8); }
+  to { opacity: 0.5; transform: scale(1.3); }
+}
+@keyframes santa-spark {
+  from { opacity: 1; transform: translateX(8px); }
+  to { opacity: 0; transform: translate(-10px, 6px) scale(0.3); }
 }
 
 /* Hide scrollbars across all browsers */
@@ -145,4 +343,72 @@
     box-shadow: none;
     border: none;
   }
+}
+
+/* The parts of the login and password forms come in one after the other: components/auth/AuthLayout.tsx */
+@media (prefers-reduced-motion: no-preference) {
+  .auth-steps > * { animation: come-in 300ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+  .auth-steps > :nth-child(2) { animation-delay: 35ms; }
+  .auth-steps > :nth-child(3) { animation-delay: 70ms; }
+  .auth-steps > :nth-child(4) { animation-delay: 105ms; }
+  .auth-steps > :nth-child(n+5) { animation-delay: 140ms; }
+}
+@keyframes come-in {
+  from { opacity: 0; translate: 0 12px; }
+}
+
+/* Chart columns inside components/admin/dashboard/Reveal grow one after the other */
+@media (prefers-reduced-motion: no-preference) {
+  [data-revealed="true"] .recharts-bar-rectangle {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: bar-grow 350ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(var(--reveal-delay) + 60ms + var(--bar, 0) * 18ms);
+  }
+  .recharts-bar-rectangle:nth-child(2) { --bar: 1; }
+  .recharts-bar-rectangle:nth-child(3) { --bar: 2; }
+  .recharts-bar-rectangle:nth-child(4) { --bar: 3; }
+  .recharts-bar-rectangle:nth-child(5) { --bar: 4; }
+  .recharts-bar-rectangle:nth-child(6) { --bar: 5; }
+  .recharts-bar-rectangle:nth-child(7) { --bar: 6; }
+  .recharts-bar-rectangle:nth-child(8) { --bar: 7; }
+  .recharts-bar-rectangle:nth-child(9) { --bar: 8; }
+  .recharts-bar-rectangle:nth-child(10) { --bar: 9; }
+  .recharts-bar-rectangle:nth-child(11) { --bar: 10; }
+  .recharts-bar-rectangle:nth-child(12) { --bar: 11; }
+  [data-revealed="true"] .recharts-label-list {
+    animation: fade-label 200ms ease-out calc(var(--reveal-delay) + 450ms) both;
+  }
+}
+@keyframes bar-grow {
+  from { transform: scaleY(0); }
+}
+@keyframes fade-label {
+  from { opacity: 0; }
+}
+
+/* The bar while the app starts: components/ui/preloader.tsx */
+.preloader-bar { animation: preloader-bar 1.4s ease-in-out infinite; }
+@keyframes preloader-bar {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preloader-bar { width: 100%; animation: preloader-breathe 2s ease-in-out infinite alternate; }
+  @keyframes preloader-breathe {
+    from { opacity: 0.35; }
+    to { opacity: 1; }
+  }
+}
+
+/* The bar at the top while the next page loads: components/ui/nprogress.tsx */
+#nprogress {
+  pointer-events: none;
+}
+#nprogress .bar {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 100;
+  height: 3px;
+  background: hsl(var(--primary));
 }

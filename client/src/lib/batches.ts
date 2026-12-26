@@ -43,3 +43,6 @@ export function bookedBatchesFor<T extends EnrollmentLike>(
     }
     return { list: matched, fromSaved: false, ambiguous: matched.length > 1 };
 }
+
+/** The number in a batch code, such as 35 for CPCC35. Newer batches have higher numbers. */
+export const batchNumber = (code: string) => parseInt(code.replace(/\D/g, "")) || 0;

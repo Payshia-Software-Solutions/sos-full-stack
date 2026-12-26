@@ -669,7 +669,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
     const savePending = saveCertMutation.isPending || saveTransMutation.isPending;
 
     return (
-        <div className="flex flex-col w-full h-[calc(100vh-80px)] md:h-[calc(100vh-8px)] min-h-[600px] bg-[#0e0f11] text-gray-200 border border-gray-850 rounded-2xl rounded-b-none overflow-hidden shadow-2xl font-sans -mb-4 md:-mb-8">
+        <div className="flex flex-col w-full h-[calc(100vh-136px)] md:h-[calc(100vh-72px)] min-h-[600px] bg-[#0e0f11] text-gray-200 border border-gray-850 rounded-2xl rounded-b-none overflow-hidden shadow-2xl font-sans -mb-4 md:-mb-8">
             {/* Dynamic Google Fonts Link */}
             <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Caveat:wght@400..700&family=Cinzel:wght@400..900&family=Great+Vibes&family=Inter:wght@300..900&family=Lora:ital,wght@0,400..700;1,400..700&family=Montserrat:wght@300..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet" />
 

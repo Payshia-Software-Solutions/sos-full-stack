@@ -4,6 +4,7 @@ import { LMS_API_URL } from "@/lib/config";
 import { useState, useMemo, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useConfirm } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Search, Loader2, Mail, Phone, User as UserIcon, CreditCard, Clock, CheckCircle2, History, Trash2, ZoomIn, ZoomOut, AlertTriangle, ChevronLeft } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
@@ -107,6 +108,7 @@ const ZoomableImage = ({ src, alt, className }: { src: string; alt: string; clas
 };
 
 export default function PaymentUpdatePage() {
+    const { confirm, confirmDialog } = useConfirm();
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const initialStudentId = searchParams?.get('student_id') || '';
     
@@ -182,94 +184,60 @@ export default function PaymentUpdatePage() {
         }
     };
 
-    const handleBulkApprove = async () => {
-        if (selectedRequestIds.length === 0) return;
-        if (!confirm(`Are you sure you want to approve the ${selectedRequestIds.length} selected payment requests? This will mark their status as 'Approved' in the payment portal requests table.`)) {
-            return;
-        }
+    /** Sends one request per selected slip. Slips that fail stay selected, so they can be tried again. */
+    const runOnSelected = async (action: 'approved' | 'deleted', init: RequestInit) => {
+        const ids = selectedRequestIds;
+        const path = action === 'approved' ? 'payment-portal-requests/update-status' : 'payment-portal-requests';
+        const results = await Promise.all(ids.map((id) =>
+            fetch(`${LMS_API_URL}/${path}/${id}/`, init).then((res) => res.ok, () => false)
+        ));
+        const failed = ids.filter((_, i) => !results[i]);
 
-        setIsLoadingRequests(true);
-        try {
-            const promises = selectedRequestIds.map(id => 
-                fetch(`${LMS_API_URL}/payment-portal-requests/update-status/${id}/`, {
-                    method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ payment_status: 'Approved' })
-                })
-            );
-
-            await Promise.all(promises);
-
-            toast({
-                title: "Bulk Approval Successful",
-                description: `Successfully approved ${selectedRequestIds.length} payment requests.`,
-            });
-            
-            setSelectedRequestIds([]);
-            fetchAllPendingRequests();
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Bulk Approval Failed', description: err.message });
-        } finally {
-            setIsLoadingRequests(false);
+        setSelectedRequestIds(failed);
+        fetchAllPendingRequests();
+        if (failed.length > 0) {
+            toast({ variant: 'destructive', title: `${failed.length} of ${ids.length} slips were not ${action}`, description: 'They are still selected. Try again.' });
+        } else {
+            toast({ title: `${ids.length} slips ${action}` });
         }
     };
 
-    const handleDeleteRequest = async (id: string) => {
-        if (!confirm("Are you sure you want to delete this payment request slip? This action cannot be undone.")) return;
+    const handleBulkApprove = () => confirm({
+        title: `Approve ${selectedRequestIds.length} payment slips?`,
+        description: 'This only marks the slips as approved. It does not add a payment to any student.',
+        confirmLabel: 'Approve slips',
+        onConfirm: () => runOnSelected('approved', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ payment_status: 'Approved' }),
+        }),
+    });
 
-        setIsLoadingRequests(true);
-        try {
-            const res = await fetch(`${LMS_API_URL}/payment-portal-requests/${id}/`, {
-                method: 'DELETE',
-            });
+    const handleBulkDelete = () => confirm({
+        title: `Delete ${selectedRequestIds.length} payment slips?`,
+        description: 'The selected slips are removed. This cannot be undone.',
+        confirmLabel: 'Delete slips',
+        destructive: true,
+        onConfirm: () => runOnSelected('deleted', { method: 'DELETE' }),
+    });
 
-            if (!res.ok) throw new Error('Failed to delete payment request');
+    const confirmDeleteSlip = (req: PendingPaymentRequest, onDeleted: () => void) => confirm({
+        title: `Delete the payment slip of ${req.unique_number}?`,
+        description: `Slip of LKR ${req.paid_amount}, reference ${req.payment_reference || 'none'}. This cannot be undone.`,
+        confirmLabel: 'Delete slip',
+        destructive: true,
+        onConfirm: async () => {
+            const res = await fetch(`${LMS_API_URL}/payment-portal-requests/${req.id}/`, { method: 'DELETE' });
+            if (!res.ok) throw new Error('The slip was not deleted. Try again.');
+            toast({ title: "Slip Deleted", description: "The pending payment slip has been deleted successfully." });
+            onDeleted();
+        },
+    });
 
-            toast({
-                title: "Slip Deleted",
-                description: "The pending payment slip has been deleted successfully.",
-            });
-            
-            setSelectedRequestIds(prev => prev.filter(x => x !== id));
-            fetchAllPendingRequests();
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Error', description: err.message });
-        } finally {
-            setIsLoadingRequests(false);
-        }
-    };
-
-    const handleBulkDelete = async () => {
-        if (selectedRequestIds.length === 0) return;
-        if (!confirm(`Are you sure you want to delete the ${selectedRequestIds.length} selected payment request slips? This action cannot be undone.`)) {
-            return;
-        }
-
-        setIsLoadingRequests(true);
-        try {
-            const promises = selectedRequestIds.map(id => 
-                fetch(`${LMS_API_URL}/payment-portal-requests/${id}/`, {
-                    method: 'DELETE',
-                })
-            );
-
-            await Promise.all(promises);
-
-            toast({
-                title: "Bulk Delete Successful",
-                description: `Successfully deleted ${selectedRequestIds.length} payment request slips.`,
-            });
-            
-            setSelectedRequestIds([]);
-            fetchAllPendingRequests();
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Bulk Delete Failed', description: err.message });
-        } finally {
-            setIsLoadingRequests(false);
-        }
-    };
+    const handleDeleteRequest = (req: PendingPaymentRequest) => confirmDeleteSlip(req, () => {
+        setSelectedRequestIds(prev => prev.filter(x => x !== req.id));
+        fetchAllPendingRequests();
+    });
 
     useEffect(() => {
         if (!studentData) {
@@ -293,33 +261,13 @@ export default function PaymentUpdatePage() {
         }
     };
 
-    const handleDeleteRequestInProfile = async (id: string) => {
-        if (!confirm("Are you sure you want to delete this payment request slip? This action cannot be undone.")) return;
-
-        setIsSubmitting(true);
-        try {
-            const res = await fetch(`${LMS_API_URL}/payment-portal-requests/${id}/`, {
-                method: 'DELETE',
-            });
-
-            if (!res.ok) throw new Error('Failed to delete payment request');
-
-            toast({
-                title: "Slip Deleted",
-                description: "The pending payment slip has been deleted successfully.",
-            });
-            
-            // Refresh student profile data to update list
-            handleSearch(undefined, studentData!.studentInfo.student_id);
-            setSelectedPaymentRequestId('');
-            setPaymentReference('');
-            setCustomPayingAmount('');
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Error', description: err.message });
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
+    const handleDeleteRequestInProfile = (req: PendingPaymentRequest) => confirmDeleteSlip(req, () => {
+        // Refresh student profile data to update list
+        handleSearch(undefined, studentData!.studentInfo.student_id);
+        setSelectedPaymentRequestId('');
+        setPaymentReference('');
+        setCustomPayingAmount('');
+    });
 
     const handleProcessPendingRequest = async (req: PendingPaymentRequest) => {
         setSelectedPaymentRequestId('');
@@ -405,10 +353,24 @@ export default function PaymentUpdatePage() {
         }
 
         if (studentData?.pendingPaymentRequests && studentData.pendingPaymentRequests.length > 0 && !selectedPaymentRequestId) {
-            if (!confirm("This student has pending payment slips that you haven't selected. Are you sure you want to process this payment manually without approving any of the uploaded slips?")) {
-                return;
-            }
+            confirm({
+                title: 'Record this payment without a slip?',
+                description: `This student has pending payment slips and none is selected. LKR ${finalPayAmount.toLocaleString()} is recorded and the slips stay pending.`,
+                confirmLabel: 'Record payment',
+                onConfirm: recordPayment,
+            });
+            return;
         }
+
+        try {
+            await recordPayment();
+        } catch (err: any) {
+            toast({ variant: 'destructive', title: 'Error', description: err.message });
+        }
+    };
+
+    const recordPayment = async () => {
+        if (!selectedCourse) return;
 
         setIsSubmitting(true);
         try {
@@ -450,35 +412,24 @@ export default function PaymentUpdatePage() {
             setPaymentReference('');
             setCustomPayingAmount('');
             setSelectedPaymentRequestId('');
-            
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Error', description: err.message });
         } finally {
             setIsSubmitting(false);
         }
     };
 
-    const handleDeletePayment = async (id: string) => {
-        if (!confirm('Are you sure you want to delete this payment record? This action cannot be undone.')) return;
-
-        try {
-            const res = await fetch(`${LMS_API_URL}/student-payments-new/${id}/`, {
-                method: 'DELETE',
-            });
-
-            if (!res.ok) throw new Error('Failed to delete payment');
-
-            toast({
-                title: "Payment Deleted",
-                description: "The payment record has been deleted successfully.",
-            });
-
+    const handleDeletePayment = (record: ApiPaymentRecord) => confirm({
+        title: `Delete payment ${record.receipt_number}?`,
+        description: `LKR ${record.paid_amount} is added back to the student's balance. This cannot be undone.`,
+        confirmLabel: 'Delete payment',
+        destructive: true,
+        onConfirm: async () => {
+            const res = await fetch(`${LMS_API_URL}/student-payments-new/${record.id}/`, { method: 'DELETE' });
+            if (!res.ok) throw new Error('The payment was not deleted. Try again.');
+            toast({ title: "Payment Deleted", description: "The payment record has been deleted successfully." });
             // Refresh student data
             handleSearch(undefined, studentData!.studentInfo.student_id);
-        } catch (err: any) {
-            toast({ variant: 'destructive', title: 'Error', description: err.message });
-        }
-    };
+        },
+    });
 
     return (
         <div className="p-4 md:p-8 w-full max-w-full space-y-8 animate-in fade-in duration-500 bg-background text-foreground min-h-screen">
@@ -658,7 +609,7 @@ export default function PaymentUpdatePage() {
                                                             Process Payment
                                                         </Button>
                                                         <Button 
-                                                            onClick={() => handleDeleteRequest(req.id)} 
+                                                            onClick={() => handleDeleteRequest(req)} 
                                                             size="sm" 
                                                             variant="destructive"
                                                             className="text-xs"
@@ -975,7 +926,7 @@ export default function PaymentUpdatePage() {
                                                             </Dialog>
                                                         )}
                                                         <button 
-                                                            onClick={() => handleDeleteRequestInProfile(req.id)}
+                                                            onClick={() => handleDeleteRequestInProfile(req)}
                                                             className="text-xs text-red-600 hover:underline bg-red-500/10 px-2 py-1 rounded flex items-center gap-1 font-semibold"
                                                         >
                                                             <Trash2 className="h-3 w-3" /> Delete
@@ -1040,7 +991,7 @@ export default function PaymentUpdatePage() {
                                                         </div>
                                                         <button 
                                                             title="Delete Payment"
-                                                            onClick={() => handleDeletePayment(record.id)}
+                                                            onClick={() => handleDeletePayment(record)}
                                                             className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/10 p-1 rounded transition-colors"
                                                         >
                                                             <Trash2 className="h-4 w-4" />
@@ -1056,6 +1007,7 @@ export default function PaymentUpdatePage() {
                     </div>
                 </div>
             )}
+            {confirmDialog}
         </div>
     );
 }
