@@ -14,6 +14,16 @@ return [
         return $paymentRequestController->getAllRecords();
     },
 
+    // One page of requests for the admin list
+    'GET /payment-portal-requests/search/$' => function () use ($paymentRequestController) {
+        return $paymentRequestController->searchRecords();
+    },
+
+    // Number of requests by status and reason
+    'GET /payment-portal-requests/counts/$' => function () use ($paymentRequestController) {
+        return $paymentRequestController->getCounts();
+    },
+
     // Get a payment request by ID
     'GET /payment-portal-requests/(\d+)/$' => function ($id) use ($paymentRequestController) {
         return $paymentRequestController->getRecordById($id);

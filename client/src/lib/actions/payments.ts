@@ -2,16 +2,41 @@ import { LMS_API_URL } from "@/lib/config";
 
 import type { PaymentRequest, CreatePaymentPayload } from '../types';
 
-const PAYMENT_API_BASE_URL = process.env.NEXT_PUBLIC_PAYMENT_API_URL || 'https://api.pharmacollege.lk';
+const PAYMENT_API_BASE_URL = LMS_API_URL;
 const QA_API_BASE_URL = LMS_API_URL;
 
 // Payment Requests
-export const getPaymentRequests = async (): Promise<PaymentRequest[]> => {
-    const response = await fetch(`${PAYMENT_API_BASE_URL}/payment-portal-requests`);
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ message: 'Failed to fetch payment requests' }));
-        throw new Error(errorData.message || `Request failed with status ${response.status}`);
-    }
+export interface PaymentRequestQuery {
+    search?: string;
+    payment_status?: string;
+    payment_reson?: string;
+    number_type?: string;
+    sort?: string;
+    direction?: 'asc' | 'desc';
+    page: number;
+    page_size: number;
+}
+
+/** One page of requests. The server searches, filters and sorts. */
+export const searchPaymentRequests = async (query: PaymentRequestQuery): Promise<{ rows: PaymentRequest[]; total: number }> => {
+    const params = new URLSearchParams();
+    Object.entries(query).forEach(([key, value]) => {
+        if (value !== undefined && value !== '') params.set(key, String(value));
+    });
+    const response = await fetch(`${PAYMENT_API_BASE_URL}/payment-portal-requests/search/?${params}`);
+    if (!response.ok) throw new Error(`The server could not load the payment requests (error ${response.status}).`);
+    return response.json();
+};
+
+export interface PaymentRequestCount {
+    payment_status: PaymentRequest['payment_status'];
+    payment_reson: string;
+    count: number;
+}
+
+export const getPaymentRequestCounts = async (): Promise<PaymentRequestCount[]> => {
+    const response = await fetch(`${PAYMENT_API_BASE_URL}/payment-portal-requests/counts/`);
+    if (!response.ok) throw new Error(`The server could not count the payment requests (error ${response.status}).`);
     return response.json();
 };
 

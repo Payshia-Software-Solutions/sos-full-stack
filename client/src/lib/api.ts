@@ -39,7 +39,8 @@ export {
 } from '@/lib/actions/users';
 
 export {
-    getPaymentRequests,
+    searchPaymentRequests,
+    getPaymentRequestCounts,
     updatePaymentRequestStatus,
     checkDuplicateSlips,
     createStudentPayment
