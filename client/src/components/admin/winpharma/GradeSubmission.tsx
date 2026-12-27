@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "@/hooks/use-toast";
 import { getWinPharmaSubmission, getWinPharmaTasks, updateWinPharmaSubmission } from "@/lib/actions/games";
+import { staffHeaders } from "@/lib/actions/staff-activity";
 import type { WinPharmaSubmission } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { submittedAt } from "@/lib/winpharma";
@@ -52,7 +53,7 @@ function GradeForm({ submission, listHref }: { submission: WinPharmaSubmission; 
       data.append("reason", reasonIds.join(",") || typedReason);
       data.append("update_by", user?.username || "Admin");
       data.append("update_at", new Date().toISOString().slice(0, 19).replace("T", " "));
-      return updateWinPharmaSubmission(id, data);
+      return updateWinPharmaSubmission(id, data, staffHeaders());
     },
     onSuccess: () => {
       toast({ title: "Grade saved", description: `${submission.index_number}: ${status}, ${grade.trim()}%` });

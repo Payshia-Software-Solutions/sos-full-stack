@@ -6,9 +6,11 @@ require_once './models/TransactionPayment.php';
 class TransactionPaymentController
 {
     public  $model;
+    private $pdo;
 
     public function __construct($pdo)
     {
+        $this->pdo = $pdo;
         $this->model = new TransactionPayment($pdo);
     }
 
@@ -50,7 +52,7 @@ class TransactionPaymentController
         $data = json_decode(file_get_contents('php://input'), true);
         $data['transaction_id'] = $this->generateTransactionId();
         $data['rec_time'] = date('Y-m-d H:i:s');
-        $data['created_by'] = 'system'; // or use session/user info
+        $data['created_by'] = StaffLogin::username($this->pdo, 'system');
         $data['created_at'] = date('Y-m-d H:i:s');
 
         if ($this->model->createPayment($data)) {

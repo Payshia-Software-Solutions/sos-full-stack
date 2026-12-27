@@ -10,7 +10,7 @@ import {
     Wallet,
     type LucideIcon,
 } from "lucide-react";
-import { ADMIN_PAGES, USER_ACCESS_PATH, findAdminPage, type AdminPage } from "@/lib/admin-pages";
+import { ADMIN_PAGES, STAFF_ACTIVITY_PATH, USER_ACCESS_PATH, findAdminPage, findManagerPath, type AdminPage } from "@/lib/admin-pages";
 
 /** The admin side is split into apps. An app is one page category, with a short name and an icon. */
 export type AdminApp = {
@@ -21,12 +21,10 @@ export type AdminApp = {
     standalone?: boolean;
 };
 
-const USER_ACCESS_PAGE: AdminPage = {
-    href: USER_ACCESS_PATH,
-    title: "User Access",
-    description: "Choose which admin pages each staff user can open.",
-    category: "System",
-};
+const MANAGER_PAGES: AdminPage[] = [
+    { href: USER_ACCESS_PATH, title: "User Access", description: "Choose which admin pages each staff user can open.", category: "System" },
+    { href: STAFF_ACTIVITY_PATH, title: "Staff Activity", description: "See what each staff member did, with the counts that staff are paid for.", category: "System" },
+];
 
 const app = (name: string, category: string, icon: LucideIcon, extra: AdminPage[] = []): AdminApp => ({
     name,
@@ -43,7 +41,7 @@ export const ADMIN_APPS: AdminApp[] = [
     app("Certificates", "Certificates & Convocation", Award),
     app("Courses", "Courses & Content", BookOpen),
     app("Games", "WinPharma & Games", Gamepad2),
-    app("System", "System", Settings, [USER_ACCESS_PAGE]),
+    app("System", "System", Settings, MANAGER_PAGES),
 ];
 
 /** Apps with only the pages the user may open. Apps with none are left out. */
@@ -66,7 +64,7 @@ export const findOpenApp = (apps: AdminApp[], pathname: string, param: string | 
     pathname === APPS_PATH ? apps.find((a) => a.name.toLowerCase() === param) : undefined;
 
 export const findAdminLocation = (pathname: string): { app: AdminApp; page: AdminPage } | null => {
-    const page = pathname === USER_ACCESS_PATH ? USER_ACCESS_PAGE : findAdminPage(pathname);
+    const page = MANAGER_PAGES.find((p) => p.href === findManagerPath(pathname)) ?? findAdminPage(pathname);
     const owner = page && ADMIN_APPS.find((a) => a.pages.includes(page));
     return owner ? { app: owner, page } : null;
 };

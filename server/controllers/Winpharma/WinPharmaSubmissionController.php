@@ -2,15 +2,18 @@
 // controllers/Winpharma/WinPharmaSubmissionController.php
 
 require_once './models/Winpharma/WinPharmaSubmission.php';
+require_once './models/Staff/StaffActivity.php';
 
 
 class WinPharmaSubmissionController
 {
     private $model;
     private $ftpConfig;
+    private $pdo;
 
     public function __construct($pdo)
     {
+        $this->pdo = $pdo;
         $this->model = new WinPharmaSubmission($pdo);
         $this->ftpConfig = include('./config/ftp.php');
     }
@@ -237,6 +240,22 @@ class WinPharmaSubmissionController
             $data = $_POST;
         }
 
+        // Grading is paid work, so it needs a staff login. A student can only ask for a re-correction.
+        $isGrading = isset($data['grade']) || isset($data['grade_status']);
+        $isStudentRequest = !isset($data['grade']) && ($data['grade_status'] ?? null) === 'Re-Correction';
+        $staff = $isGrading ? StaffLogin::current($this->pdo) : null;
+        if ($isGrading && !$staff && !$isStudentRequest) {
+            http_response_code(401);
+            echo json_encode(['error' => StaffLogin::TOO_OLD, 'message' => StaffLogin::TOO_OLD]);
+            return;
+        }
+        $old = $staff ? $this->model->getWinPharmaSubmissionById($id) : null;
+        if ($staff && !$old) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Submission not found', 'message' => 'Submission not found']);
+            return;
+        }
+
         // 3. Handle File Upload (FormData pattern)
         if (isset($_FILES['submission']) && $_FILES['submission']['error'] === UPLOAD_ERR_OK) {
             $uploadResult = $this->uploadSubmissionToFTP($_FILES['submission']);
@@ -252,11 +271,22 @@ class WinPharmaSubmissionController
 
         // Ensure update_by and update_at are set if grading
         if (isset($data['grade']) || isset($data['grade_status'])) {
-            $data['update_by'] = $data['update_by'] ?? 'System';
+            $data['update_by'] = $staff['username'] ?? $data['update_by'] ?? 'System';
             $data['update_at'] = date('Y-m-d H:i:s');
         }
 
+        if ($staff) {
+            $activity = new StaffActivity($this->pdo);
+            $newStatus = $data['grade_status'] ?? $old['grade_status'];
+            $logId = $activity->start(
+                $staff, StaffActivity::GRADING, $id, $old['index_number'], $old['grade_status'], $newStatus,
+                $old['course_code'] . ', grade ' . (float)($data['grade'] ?? $old['grade']) . '%'
+            );
+        }
         $this->model->updateWinPharmaSubmission($id, $data);
+        if ($staff) {
+            $activity->finish($logId, ...StaffActivity::gradingPay($id, $old['grade_status'], $newStatus));
+        }
         echo json_encode(['status' => 'WinPharmaSubmission updated']);
     }
 

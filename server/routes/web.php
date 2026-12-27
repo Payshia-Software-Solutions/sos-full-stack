@@ -172,6 +172,8 @@ $aiRoutes = require './routes/Ai/aiRoutes.php';
 $announcementRoutes = require './routes/AnnouncementRoutes.php';
 $paymentGateSettingsRoutes = require './routes/Settings/paymentGateSettingsRoutes.php';
 $snowSettingsRoutes = require './routes/Settings/snowSettingsRoutes.php';
+$staffActivityRoutes = require './routes/Staff/staffActivityRoutes.php';
+$staffLoginRoutes = require './routes/Staff/staffLoginRoutes.php';
 $batchScheduleRoutes = require './routes/BatchScheduleRoutes.php';
 $adminDashboardRoutes = require './routes/AdminDashboardRoutes.php';
 $adminPageAccessRoutes = require './routes/AdminPageAccessRoutes.php';
@@ -331,6 +333,8 @@ $routes = array_merge(
     $announcementRoutes,
     $paymentGateSettingsRoutes,
     $snowSettingsRoutes,
+    $staffActivityRoutes,
+    $staffLoginRoutes,
     $batchScheduleRoutes,
     $adminDashboardRoutes,
     $adminPageAccessRoutes
@@ -472,6 +476,7 @@ error_log("URI: $uri");
 // echo $uri . '<br>';
 
 // Route matching
+require_once './helpers/StaffTracking.php';
 foreach ($routes as $route => $handler) {
     list($routeMethod, $routeUri) = explode(' ', $route, 2);
 
@@ -496,7 +501,7 @@ foreach ($routes as $route => $handler) {
         error_log("Route matched: $route");
 
         // Call the handler with matched parameters
-        call_user_func_array($handler, $matches);
+        StaffTracking::run($GLOBALS['pdo'], $route, $matches, $handler);
         exit;
     }
 }
