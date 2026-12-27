@@ -929,7 +929,7 @@ class ConvocationRegistrationController
             'rec_time'          => date('Y-m-d H:i:s'),
             'reference'         => 'Convocation Payment',
             'ref_id'            => '1',
-            'created_by'        => $data['created_by'] ?? '',
+            'created_by'        => StaffLogin::username($this->pdo, $data['created_by'] ?? ''),
             'created_at'        => date('Y-m-d H:i:s'),
             'student_number'    => $student_number,
             'transaction_type'  => "CREDIT",

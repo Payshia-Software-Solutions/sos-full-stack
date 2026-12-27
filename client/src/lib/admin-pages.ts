@@ -102,6 +102,14 @@ export const ADMIN_PAGES: AdminPage[] = [
 ];
 
 export const USER_ACCESS_PATH = '/admin/user-access';
+export const STAFF_ACTIVITY_PATH = '/admin/staff-activity';
+
+/** Only for an Admin with full access. They cannot be given to a limited user. */
+export const MANAGER_PATHS = [USER_ACCESS_PATH, STAFF_ACTIVITY_PATH];
+
+/** The manager path that this path is or is below. */
+export const findManagerPath = (path: string): string | undefined =>
+    MANAGER_PATHS.find((manager) => path === manager || path.startsWith(`${manager}/`));
 
 /** Menus and placeholders. Each one shows only what the user may open. */
 export const OPEN_PATHS = ['/admin/dashboard', '/admin/manage', '/admin/more', '/admin/users', '/admin/payments'];
@@ -124,7 +132,7 @@ export const canOpenAdminPath = (access: AdminAccess | undefined, href: string):
     const path = href.split(/[?#]/)[0].replace(/(.)\/+$/, '$1');
     if (OPEN_PATHS.includes(path)) return true;
     if (!access) return false;
-    if (path === USER_ACCESS_PATH) return access.can_manage;
+    if (findManagerPath(path)) return access.can_manage;
     if (access.pages === null) return true;
     const page = findAdminPage(path);
     return !!page && access.pages.includes(page.href);

@@ -10,10 +10,11 @@ import { Printer, Loader2 } from 'lucide-react';
 export default function PreviewCertificatePage() {
     const searchParams = useSearchParams();
     const courseCode = searchParams.get('course_code') || '';
+    const docType = searchParams.get('doc_type') === 'Transcript' ? 'Transcript' : 'Certificate';
 
     const { data: templateData, isLoading } = useQuery({
-        queryKey: ['certificateTemplateForPreview', courseCode],
-        queryFn: () => getCertificateTemplate(courseCode),
+        queryKey: ['certificateTemplateForPreview', courseCode, docType],
+        queryFn: () => getCertificateTemplate(courseCode, docType),
         enabled: !!courseCode,
     });
 
@@ -25,7 +26,7 @@ export default function PreviewCertificatePage() {
         return (
             <div className="flex flex-col items-center justify-center min-h-screen bg-gray-200 p-8">
                 <Loader2 className="h-8 w-8 animate-spin mb-4" />
-                <p>Loading Certificate Template Preview...</p>
+                <p>Loading {docType} Template Preview...</p>
             </div>
         );
     }

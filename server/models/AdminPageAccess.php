@@ -45,9 +45,9 @@ class AdminPageAccess
         $column = $column === 'username' ? 'username' : 'id';
         $where = "u.$column = ? AND u.userlevel != 'Student' AND u.status = 'Active'";
         $row = $this->queryWithFallback(
-            "SELECT u.id, u.username, u.password, u.userlevel, a.pages
+            "SELECT u.id, u.username, u.fname, u.lname, u.password, u.userlevel, a.pages
              FROM users u LEFT JOIN admin_page_access a ON a.user_id = u.id WHERE $where",
-            "SELECT u.id, u.username, u.password, u.userlevel, NULL AS pages FROM users u WHERE $where",
+            "SELECT u.id, u.username, u.fname, u.lname, u.password, u.userlevel, NULL AS pages FROM users u WHERE $where",
             [$value]
         )->fetch(PDO::FETCH_ASSOC);
         if (!$row) {

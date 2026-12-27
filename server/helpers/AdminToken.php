@@ -7,6 +7,8 @@
 class AdminToken
 {
     const DAYS = 30;
+    /** A token with fewer days left is replaced while its user works. */
+    const RENEW_DAYS = 20;
 
     /** A key that only this server can make. Without the .env file, a copy of the database is of no use. */
     public static function key($purpose)
@@ -29,6 +31,11 @@ class AdminToken
     {
         return is_string($token) && preg_match('/^(\d{1,10})\.(\d{1,12})\.[a-f0-9]{64}$/D', $token, $m) && (int)$m[2] > ($now ?? time())
             ? (int)$m[1] : null;
+    }
+
+    public static function endsSoon($token, $now = null)
+    {
+        return (int)explode('.', $token)[1] < ($now ?? time()) + self::RENEW_DAYS * 86400;
     }
 
     public static function isValid($token, $passwordHash)

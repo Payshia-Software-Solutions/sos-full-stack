@@ -72,7 +72,7 @@ const isRowClick = (event: MouseEvent<HTMLElement>) => {
  */
 export function DataTable<T>({
   rows, columns, getRowId, rowAction, remote, loading = false, error, onRetry, searchText, searchPlaceholder = "Search",
-  filters = [], startFilters, groupings = [], bulkActions, toolbar, pageSize = 50, saveColumnsAs, emptyTitle = "Nothing here yet", emptyDescription,
+  filters = [], startFilters, groupings = [], bulkActions, toolbar, pageSize = 50, saveColumnsAs, compact = false, emptyTitle = "Nothing here yet", emptyDescription,
 }: {
   rows: T[] | undefined;
   columns: DataTableColumn<T>[];
@@ -98,6 +98,8 @@ export function DataTable<T>({
   pageSize?: number;
   /** A name, unique to this table, to remember on this browser which columns are shown. */
   saveColumnsAs?: string;
+  /** For a table with many columns: less space between them, and long headers use two lines. */
+  compact?: boolean;
   emptyTitle?: string;
   emptyDescription?: ReactNode;
 }) {
@@ -208,7 +210,7 @@ export function DataTable<T>({
 
   /** The sums, each under its own column, for a group or for the whole list. */
   const totalCells = (of: T[]) => shown.slice(firstTotal).map((column) => (
-    <TableCell key={column.key} className="whitespace-nowrap py-2 tabular-nums max-md:block max-md:py-0 max-md:empty:hidden md:text-right">
+    <TableCell key={column.key} className={cn("whitespace-nowrap py-2 tabular-nums max-md:block max-md:py-0 max-md:empty:hidden md:text-right", compact && "md:px-2")}>
       {column.total && column.sortValue && (
         <><span className="font-normal text-muted-foreground md:hidden">{column.header} </span>{formatTotal(sumRows(of, column.sortValue))}</>
       )}
@@ -232,7 +234,7 @@ export function DataTable<T>({
           </TableCell>
         )}
         {shown.map((column) => (
-          <TableCell key={column.key} className={cn("py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-4 max-md:py-1", column.align === "right" && "tabular-nums md:text-right")}>
+          <TableCell key={column.key} className={cn("py-2 max-md:flex max-md:items-center max-md:justify-between max-md:gap-4 max-md:py-1", column.align === "right" && "tabular-nums md:text-right", compact && "md:px-2 md:first:pl-4 md:last:pr-4")}>
             <span className="shrink-0 text-muted-foreground md:hidden">{column.header}</span>
             {/* On a computer this wrapper adds no box */}
             <div className="min-w-0 break-words max-md:text-right md:contents">{column.cell(row)}</div>
@@ -363,12 +365,12 @@ export function DataTable<T>({
               const direction = sort?.key === column.key ? (sort.descending ? "descending" : "ascending") : undefined;
               const SortIcon = direction === "descending" ? ArrowDown : ArrowUp;
               return (
-                <TableHead key={column.key} aria-sort={direction} className={cn("h-10 whitespace-nowrap font-semibold text-foreground", column.align === "right" && "text-right")}>
+                <TableHead key={column.key} aria-sort={direction} className={cn("h-10 whitespace-nowrap font-semibold text-foreground", column.align === "right" && "text-right", compact && "whitespace-normal px-2 py-2 first:pl-4 last:pr-4")}>
                   {(remote ? column.sortable : column.sortValue) ? (
                     <button type="button" onClick={() => toggleSort(column.key)}
-                      className={cn("group inline-flex items-center gap-1 rounded align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", column.align === "right" && "flex-row-reverse")}>
+                      className={cn("group inline-flex items-center gap-1 rounded align-middle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", column.align === "right" && "flex-row-reverse", compact && (column.align === "right" ? "text-right" : "text-left"))}>
                       {column.header}
-                      <SortIcon className={cn("h-3.5 w-3.5", direction ? "text-primary" : "opacity-0 group-hover:opacity-50 group-focus-visible:opacity-50")} aria-hidden />
+                      {(!compact || direction) && <SortIcon className={cn("h-3.5 w-3.5 shrink-0", direction ? "text-primary" : "opacity-0 group-hover:opacity-50 group-focus-visible:opacity-50")} aria-hidden />}
                     </button>
                   ) : column.header}
                 </TableHead>

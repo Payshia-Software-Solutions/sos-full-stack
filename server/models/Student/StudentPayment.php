@@ -149,6 +149,8 @@ class StudentPayment
                 'payment_reference' => $data['payment_reference'] ?? null,
             ]);
 
+            $paymentId = $this->pdo->lastInsertId();
+
             // Update the status column in the payment_requests table if a request was selected
             if (!empty($data['payment_request_id'])) {
                 $updateSql = "UPDATE payment_requests SET payment_status = 'Approved' WHERE id = :payment_request_id";
@@ -191,7 +193,7 @@ class StudentPayment
             }
             // -------------------------------------------------------------
 
-            return ['message' => 'Record created and status updated successfully with receipt number: ' . $newReceiptNumber];
+            return ['message' => 'Record created and status updated successfully with receipt number: ' . $newReceiptNumber, 'id' => $paymentId];
         } catch (Exception $e) {
             // Rollback the transaction if something goes wrong
             $this->pdo->rollBack();
