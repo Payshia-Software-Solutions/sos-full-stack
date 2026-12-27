@@ -8,6 +8,8 @@ import { useConfirm } from '@/components/admin/ui';
 import { Button } from '@/components/ui/button';
 import { Search, Loader2, Mail, Phone, User as UserIcon, CreditCard, Clock, CheckCircle2, History, Trash2, ZoomIn, ZoomOut, AlertTriangle, ChevronLeft } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { useAuth } from '@/contexts/AuthContext';
+import { deleteStudentPayment } from '@/lib/actions/student-payment-delete';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from "@/components/ui/badge";
@@ -109,6 +111,9 @@ const ZoomableImage = ({ src, alt, className }: { src: string; alt: string; clas
 
 export default function PaymentUpdatePage() {
     const { confirm, confirmDialog } = useConfirm();
+    const { user, staffUser } = useAuth();
+    // The server refuses it for other staff too
+    const canDeletePayment = (staffUser ?? user)?.userlevel === 'Admin';
     const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const initialStudentId = searchParams?.get('student_id') || '';
     
@@ -423,8 +428,7 @@ export default function PaymentUpdatePage() {
         confirmLabel: 'Delete payment',
         destructive: true,
         onConfirm: async () => {
-            const res = await fetch(`${LMS_API_URL}/student-payments-new/${record.id}/`, { method: 'DELETE' });
-            if (!res.ok) throw new Error('The payment was not deleted. Try again.');
+            await deleteStudentPayment(record.id);
             toast({ title: "Payment Deleted", description: "The payment record has been deleted successfully." });
             // Refresh student data
             handleSearch(undefined, studentData!.studentInfo.student_id);
@@ -989,13 +993,13 @@ export default function PaymentUpdatePage() {
                                                                 <p className="text-[10px] text-muted-foreground">Disc: {parseFloat(record.discount_amount!).toLocaleString()}</p>
                                                             )}
                                                         </div>
-                                                        <button 
+                                                        {canDeletePayment && <button
                                                             title="Delete Payment"
                                                             onClick={() => handleDeletePayment(record)}
                                                             className="text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-500/10 p-1 rounded transition-colors"
                                                         >
                                                             <Trash2 className="h-4 w-4" />
-                                                        </button>
+                                                        </button>}
                                                     </div>
                                                 </div>
                                         ))}

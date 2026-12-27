@@ -118,18 +118,4 @@ class StudentPaymentControllerNew
             echo json_encode(['error' => 'Invalid input']);
         }
     }
-
-    // Delete student payment
-    public function delete($id)
-    {
-        $existing = $this->model->getById($id);
-        if (!$existing) {
-            http_response_code(404);
-            echo json_encode(['error' => 'Payment record not found']);
-            return;
-        }
-
-        $this->model->delete($id);
-        echo json_encode(['message' => 'Payment deleted successfully']);
-    }
 }

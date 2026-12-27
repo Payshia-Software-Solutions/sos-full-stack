@@ -30,6 +30,8 @@ export const ADMIN_PAGES: AdminPage[] = [
         ['/admin/manage/document-verification', 'Document Verification (KYC)', "Review and verify student ID cards, birth certificates, and O/L & A/L qualifications."],
         ['/admin/manage/profile-edits', 'Profile Edit Requests', "Review and approve/reject student profile update requests."],
         ['/admin/find-student', 'Find Student', "Find a student by number, name, NIC, phone or email, and see the full record.", ['/admin/quick-links']],
+        ['/admin/manage/student-progress', 'Student Progress', "See where every student stops, who has to pay, and what is left to finish."],
+        ['/admin/manage/student-follow-up', 'Student Follow-up', "Call the students who are assigned to you, and see what came of it."],
         ['/admin/manage/enroll', 'Enroll Students', "Manage student course enrollments and batches."],
         ['/admin/manage/password-reset', 'Password Reset', "Reset a student's account password."],
         ['/admin/manage/login-as', 'Login As Student', "View the dashboard as a specific student."],
