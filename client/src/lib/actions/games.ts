@@ -1172,9 +1172,11 @@ export async function getWinPharmaSubmissions(userName: string, batchCode: strin
     return response.json();
 }
 
-export async function updateWinPharmaSubmission(id: string | number, formData: FormData): Promise<any> {
+/** Grading needs staffHeaders(), so the server knows who graded. A student sends none. */
+export async function updateWinPharmaSubmission(id: string | number, formData: FormData, headers?: Record<string, string>): Promise<any> {
     const response = await fetch(`${QA_API_BASE_URL}/win_pharma_submission/${id}/`, {
         method: 'POST',
+        headers,
         body: formData,
     });
 

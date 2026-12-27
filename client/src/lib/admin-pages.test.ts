@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { ADMIN_PAGES, OPEN_PATHS, USER_ACCESS_PATH, canOpenAdminPath, findAdminPage } from './admin-pages';
+import { ADMIN_PAGES, MANAGER_PATHS, OPEN_PATHS, canOpenAdminPath, findAdminPage, findManagerPath } from './admin-pages';
 
 const appDir = path.resolve(__dirname, '../app');
 const routes = (fs.readdirSync(path.join(appDir, 'admin'), { recursive: true }) as string[])
@@ -13,7 +13,7 @@ const limited = (...pages: string[]) => ({ pages, can_manage: false });
 describe('admin page list', () => {
   it('covers every page under app/admin', () => {
     expect(routes.length).toBeGreaterThan(100);
-    expect(routes.filter((r) => r !== USER_ACCESS_PATH && !OPEN_PATHS.includes(r) && !findAdminPage(r))).toEqual([]);
+    expect(routes.filter((r) => !findManagerPath(r) && !OPEN_PATHS.includes(r) && !findAdminPage(r))).toEqual([]);
   });
 
   it('lists only pages that exist, once each', () => {
@@ -38,11 +38,13 @@ describe('canOpenAdminPath', () => {
     expect(canOpenAdminPath(limited('/admin/tickets'), '/admin/not-listed')).toBe(false);
   });
 
-  it('opens menus to everyone and User Access only to managers', () => {
+  it('opens menus to everyone and User Access and Staff Activity only to managers', () => {
     expect(canOpenAdminPath(limited(), '/admin/dashboard')).toBe(true);
     expect(canOpenAdminPath(limited(), '/admin/manage')).toBe(true);
-    expect(canOpenAdminPath({ pages: null, can_manage: false }, USER_ACCESS_PATH)).toBe(false);
-    expect(canOpenAdminPath({ pages: null, can_manage: true }, USER_ACCESS_PATH)).toBe(true);
+    for (const path of [...MANAGER_PATHS, `${MANAGER_PATHS[1]}/5`]) {
+      expect(canOpenAdminPath({ pages: null, can_manage: false }, path)).toBe(false);
+      expect(canOpenAdminPath({ pages: null, can_manage: true }, path)).toBe(true);
+    }
   });
 
   it('opens everything for full access and nothing while access is unknown', () => {

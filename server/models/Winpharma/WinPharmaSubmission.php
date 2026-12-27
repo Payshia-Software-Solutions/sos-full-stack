@@ -370,30 +370,34 @@ class WinPharmaSubmission
 
     public function getGraderPerformance($courseCode, string $from = '', string $to = '')
     {
-        [$graded, $days] = self::gradedBetween($from, $to, 's.update_at');
+        [$graded, $days] = self::gradedBetween($from, $to);
+        // Counted before the users are joined: the other way round takes minutes
         $sql = "SELECT 
                     s.update_by AS grader_username,
                     u.fname AS first_name,
                     u.lname AS last_name,
-                    COUNT(CASE WHEN s.grade_status = 'Pending' THEN 1 END) AS pending_count,
-                    COUNT(CASE WHEN s.grade_status = 'Completed' THEN 1 END) AS completed_count,
-                    COUNT(CASE WHEN s.grade_status = 'Try Again' THEN 1 END) AS try_again_count,
-                    COUNT(CASE WHEN s.grade_status = 'Rejected' THEN 1 END) AS rejected_count,
-                    COUNT(CASE WHEN s.grade_status = 'Sp-Pending' THEN 1 END) AS special_count,
-                    COUNT(CASE WHEN s.grade_status = 'Re-Correction' THEN 1 END) AS recorrection_count,
-                    COUNT(*) AS total_graded,
+                    s.pending_count, s.completed_count, s.try_again_count, s.rejected_count,
+                    s.special_count, s.recorrection_count, s.total_graded,
                     COALESCE(cs.per_rate, 0) AS commission_rate,
-                    (COUNT(CASE WHEN s.grade_status = 'Completed' THEN 1 END) * COALESCE(cs.per_rate, 0)) AS total_earnings
-                FROM `win_pharma_submission` s
-                LEFT JOIN `users` u ON s.update_by = u.username
+                    (s.completed_count * COALESCE(cs.per_rate, 0)) AS total_earnings
+                FROM (
+                    SELECT update_by,
+                        COUNT(CASE WHEN grade_status = 'Pending' THEN 1 END) AS pending_count,
+                        COUNT(CASE WHEN grade_status = 'Completed' THEN 1 END) AS completed_count,
+                        COUNT(CASE WHEN grade_status = 'Try Again' THEN 1 END) AS try_again_count,
+                        COUNT(CASE WHEN grade_status = 'Rejected' THEN 1 END) AS rejected_count,
+                        COUNT(CASE WHEN grade_status = 'Sp-Pending' THEN 1 END) AS special_count,
+                        COUNT(CASE WHEN grade_status = 'Re-Correction' THEN 1 END) AS recorrection_count,
+                        COUNT(CASE WHEN grade_status IN ('Completed', 'Try Again') AND update_by != index_number THEN 1 END) AS graded_for_others,
+                        COUNT(*) AS total_graded
+                    FROM `win_pharma_submission`
+                    WHERE course_code = ? AND update_by IS NOT NULL AND update_by NOT IN ('', 'System') AND $graded
+                    GROUP BY update_by
+                ) s
+                JOIN `users` u ON u.username = s.update_by
                 LEFT JOIN `commision_setup` cs ON cs.task_reference = 'WinpharmaGrading'
-                WHERE s.course_code = ? 
-                  AND s.update_by IS NOT NULL 
-                  AND s.update_by != 'System' 
-                  AND s.update_by != ''
-                  AND u.userlevel != 'Student'
-                  AND $graded
-                GROUP BY s.update_by, cs.per_rate, u.fname, u.lname";
+                -- Somebody who graded before can have a student account now
+                WHERE u.userlevel != 'Student' OR s.graded_for_others > 0";
 
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute([$courseCode, ...$days]);

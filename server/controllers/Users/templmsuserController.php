@@ -6,6 +6,7 @@ require_once './models/UserFullDetails.php';
 require_once './helpers/LmsHelper.php';
 require_once './models/SMSModel.php';
 require_once './models/EmailModel.php';
+require_once './models/Staff/StaffActivity.php';
 
 class TempLmsUserController
 {
@@ -204,7 +205,6 @@ class TempLmsUserController
     {
         $data = json_decode(file_get_contents("php://input"), true);
         $studentBatch = $data['studentBatch'] ?? null;
-        $activatedBy = $data['activatedBy'] ?? 'Admin';
 
         if (!$studentBatch) {
             http_response_code(400);
@@ -212,9 +212,18 @@ class TempLmsUserController
             return;
         }
 
-        try {
-            $GLOBALS['pdo']->beginTransaction();
+        // Activations are paid work, so the name comes from the staff login and not from the request
+        $staff = StaffLogin::current($GLOBALS['pdo']);
+        if (!$staff) {
+            http_response_code(401);
+            echo json_encode(['error' => StaffLogin::TOO_OLD]);
+            return;
+        }
+        $activatedBy = StaffLogin::name($staff);
+        $activity = new StaffActivity($GLOBALS['pdo']);
+        $logId = null;
 
+        try {
             $tempUser = $this->model->getUserById($id);
             if (!$tempUser) {
                 throw new Exception("Temporary user not found.");
@@ -246,6 +255,10 @@ class TempLmsUserController
             $indexData = LmsHelper::GenerateLmsIndexNumber($GLOBALS['pdo'], $studentBatch);
             $userName = $indexData['userName'];
             $userId = $indexData['userId'];
+
+            // Before the transaction, so a rollback cannot remove it
+            $logId = $activity->start($staff, StaffActivity::ACTIVATION, $id, $userName, $tempUser['aprroved_status'], 'Approved', $studentBatch);
+            $GLOBALS['pdo']->beginTransaction();
 
             // Update Temp User first to ensure no duplicate inserts can happen if it throws a constraint violation (since MyISAM does not support rollbacks)
             $tempUser['aprroved_status'] = 'Approved';
@@ -333,10 +346,16 @@ class TempLmsUserController
             $courseInfo = $courseStmt->fetch(PDO::FETCH_ASSOC);
             $courseName = $courseInfo ? $courseInfo['course_name'] : $studentBatch;
 
-            // Send SMS
-            $smsResponse = $this->smsModel->sendWelcomeSMS($tempUser['phone_number'], $tempUser['first_name'], $userName, $tempPassword, $courseName);
-
             $GLOBALS['pdo']->commit();
+            $activity->finish($logId, StaffActivity::ACTIVATION . ":$id", true);
+
+            // Send SMS. The account exists by now, so a problem here is not a failed activation
+            try {
+                $smsResponse = $this->smsModel->sendWelcomeSMS($tempUser['phone_number'], $tempUser['first_name'], $userName, $tempPassword, $courseName);
+            } catch (Exception $e) {
+                error_log("Welcome SMS for $userName: " . $e->getMessage());
+                $smsResponse = ['status' => 'error', 'message' => 'The welcome SMS was not sent'];
+            }
 
             echo json_encode([
                 'message' => 'User activated successfully',
@@ -347,6 +366,9 @@ class TempLmsUserController
         } catch (Exception $e) {
             if ($GLOBALS['pdo']->inTransaction()) {
                 $GLOBALS['pdo']->rollBack();
+            }
+            if ($logId) {
+                $activity->fail($logId);
             }
             http_response_code(400);
             echo json_encode(['error' => 'Activation failed', 'details' => $e->getMessage()]);

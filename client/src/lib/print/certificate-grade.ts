@@ -75,6 +75,10 @@ export const computeGrade = (
             printable: false,
         };
     }
+    // Workshops are participation only: no assignments, so no grade is needed to print.
+    if (/workshop/i.test(matchedEnrollment.parent_course_name ?? '')) {
+        return { finalGrade: '-', gradeError: null, printable: true };
+    }
     const avg = parseFloat(matchedEnrollment.assignment_grades?.average_grade);
     if (isNaN(avg)) {
         return { finalGrade: "Result Not Submitted", gradeError: `No assignment results submitted for student ${studentNumber}.`, printable: false };
