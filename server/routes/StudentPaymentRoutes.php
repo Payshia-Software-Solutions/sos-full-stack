@@ -1,6 +1,7 @@
 <?php
 
 require_once './controllers/StudentPaymentController.php';
+require_once './controllers/Student/PaymentDeleteController.php';
 
 $pdo = $GLOBALS['pdo'];
 $studentPaymentController = new StudentPaymentControllerNew($pdo);
@@ -41,8 +42,6 @@ return [
         $studentPaymentController->update($id);
     },
 
-    // Delete student payment
-    'DELETE /student-payments-new/(\d+)/$' => function ($id) use ($studentPaymentController) {
-        $studentPaymentController->delete($id);
-    }
+    // Delete student payment, only for an Admin user
+    'DELETE /student-payments-new/(\d+)/$' => [new PaymentDeleteController($pdo), 'delete'],
 ];
