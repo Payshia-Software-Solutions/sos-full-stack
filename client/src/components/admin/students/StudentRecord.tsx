@@ -2,18 +2,22 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
-import { CheckCircle2, Circle } from "lucide-react";
-import { StatusBadge } from "@/components/admin/ui";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { CheckCircle2, Circle, Trash2 } from "lucide-react";
+import { StatusBadge, useConfirm } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useAuth } from "@/contexts/AuthContext";
 import { useAdminAccess } from "@/hooks/use-admin-access";
+import { toast } from "@/hooks/use-toast";
 import { getCertificateOrdersByStudent, getConvocationCeremonies, getConvocationRegistrationsByStudent } from "@/lib/actions/certificates";
+import { deleteStudentPayment } from "@/lib/actions/student-payment-delete";
 import { getTickets } from "@/lib/actions/tickets";
 import { getStudentFullInfo } from "@/lib/actions/users";
+import { receiptsOfOtherBatches } from "@/lib/student-journey";
 import type { ApiPaymentRecord, CertificateOrder, ConvocationRegistration, FullStudentData, StudentEnrollment, StudentInfo, Ticket } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -68,7 +72,7 @@ function Row({ title, note, amount, status }: { title: ReactNode; note?: string;
 }
 
 /** One request of the panel: its placeholder, its error with a retry, or its content. */
-function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
   if (query.data !== undefined) return <>{children(query.data)}</>;
   if (query.isError) {
     return (
@@ -90,14 +94,32 @@ function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (d
   );
 }
 
-function Payments({ info }: { info: FullInfo }) {
+function Payments({ info, onDeleted }: { info: FullInfo; onDeleted: () => void }) {
+  const { user, staffUser } = useAuth();
+  const { confirm, confirmDialog } = useConfirm();
+  const canDelete = (staffUser ?? user)?.userlevel === "Admin";
   const { studentBalance: balance } = info;
   const slips = info.pendingPaymentRequests ?? [];
   const receipts = Object.values<ApiPaymentRecord>(balance.paymentRecords ?? {}).sort((a, b) => (b.paid_date ?? "").localeCompare(a.paid_date ?? ""));
   const due = Number(balance.studentBalance);
+  const others = receiptsOfOtherBatches(receipts, Object.values(info.studentEnrollments));
+  const othersPaid = others.reduce((sum, row) => sum + Number(row.paid_amount || 0) + Number(row.discount_amount || 0), 0);
+
+  const askDelete = (receipt: ApiPaymentRecord) => confirm({
+    title: `Delete payment ${receipt.receipt_number || "without a receipt number"}?`,
+    description: `${info.studentInfo.full_name}: ${lkr(receipt.paid_amount)}${Number(receipt.discount_amount) > 0 ? ` and a discount of ${lkr(receipt.discount_amount)}` : ""}, ${receipt.course_code}, paid ${day(receipt.paid_date)}. The balance due goes up by this amount. This cannot be undone.`,
+    confirmLabel: "Delete payment",
+    destructive: true,
+    onConfirm: async () => {
+      await deleteStudentPayment(receipt.id);
+      toast({ title: "Payment deleted", description: receipt.receipt_number });
+      onDeleted();
+    },
+  });
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <dl className="grid grid-cols-1 divide-y rounded-lg border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         {[
           { label: "Course fees", value: lkr(balance.totalPaymentAmount) },
@@ -110,6 +132,11 @@ function Payments({ info }: { info: FullInfo }) {
           </div>
         ))}
       </dl>
+      {othersPaid > 0 && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+          {lkr(othersPaid)} was paid for a batch the student is not in now. {due + othersPaid > 0 ? `Without it, ${lkr(due + othersPaid)} is due.` : "Without it, nothing is due."}
+        </p>
+      )}
       <Section title="Payment slips to check" count={slips.length}>
         <List empty="No slip is waiting.">
           {slips.map((slip) => (
@@ -127,14 +154,16 @@ function Payments({ info }: { info: FullInfo }) {
                   {["Receipt", "Date", "Type"].map((name) => <TableHead key={name} className="h-10">{name}</TableHead>)}
                   <TableHead className="h-10 text-right">Amount</TableHead>
                   <TableHead className="h-10">Status</TableHead>
+                  {canDelete && <TableHead className="h-10 w-12"><span className="sr-only">Delete</span></TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {receipts.map((receipt) => (
-                  <TableRow key={receipt.id}>
+                  <TableRow key={receipt.id} className={cn(others.includes(receipt) && "bg-amber-50 hover:bg-amber-50 dark:bg-amber-950/40 dark:hover:bg-amber-950/40")}>
                     <TableCell className="py-2.5">
                       <p className="font-medium">{receipt.receipt_number || "No receipt number"}</p>
                       <p className="text-xs text-muted-foreground">{receipt.course_code}</p>
+                      {others.includes(receipt) && <div className="mt-1"><StatusBadge status="Not in this batch now" tone="warning" /></div>}
                     </TableCell>
                     <TableCell className="whitespace-nowrap py-2.5 tabular-nums">{day(receipt.paid_date)}</TableCell>
                     <TableCell className="py-2.5">{receipt.payment_type?.trim() || "-"}</TableCell>
@@ -143,6 +172,13 @@ function Payments({ info }: { info: FullInfo }) {
                       {Number(receipt.discount_amount) > 0 && <p className="text-xs text-muted-foreground">discount {lkr(receipt.discount_amount)}</p>}
                     </TableCell>
                     <TableCell className="py-2.5"><StatusBadge status={receipt.payment_status} /></TableCell>
+                    {canDelete && (
+                      <TableCell className="py-2.5 text-right">
+                        <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" aria-label={`Delete payment ${receipt.receipt_number}`} title="Delete payment" onClick={() => askDelete(receipt)}>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
@@ -270,6 +306,7 @@ export const studentInfoKey = (number: string) => ["student-360-full-info", numb
 export function useStudentRecord(studentNumber: string) {
   const number = studentNumber.trim().toUpperCase();
   const enabled = number !== "";
+  const queryClient = useQueryClient();
 
   // The full record takes many seconds, so the bookings and orders load and show on their own
   const info = useQuery<FullInfo>({
@@ -293,22 +330,31 @@ export function useStudentRecord(studentNumber: string) {
   return {
     number, info, bookings, orders, ceremonies,
     refreshing: requests.some((query) => query.isFetching),
-    refresh: () => requests.forEach((query) => query.refetch()),
+    refresh: () => {
+      requests.forEach((query) => query.refetch());
+      queryClient.invalidateQueries({ queryKey: ["student-journey", number] });
+      queryClient.invalidateQueries({ queryKey: ["student-follow-up-progress"] });
+    },
   };
 }
 
-const TABS = [["profile", "Profile"], ["payments", "Payments"], ["courses", "Courses"], ["deliveries", "Study packs"], ["certificates", "Certificates"], ["tickets", "Tickets"]];
+const TABS = [["profile", "Profile"], ["journey", "Journey"], ["payments", "Payments"], ["courses", "Courses"], ["deliveries", "Study packs"], ["certificates", "Certificates"], ["tickets", "Tickets"]];
 
 /**
  * The record in tabs. With `fill` the tabs stay in place and only their content scrolls, for a side panel.
  * Pass `tab` and `onTabChange` to switch tabs from outside, and `profile={false}` where the page shows the profile itself.
+ * The Journey tab shows only with `journey`, its content.
+ * `first`: the page's own tabs, before the others. They keep what is typed in them while another tab is open.
+ * A record without a student number shows only those.
  */
-export function StudentRecordTabs({ record: { number, info, bookings, orders, ceremonies }, defaultTab = "profile", tab, onTabChange, profile = true, fill = false }: {
+export function StudentRecordTabs({ record: { number, info, bookings, orders, ceremonies, refresh }, defaultTab = "profile", tab, onTabChange, profile = true, journey, first = [], fill = false }: {
   record: ReturnType<typeof useStudentRecord>;
   defaultTab?: string;
   tab?: string;
   onTabChange?: (tab: string) => void;
   profile?: boolean;
+  journey?: ReactNode;
+  first?: { value: string; label: string; count?: number; content: ReactNode }[];
   fill?: boolean;
 }) {
   const courses = info.data ? Object.values(info.data.studentEnrollments) : [];
@@ -316,13 +362,15 @@ export function StudentRecordTabs({ record: { number, info, bookings, orders, ce
   const counts: Record<string, number | undefined> = {
     courses: courses.length,
     deliveries: courses.flatMap((course) => course.deliveryOrders ?? []).length,
+    ...Object.fromEntries(first.map(({ value, count }) => [value, count])),
   };
+  const recordTabs = number === "" ? [] : TABS.filter(([value]) => (value === "profile" ? profile : value === "journey" ? !!journey : true));
 
   return (
     <Tabs defaultValue={defaultTab} value={tab} onValueChange={onTabChange} className={cn("min-w-0", fill && "flex min-h-0 flex-1 flex-col")}>
       <div className={cn("no-scrollbar overflow-x-auto border-b", fill && "px-6 pt-2")}>
         <TabsList className="h-auto justify-start gap-1 rounded-none bg-transparent p-0">
-          {TABS.filter(([value]) => profile || value !== "profile").map(([value, label]) => (
+          {[...first.map(({ value, label }) => [value, label]), ...recordTabs].map(([value, label]) => (
             <TabsTrigger key={value} value={value}
               className="gap-2 rounded-none border-b-2 border-transparent px-3 py-2.5 hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
               {label}
@@ -332,12 +380,18 @@ export function StudentRecordTabs({ record: { number, info, bookings, orders, ce
         </TabsList>
       </div>
       <div className={fill ? "min-h-0 flex-1 overflow-y-auto px-6 py-4" : "pt-4"}>
+        {first.map(({ value, content }) => (
+          <TabsContent key={value} value={value} forceMount className="mt-0 data-[state=inactive]:hidden">{content}</TabsContent>
+        ))}
+
         <TabsContent value="profile" className="mt-0">
           <StudentProfile info={info} />
         </TabsContent>
 
+        <TabsContent value="journey" className="mt-0">{journey}</TabsContent>
+
         <TabsContent value="payments" className="mt-0">
-          <Loaded query={info}>{(data) => <Payments info={data} />}</Loaded>
+          <Loaded query={info}>{(data) => <Payments info={data} onDeleted={refresh} />}</Loaded>
         </TabsContent>
 
         <TabsContent value="courses" className="mt-0">

@@ -50,12 +50,6 @@ class StudentPaymentController
         echo json_encode(['message' => 'Record updated successfully']);
     }
 
-    public function deleteRecord($id)
-    {
-        $this->model->deleteRecord($id);
-        echo json_encode(['message' => 'Record deleted successfully']);
-    }
-
     // New method to create record and update status in payment_request table
     public function createRecordAndUpdateStatus()
     {

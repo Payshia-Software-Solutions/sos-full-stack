@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, ChevronRight, Copy, CreditCard, IdCard, KeyRound, Loader2, LogIn, Mail, MapPin, MoreHorizontal, Phone, RefreshCw, Search, Ticket, UserCheck, UserPlus, UserSearch, UserX, X } from "lucide-react";
 import { StudentAvatar } from "@/components/admin/students/StudentAvatar";
+import { StudentJourney } from "@/components/admin/students/StudentJourney";
 import { facts, lkr, studentInfoKey, StudentProfile, StudentRecordTabs, useStudentRecord } from "@/components/admin/students/StudentRecord";
 import { ConfirmDialog, DataTable, EmptyState, StatusBadge, type DataTableColumn } from "@/components/admin/ui";
 import { Button } from "@/components/ui/button";
@@ -195,7 +196,7 @@ function StudentView({ number, match, onLoaded }: { number: string; match?: Stud
       </Card>
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <StudentRecordTabs record={record} tab={tab} onTabChange={setTab} profile={false} />
+        <StudentRecordTabs record={record} tab={tab} onTabChange={setTab} profile={false} journey={<StudentJourney record={record} />} />
         <aside aria-labelledby="student-profile" className="space-y-4">
           <h2 id="student-profile" className="flex h-[2.625rem] items-center text-sm font-semibold">Profile</h2>
           <StudentProfile info={info} narrow />
