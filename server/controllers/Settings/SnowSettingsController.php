@@ -27,7 +27,7 @@ class SnowSettingsController
         $id = AdminToken::userId($token);
         $user = $id ? $this->staff->getStaffUser('id', $id) : null;
         if (!$user || !AdminToken::isValid($token, $user['password'])) {
-            return $this->fail(401, 'Your login is too old for this. Log out and log in again.');
+            return $this->fail(401, 'Your login has ended. Enter your password, then try again.');
         }
         if (!AdminPageAccess::canManage($user)) {
             return $this->fail(403, 'Only an Admin with full access can change this');

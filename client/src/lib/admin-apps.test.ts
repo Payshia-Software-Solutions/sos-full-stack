@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ADMIN_PAGES, USER_ACCESS_PATH } from './admin-pages';
+import { ADMIN_PAGES, MANAGER_PATHS, STAFF_ACTIVITY_PATH, USER_ACCESS_PATH } from './admin-pages';
 import { ADMIN_APPS, findAdminLocation, subPageLabel, visibleApps, appHref, findOpenApp, listedApps } from './admin-apps';
 
 const at = (path: string) => {
@@ -10,7 +10,7 @@ const at = (path: string) => {
 describe('admin apps', () => {
   it('put every page in exactly one app', () => {
     const hrefs = ADMIN_APPS.flatMap((app) => app.pages.map((page) => page.href));
-    expect([...hrefs].sort()).toEqual([...ADMIN_PAGES.map((page) => page.href), USER_ACCESS_PATH].sort());
+    expect([...hrefs].sort()).toEqual([...ADMIN_PAGES.map((page) => page.href), ...MANAGER_PATHS].sort());
   });
 
   it('hide pages and apps the user cannot open', () => {
@@ -30,6 +30,8 @@ describe('admin apps', () => {
     expect(at('/admin/tickets/12')).toEqual(['Support', 'Tickets', 'Details']);
     expect(at('/admin/manage/management-commissions')).toEqual(['Finance', 'Commissions Management', null]);
     expect(at(USER_ACCESS_PATH)).toEqual(['System', 'User Access', null]);
+    expect(at(STAFF_ACTIVITY_PATH)).toEqual(['System', 'Staff Activity', null]);
+    expect(at(`${STAFF_ACTIVITY_PATH}/5`)).toEqual(['System', 'Staff Activity', 'Details']);
     expect(at('/admin/dashboard')).toBeNull();
   });
 });

@@ -4,9 +4,11 @@ require_once './models/Student/StudentPayment.php';
 class StudentPaymentController
 {
     private $model;
+    private $pdo;
 
     public function __construct($pdo)
     {
+        $this->pdo = $pdo;
         $this->model = new StudentPayment($pdo);
     }
 
@@ -60,6 +62,7 @@ class StudentPaymentController
         $data = json_decode(file_get_contents("php://input"), true);
 
         try {
+            $data['created_by'] = StaffLogin::username($this->pdo, $data['created_by'] ?? '');
             $response = $this->model->createRecordAndUpdateStatus($data);
             http_response_code(201);
             echo json_encode($response);

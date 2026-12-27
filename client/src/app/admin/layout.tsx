@@ -16,6 +16,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { AdminBottomDock } from "@/components/admin/AdminBottomDock";
 import { AdminTopbar } from "@/components/admin/AdminTopbar";
+import { StaffLock } from "@/components/admin/StaffLock";
 import { AdminPageGate } from "@/components/admin/AdminPageGate";
 import { SnowOverlay } from "@/components/snow/SnowOverlay";
 import { Preloader } from "@/components/ui/preloader";
@@ -93,6 +94,7 @@ function LayoutContent({ children }: { children: React.ReactNode }) {
       </div>
       <AdminBottomDock />
       <SnowOverlay />
+      <StaffLock />
     </div>
   );
 }

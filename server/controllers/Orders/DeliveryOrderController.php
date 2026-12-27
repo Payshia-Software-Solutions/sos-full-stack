@@ -96,7 +96,9 @@ class DeliveryOrderController
 
         if ($this->validateData($data)) {
             $success = $this->model->createRecord($data);
-            if ($success) {
+            // A failed save returns ['error' => ...], which is not false
+            if ($success === true) {
+                $orderId = $this->pdo->lastInsertId();
                 // Send SMS on order placement
                 $phone_1 = $data['phone_1'] ?? null;
                 $index_number = $data['index_number'] ?? 'Student';
@@ -118,7 +120,12 @@ class DeliveryOrderController
                 }
 
                 http_response_code(201);
-                echo json_encode(['message' => 'Delivery order created successfully']);
+                echo json_encode(['message' => 'Delivery order created successfully', 'id' => $orderId]);
+            } elseif (is_array($success) && strpos($success['error'] ?? '', 'Duplicate entry') !== false) {
+                // The table allows one order for each student, item and status
+                $message = 'This student already has an order for this item with the same status. No new order was created.';
+                http_response_code(409);
+                echo json_encode(['error' => $message, 'message' => $message]);
             } else {
                 http_response_code(500);
                 echo json_encode(['error' => 'Failed to create delivery order']);
@@ -207,7 +214,7 @@ class DeliveryOrderController
     public function deleteRecord($id)
     {
         $success = $this->model->deleteRecord($id);
-        if ($success) {
+        if ($success === true) {
             echo json_encode(['message' => 'Delivery order deleted successfully']);
         } else {
             http_response_code(500);
@@ -276,7 +283,7 @@ public function updateOrderStatus($id)
         $affectedRows = $this->model->updateOrderStatus($id, $order_recived_status);
 
         // Return response based on the number of affected rows
-        if ($affectedRows > 0) {
+        if (is_int($affectedRows) && $affectedRows > 0) {
             echo json_encode([
                 'status' => 'success',
                 'message' => 'Order status updated successfully',

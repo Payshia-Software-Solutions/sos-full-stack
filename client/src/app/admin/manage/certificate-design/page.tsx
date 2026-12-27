@@ -610,48 +610,48 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
 
     if (!selectedCourseCode) {
         return (
-            <div className="p-4 md:p-8 space-y-6 pb-20 bg-[#0c0d0e] text-white min-h-[80vh] flex flex-col justify-center items-center border border-gray-800 rounded-2xl shadow-2xl">
+            <div className="p-4 md:p-8 space-y-6 pb-20 bg-background text-foreground min-h-[80vh] flex flex-col justify-center items-center border border-border rounded-2xl shadow-2xl">
                 {/* Dynamic Google Fonts Link */}
                 <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Caveat:wght@400..700&family=Cinzel:wght@400..900&family=Great+Vibes&family=Inter:wght@300..900&family=Lora:ital,wght@0,400..700;1,400..700&family=Montserrat:wght@300..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet" />
                 <div className="max-w-md w-full space-y-6 text-center">
                     <header className="space-y-2">
                         <div className="text-4xl justify-center flex mb-2">{docType === 'Certificate' ? '🎨' : '📜'}</div>
-                        <h1 className="text-3xl font-headline font-bold text-white tracking-tight">
+                        <h1 className="text-3xl font-headline font-bold text-foreground tracking-tight">
                             Document Studio Designer
                         </h1>
-                        <p className="text-gray-400 text-sm">Choose a course workspace to begin designing vector layout templates.</p>
+                        <p className="text-muted-foreground text-sm">Choose a course workspace to begin designing vector layout templates.</p>
                     </header>
-                    <Card className="border-gray-800 bg-gray-900 shadow-xl text-white">
+                    <Card className="border-border bg-card shadow-xl text-foreground">
                         <CardHeader className="text-left pb-3">
-                            <CardTitle className="text-xs font-bold uppercase tracking-wider text-gray-400">Select Project Workspace</CardTitle>
+                            <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Select Project Workspace</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             <div className="space-y-1.5">
-                                <Label className="text-xs text-gray-400">Document Type</Label>
+                                <Label className="text-xs text-muted-foreground">Document Type</Label>
                                 <Select value={docType} onValueChange={(val: any) => setDocType(val)}>
-                                    <SelectTrigger className="w-full bg-gray-950 border-gray-850 text-white font-semibold h-10">
+                                    <SelectTrigger className="w-full bg-background border-border text-foreground font-semibold h-10">
                                         <SelectValue />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                    <SelectContent className="bg-card border-border text-foreground">
                                         <SelectItem value="Certificate" className="cursor-pointer">🎨 Certificate Template</SelectItem>
                                         <SelectItem value="Transcript" className="cursor-pointer">📜 Academic Transcript Template</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-xs text-gray-400">Course Workspace</Label>
+                                <Label className="text-xs text-muted-foreground">Course Workspace</Label>
                                 {isLoadingCourses ? (
-                                    <div className="flex items-center justify-center gap-2 py-4 text-gray-400 text-sm">
+                                    <div className="flex items-center justify-center gap-2 py-4 text-muted-foreground text-sm">
                                         <Loader2 className="animate-spin h-5 w-5 text-primary"/> Loading project courses...
                                     </div>
                                 ) : (
                                     <Select value={selectedCourseCode} onValueChange={handleCourseChange}>
-                                        <SelectTrigger className="w-full bg-gray-950 border-gray-850 text-white focus:ring-primary h-10">
+                                        <SelectTrigger className="w-full bg-background border-border text-foreground focus:ring-primary h-10">
                                             <SelectValue placeholder="Select a course..." />
                                         </SelectTrigger>
-                                        <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                        <SelectContent className="bg-card border-border text-foreground">
                                             {courses?.map((course: any) => (
-                                                <SelectItem key={course.id} value={course.course_code} className="hover:bg-gray-800 focus:bg-gray-800 cursor-pointer">
+                                                <SelectItem key={course.id} value={course.course_code} className="hover:bg-muted focus:bg-muted cursor-pointer">
                                                     {course.course_name} ({course.course_code})
                                                 </SelectItem>
                                             ))}
@@ -669,36 +669,36 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
     const savePending = saveCertMutation.isPending || saveTransMutation.isPending;
 
     return (
-        <div className="flex flex-col w-full h-[calc(100vh-136px)] md:h-[calc(100vh-72px)] min-h-[600px] bg-[#0e0f11] text-gray-200 border border-gray-850 rounded-2xl rounded-b-none overflow-hidden shadow-2xl font-sans -mb-4 md:-mb-8">
+        <div className="flex flex-col w-full h-[calc(100vh-136px)] md:h-[calc(100vh-72px)] min-h-[600px] bg-background text-foreground border border-border rounded-2xl rounded-b-none overflow-hidden shadow-2xl font-sans -mb-4 md:-mb-8">
             {/* Dynamic Google Fonts Link */}
             <link href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Caveat:wght@400..700&family=Cinzel:wght@400..900&family=Great+Vibes&family=Inter:wght@300..900&family=Lora:ital,wght@0,400..700;1,400..700&family=Montserrat:wght@300..900&family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap" rel="stylesheet" />
 
             {/* Photoshop/Word Top Action Bar */}
-            <div className="h-14 bg-gray-900/95 border-b border-gray-800 flex items-center justify-between px-4 gap-4 flex-shrink-0">
+            <div className="h-14 bg-card border-b border-border flex items-center justify-between px-4 gap-4 flex-shrink-0">
                 {/* Brand & Project Selector */}
                 <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-white tracking-wider flex items-center gap-1.5 mr-1">
+                    <span className="text-sm font-bold text-foreground tracking-wider flex items-center gap-1.5 mr-1">
                         <span className="text-primary">{docType === 'Certificate' ? '🎨' : '📜'}</span> Studio
                     </span>
 
                     {/* Document Type Switcher (Certificate vs Transcript) */}
                     <Select value={docType} onValueChange={(val: any) => setDocType(val)}>
-                        <SelectTrigger className="w-36 h-8 bg-gray-950 border-gray-800 text-xs text-white font-semibold">
+                        <SelectTrigger className="w-36 h-8 bg-background border-border text-xs text-foreground font-semibold">
                             <SelectValue />
                         </SelectTrigger>
-                        <SelectContent className="bg-gray-900 border-gray-800 text-white text-xs">
+                        <SelectContent className="bg-card border-border text-foreground text-xs">
                             <SelectItem value="Certificate" className="cursor-pointer">🎨 Certificate</SelectItem>
                             <SelectItem value="Transcript" className="cursor-pointer">📜 Transcript</SelectItem>
                         </SelectContent>
                     </Select>
 
                     <Select value={selectedCourseCode} onValueChange={handleCourseChange}>
-                        <SelectTrigger className="w-56 h-8 bg-gray-950 border-gray-800 text-xs text-white font-medium">
+                        <SelectTrigger className="w-56 h-8 bg-background border-border text-xs text-foreground font-medium">
                             <SelectValue placeholder="Select course..." />
                         </SelectTrigger>
-                        <SelectContent className="bg-gray-900 border-gray-800 text-white text-xs">
+                        <SelectContent className="bg-card border-border text-foreground text-xs">
                             {courses?.map((course: any) => (
-                                <SelectItem key={course.id} value={course.course_code} className="hover:bg-gray-800 focus:bg-gray-800 cursor-pointer">
+                                <SelectItem key={course.id} value={course.course_code} className="hover:bg-muted focus:bg-muted cursor-pointer">
                                     {course.course_name}
                                 </SelectItem>
                             ))}
@@ -708,19 +708,19 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
 
                 {/* Quick Selection Typography Settings */}
                 {selectedElement && selectedElement.type !== 'qr_code' ? (
-                    <div className="hidden lg:flex items-center gap-3.5 border-l border-gray-800 pl-4 flex-1 justify-start">
+                    <div className="hidden lg:flex items-center gap-3.5 border-l border-border pl-4 flex-1 justify-start">
                         {/* Font Family */}
                         <div className="flex items-center gap-1.5">
                             <Select 
                                 value={selectedElement.fontFamily || 'Inter'} 
                                 onValueChange={(val: any) => updateSelectedElement({ fontFamily: val })}
                             >
-                                <SelectTrigger className="w-36 h-8 bg-gray-950 border-gray-800 text-xs text-white font-mono">
+                                <SelectTrigger className="w-36 h-8 bg-background border-border text-xs text-foreground font-mono">
                                     <SelectValue />
                                 </SelectTrigger>
-                                <SelectContent className="bg-gray-900 border-gray-800 text-white max-h-[320px]">
+                                <SelectContent className="bg-card border-border text-foreground max-h-[320px]">
                                     {FONT_LIST.map((font) => (
-                                        <SelectItem key={font.value} value={font.value} className="cursor-pointer py-1.5 hover:bg-gray-800 focus:bg-gray-800">
+                                        <SelectItem key={font.value} value={font.value} className="cursor-pointer py-1.5 hover:bg-muted focus:bg-muted">
                                             <span style={{ fontFamily: font.family, fontSize: '13px' }}>{font.label}</span>
                                         </SelectItem>
                                     ))}
@@ -728,22 +728,22 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             </Select>
                         </div>
                         
-                        <div className="flex items-center border border-gray-800 rounded bg-gray-950 h-8 px-1">
-                            <span className="text-[10px] text-gray-500 px-1 font-mono">Size</span>
+                        <div className="flex items-center border border-border rounded bg-background h-8 px-1">
+                            <span className="text-[10px] text-muted-foreground px-1 font-mono">Size</span>
                             <input 
                                 type="number"
                                 value={selectedElement.fontSize}
                                 onChange={(e) => updateSelectedElement({ fontSize: Math.max(5, parseInt(e.target.value) || 12) })}
-                                className="w-10 bg-transparent text-xs text-white border-none focus:outline-none text-center font-mono font-semibold"
+                                className="w-10 bg-transparent text-xs text-foreground border-none focus:outline-none text-center font-mono font-semibold"
                             />
-                            <span className="text-[10px] text-gray-500 pr-1">px</span>
+                            <span className="text-[10px] text-muted-foreground pr-1">px</span>
                         </div>
                         
-                        <div className="flex border border-gray-800 rounded overflow-hidden bg-gray-950 h-8">
+                        <div className="flex border border-border rounded overflow-hidden bg-background h-8">
                             <Button 
                                 variant={selectedElement.align === 'left' ? "default" : "ghost"}
                                 size="icon" 
-                                className="h-full w-8 rounded-none border-none text-gray-400 hover:text-white"
+                                className="h-full w-8 rounded-none border-none text-muted-foreground hover:text-foreground"
                                 onClick={() => updateSelectedElement({ align: 'left' })}
                                 title="Align Text Left"
                             >
@@ -752,7 +752,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             <Button 
                                 variant={selectedElement.align === 'center' ? "default" : "ghost"}
                                 size="icon" 
-                                className="h-full w-8 rounded-none border-none text-gray-400 hover:text-white"
+                                className="h-full w-8 rounded-none border-none text-muted-foreground hover:text-foreground"
                                 onClick={() => updateSelectedElement({ align: 'center' })}
                                 title="Align Text Center"
                             >
@@ -761,7 +761,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             <Button 
                                 variant={selectedElement.align === 'right' ? "default" : "ghost"}
                                 size="icon" 
-                                className="h-full w-8 rounded-none border-none text-gray-400 hover:text-white"
+                                className="h-full w-8 rounded-none border-none text-muted-foreground hover:text-foreground"
                                 onClick={() => updateSelectedElement({ align: 'right' })}
                                 title="Align Text Right"
                             >
@@ -773,10 +773,10 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             value={selectedElement.fontWeight} 
                             onValueChange={(val: any) => updateSelectedElement({ fontWeight: val })}
                         >
-                            <SelectTrigger className="w-24 h-8 bg-gray-950 border-gray-800 text-xs text-white">
+                            <SelectTrigger className="w-24 h-8 bg-background border-border text-xs text-foreground">
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                            <SelectContent className="bg-card border-border text-foreground">
                                 <SelectItem value="normal">Normal</SelectItem>
                                 <SelectItem value="semibold">Semibold</SelectItem>
                                 <SelectItem value="bold">Bold</SelectItem>
@@ -788,11 +788,11 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             value={String(selectedElement.lineHeight || 1.3)} 
                             onValueChange={(val: string) => updateSelectedElement({ lineHeight: parseFloat(val) })}
                         >
-                            <SelectTrigger className="w-24 h-8 bg-gray-950 border-gray-800 text-xs text-white" title="Line Spacing / Height">
-                                <span className="text-[10px] text-gray-400 mr-1">Line:</span>
+                            <SelectTrigger className="w-24 h-8 bg-background border-border text-xs text-foreground" title="Line Spacing / Height">
+                                <span className="text-[10px] text-muted-foreground mr-1">Line:</span>
                                 <SelectValue />
                             </SelectTrigger>
-                            <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                            <SelectContent className="bg-card border-border text-foreground">
                                 <SelectItem value="0.9">0.9 Tight</SelectItem>
                                 <SelectItem value="1.0">1.0 Single</SelectItem>
                                 <SelectItem value="1.2">1.2 Normal</SelectItem>
@@ -803,41 +803,41 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             </SelectContent>
                         </Select>
 
-                        <div className="flex items-center gap-1.5 bg-gray-950 border border-gray-800 h-8 px-2 rounded">
+                        <div className="flex items-center gap-1.5 bg-background border border-border h-8 px-2 rounded">
                             <input 
                                 type="color" 
                                 value={selectedElement.color}
                                 onChange={(e) => updateSelectedElement({ color: e.target.value })}
                                 className="w-4 h-4 p-0 cursor-pointer bg-transparent border-none"
                             />
-                            <span className="text-[10px] font-mono text-gray-300">{selectedElement.color.toUpperCase()}</span>
+                            <span className="text-[10px] font-mono text-foreground">{selectedElement.color.toUpperCase()}</span>
                         </div>
                     </div>
                 ) : (
-                    <div className="hidden lg:flex items-center text-xs text-gray-500 font-sans italic flex-1 justify-start">
+                    <div className="hidden lg:flex items-center text-xs text-muted-foreground font-sans italic flex-1 justify-start">
                         Select a canvas element to edit typography, alignments, and widths in real-time.
                     </div>
                 )}
 
                 <div className="flex gap-2 items-center">
-                    <div className="flex items-center gap-1.5 bg-gray-950 border border-gray-850 rounded-md px-1.5 h-8 mr-1">
+                    <div className="flex items-center gap-1.5 bg-background border border-border rounded-md px-1.5 h-8 mr-1">
                         <Button 
                             variant="ghost" 
                             size="icon" 
-                            className="h-6 w-6 text-gray-400 hover:text-white border-none"
+                            className="h-6 w-6 text-muted-foreground hover:text-foreground border-none"
                             onClick={() => setZoom(prev => Math.max(0.5, Math.round((prev - 0.1) * 10) / 10))}
                             disabled={zoom <= 0.5}
                             title="Zoom Out"
                         >
                             -
                         </Button>
-                        <span className="text-[11px] font-mono font-bold text-white min-w-[32px] text-center">
+                        <span className="text-[11px] font-mono font-bold text-foreground min-w-[32px] text-center">
                             {Math.round(zoom * 100)}%
                         </span>
                         <Button 
                             variant="ghost" 
                             size="icon" 
-                            className="h-6 w-6 text-gray-400 hover:text-white border-none"
+                            className="h-6 w-6 text-muted-foreground hover:text-foreground border-none"
                             onClick={() => setZoom(prev => Math.min(2.0, Math.round((prev + 0.1) * 10) / 10))}
                             disabled={zoom >= 2.0}
                             title="Zoom In"
@@ -847,28 +847,26 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                         <Button 
                             variant="ghost" 
                             size="sm" 
-                            className="text-[9px] text-gray-500 hover:text-white py-0.5 px-1 h-auto font-sans font-medium"
+                            className="text-[9px] text-muted-foreground hover:text-foreground py-0.5 px-1 h-auto font-sans font-medium"
                             onClick={() => setZoom(1.0)}
                         >
                             Reset
                         </Button>
                     </div>
 
-                    {docType === 'Certificate' && (
-                        <Button 
-                            variant="outline" 
-                            size="sm" 
-                            onClick={() => window.open(`/print/certificate/preview?course_code=${selectedCourseCode}`, '_blank')}
-                            className="h-8 text-xs border-gray-850 hover:bg-gray-800 text-gray-200"
-                        >
-                            <ExternalLink className="h-3.5 w-3.5 mr-1.5"/> Preview print
-                        </Button>
-                    )}
+                    <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => window.open(`/print/certificate/preview?course_code=${encodeURIComponent(selectedCourseCode)}&doc_type=${docType}`, '_blank')}
+                        className="h-8 text-xs border-border hover:bg-muted text-foreground"
+                    >
+                        <ExternalLink className="h-3.5 w-3.5 mr-1.5"/> Preview print
+                    </Button>
                     <Button 
                         variant="outline" 
                         size="sm" 
                         onClick={() => loadDefaultElements(docType)}
-                        className="h-8 text-xs border-gray-850 hover:bg-gray-850 text-gray-300"
+                        className="h-8 text-xs border-border hover:bg-muted text-foreground"
                         title="Reset canvas layout to default"
                     >
                         Reset Layout
@@ -877,7 +875,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                         onClick={handleSave} 
                         disabled={savePending} 
                         size="sm"
-                        className="h-8 text-xs bg-primary hover:bg-primary-hover text-white font-semibold"
+                        className="h-8 text-xs bg-primary hover:bg-primary/90 text-primary-foreground font-semibold"
                     >
                         {savePending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin"/> : <Save className="mr-1.5 h-3.5 w-3.5"/>}
                         Save Template
@@ -886,54 +884,54 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
             </div>
 
             <div className="flex flex-1 overflow-hidden h-[calc(100%-56px)]">
-                <div className="w-72 bg-gray-950 border-r border-gray-850 flex flex-col h-full flex-shrink-0 overflow-y-auto p-4 space-y-5">
+                <div className="w-72 bg-background border-r border-border flex flex-col h-full flex-shrink-0 overflow-y-auto p-4 space-y-5">
                     <div className="space-y-2">
-                        <Label className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Canvas Library Elements</Label>
+                        <Label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Canvas Library Elements</Label>
                         <div className="grid grid-cols-2 gap-1.5">
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('title')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('title')}>
                                 <Plus className="h-3 w-3 mr-1"/> Title
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('student_name')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('student_name')}>
                                 <Plus className="h-3 w-3 mr-1"/> Student Name
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('course_name')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('course_name')}>
                                 <Plus className="h-3 w-3 mr-1"/> Course Name
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('sentence')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('sentence')}>
                                 <Plus className="h-3 w-3 mr-1"/> {docType === 'Transcript' ? 'Module List' : 'Sentence'}
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('info_block')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('info_block')}>
                                 <Plus className="h-3 w-3 mr-1"/> Info Block
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('image')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('image')}>
                                 <Plus className="h-3 w-3 mr-1"/> Signature Image
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('qr_code')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('qr_code')}>
                                 <Plus className="h-3 w-3 mr-1"/> QR Code
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('company_br')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('company_br')}>
                                 <Plus className="h-3 w-3 mr-1"/> Company BR
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('grading_scale')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('grading_scale')}>
                                 <Plus className="h-3 w-3 mr-1"/> Grading Scale
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('divider')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('divider')}>
                                 <Plus className="h-3 w-3 mr-1"/> Horizontal Line
                             </Button>
-                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300" onClick={() => addElement('student_grade')}>
+                            <Button size="sm" variant="outline" className="text-[11px] h-7 bg-card border-border hover:bg-muted text-foreground" onClick={() => addElement('student_grade')}>
                                 <Plus className="h-3 w-3 mr-1"/> Student Grade
                             </Button>
                         </div>
                     </div>
 
-                    <div className="space-y-2 border-t border-gray-850 pt-4">
+                    <div className="space-y-2 border-t border-border pt-4">
                         <div className="flex justify-between items-center">
-                            <Label className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Placed Layers</Label>
-                            <span className="text-[9px] font-mono bg-gray-800 px-1 py-0.5 rounded text-gray-400">
+                            <Label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Placed Layers</Label>
+                            <span className="text-[9px] font-mono bg-muted px-1 py-0.5 rounded text-muted-foreground">
                                 {elements.length} Total
                             </span>
                         </div>
-                        <div className="max-h-48 overflow-y-auto space-y-1 bg-gray-950 border border-gray-850 rounded p-1.5">
+                        <div className="max-h-48 overflow-y-auto space-y-1 bg-background border border-border rounded p-1.5">
                             {elements.map(el => {
                                 const isSelected = selectedElementId === el.id;
                                 const isMultiSelected = selectedElementIds.includes(el.id);
@@ -942,10 +940,10 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                         key={el.id}
                                         className={`flex justify-between items-center px-2 py-1 rounded text-xs cursor-pointer border transition-colors ${
                                             isSelected 
-                                                ? 'bg-primary/20 border-primary text-white font-semibold' 
+                                                ? 'bg-primary/20 border-primary text-foreground font-semibold' 
                                                 : isMultiSelected
                                                     ? 'bg-yellow-500/10 border-yellow-500/50 text-yellow-400'
-                                                    : 'hover:bg-gray-900 border-transparent text-gray-400 hover:text-gray-200'
+                                                    : 'hover:bg-muted border-transparent text-muted-foreground hover:text-foreground'
                                         }`}
                                         onClick={(e) => {
                                             if (e.shiftKey) {
@@ -971,13 +969,13 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                 className="h-3 w-3 accent-primary cursor-pointer rounded"
                                             />
                                             <span className="capitalize truncate font-mono text-[10px] flex items-center">
-                                                <Type className="h-3 w-3 mr-1 text-gray-500"/> {el.type.replace('_', ' ')}
+                                                <Type className="h-3 w-3 mr-1 text-muted-foreground"/> {el.type.replace('_', ' ')}
                                             </span>
                                         </div>
                                         <Button 
                                             variant="ghost" 
                                             size="icon" 
-                                            className="h-5 w-5 text-gray-500 hover:text-destructive hover:bg-destructive/10" 
+                                            className="h-5 w-5 text-muted-foreground hover:text-destructive hover:bg-destructive/10" 
                                             onClick={(e) => {
                                                 e.stopPropagation();
                                                 removeElement(el.id);
@@ -991,40 +989,40 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                         </div>
                     </div>
 
-                    <div className="space-y-4 border-t border-gray-850 pt-4 flex-1">
-                        <Label className="text-[10px] uppercase font-bold text-gray-400 tracking-wider">Page Configurations</Label>
+                    <div className="space-y-4 border-t border-border pt-4 flex-1">
+                        <Label className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider">Page Configurations</Label>
                         
                         <div className="space-y-1.5">
-                            <Label htmlFor="templateName" className="text-xs text-gray-400">Template Title</Label>
+                            <Label htmlFor="templateName" className="text-xs text-muted-foreground">Template Title</Label>
                             <Input 
                                 id="templateName" 
                                 value={templateName} 
                                 onChange={(e) => setTemplateName(e.target.value)}
-                                className="h-8 bg-gray-900 border-gray-850 text-xs text-white focus:ring-1 focus:ring-primary"
+                                className="h-8 bg-card border-border text-xs text-foreground focus:ring-1 focus:ring-primary"
                                 placeholder="Template Title..."
                             />
                         </div>
 
                         <div className="grid grid-cols-2 gap-2">
                             <div className="space-y-1">
-                                <Label htmlFor="pageSize" className="text-[10px] text-gray-400">Paper Sizing</Label>
+                                <Label htmlFor="pageSize" className="text-[10px] text-muted-foreground">Paper Sizing</Label>
                                 <Select value={pageSize} onValueChange={(val: any) => setPageSize(val)}>
-                                    <SelectTrigger id="pageSize" className="h-7 bg-gray-900 border-gray-850 text-[11px] text-white">
+                                    <SelectTrigger id="pageSize" className="h-7 bg-card border-border text-[11px] text-foreground">
                                         <SelectValue />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                    <SelectContent className="bg-card border-border text-foreground">
                                         <SelectItem value="A4">A4 Sheet</SelectItem>
                                         <SelectItem value="Letter">Letter Size</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
                             <div className="space-y-1">
-                                <Label htmlFor="orientation" className="text-[10px] text-gray-400">Orientation</Label>
+                                <Label htmlFor="orientation" className="text-[10px] text-muted-foreground">Orientation</Label>
                                 <Select value={orientation} onValueChange={(val: any) => setOrientation(val)}>
-                                    <SelectTrigger id="orientation" className="h-7 bg-gray-900 border-gray-850 text-[11px] text-white">
+                                    <SelectTrigger id="orientation" className="h-7 bg-card border-border text-[11px] text-foreground">
                                         <SelectValue />
                                     </SelectTrigger>
-                                    <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                    <SelectContent className="bg-card border-border text-foreground">
                                         <SelectItem value="Landscape">Landscape</SelectItem>
                                         <SelectItem value="Portrait">Portrait</SelectItem>
                                     </SelectContent>
@@ -1033,18 +1031,18 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="backImage" className="text-xs text-gray-400 font-sans">Background Asset</Label>
+                            <Label htmlFor="backImage" className="text-xs text-muted-foreground font-sans">Background Asset</Label>
                             <Input 
                                 id="backImage" 
                                 value={backImage} 
                                 onChange={(e) => setBackImage(e.target.value)}
-                                className="h-8 bg-gray-900 border-gray-850 text-xs text-white font-mono"
+                                className="h-8 bg-card border-border text-xs text-foreground font-mono"
                                 placeholder="Background image URL..."
                             />
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label className="text-[10px] text-gray-400">Preset Backgrounds</Label>
+                            <Label className="text-[10px] text-muted-foreground">Preset Backgrounds</Label>
                             <div className="flex flex-col gap-1.5">
                                 {DEFAULT_BACKGROUNDS.map((bg) => (
                                     <button
@@ -1052,8 +1050,8 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                         onClick={() => handleBgSelect(bg.url)}
                                         className={`px-2 py-1 text-left rounded text-[10px] truncate border transition-colors ${
                                             backImage === bg.url 
-                                                ? 'bg-primary/20 border-primary text-white font-semibold' 
-                                                : 'bg-gray-900 hover:bg-gray-850 border-gray-850 text-gray-400'
+                                                ? 'bg-primary/20 border-primary text-foreground font-semibold' 
+                                                : 'bg-card hover:bg-muted border-border text-muted-foreground'
                                         }`}
                                     >
                                         {bg.name}
@@ -1062,8 +1060,8 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             </div>
                         </div>
 
-                        <div className="flex items-center justify-between border-t border-gray-850 pt-3 mt-3">
-                            <Label htmlFor="isActive" className="text-xs text-gray-400 font-medium">Activate Layout</Label>
+                        <div className="flex items-center justify-between border-t border-border pt-3 mt-3">
+                            <Label htmlFor="isActive" className="text-xs text-muted-foreground font-medium">Activate Layout</Label>
                             <Switch 
                                 id="isActive"
                                 checked={isActive}
@@ -1073,10 +1071,10 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                     </div>
                 </div>
 
-                <div className="flex-1 bg-[#121316] overflow-hidden flex flex-col items-center justify-start relative p-4 select-none">
+                <div className="flex-1 bg-muted overflow-hidden flex flex-col items-center justify-start relative p-4 select-none">
                     <div className="w-full h-full overflow-auto flex justify-center items-center p-8 py-20">
                         {isLoadingTemplate ? (
-                            <div className="flex flex-col items-center justify-center p-12 text-gray-400">
+                            <div className="flex flex-col items-center justify-center p-12 text-muted-foreground">
                                 <Loader2 className="h-8 w-8 animate-spin text-primary mb-2"/>
                                 <p className="text-sm">Loading {docType} Canvas...</p>
                             </div>
@@ -1084,7 +1082,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             <div className="flex-shrink-0 transition-transform duration-100 ease-out py-6 px-8 flex flex-col items-start" style={{ transform: `scale(${zoom})`, transformOrigin: 'center center' }}>
                                 {/* Top Horizontal Ruler (X-Axis in Centimeters) */}
                                 <div 
-                                    className={`h-5 bg-gray-900/90 border border-gray-800 rounded-t border-b-0 relative flex items-end select-none overflow-hidden font-mono text-[9px] text-gray-400 mb-0 ml-6 ${
+                                    className={`h-5 bg-card border border-border rounded-t border-b-0 relative flex items-end select-none overflow-hidden font-mono text-[9px] text-muted-foreground mb-0 ml-6 ${
                                         orientation === 'Landscape' ? 'w-[800px]' : 'w-[560px]'
                                     }`}
                                 >
@@ -1094,7 +1092,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                         const isMajor = cm % 2 === 0;
                                         return (
                                             <div key={cm} className="absolute bottom-0 flex flex-col items-center transform -translate-x-1/2" style={{ left: `${pct}%` }}>
-                                                {isMajor && <span className="text-[8px] text-gray-400 -mt-1 leading-none mb-0.5">{cm}</span>}
+                                                {isMajor && <span className="text-[8px] text-muted-foreground -mt-1 leading-none mb-0.5">{cm}</span>}
                                                 <div className={`bg-gray-500 ${isMajor ? 'h-2.5 w-[1px]' : 'h-1.5 w-[1px] opacity-50'}`} />
                                             </div>
                                         );
@@ -1113,7 +1111,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                 <div className="flex items-start">
                                     {/* Left Vertical Ruler (Y-Axis in Centimeters) */}
                                     <div 
-                                        className={`w-6 bg-gray-900/90 border border-gray-800 rounded-l border-r-0 relative select-none overflow-hidden font-mono text-[9px] text-gray-400 flex-shrink-0 ${
+                                        className={`w-6 bg-card border border-border rounded-l border-r-0 relative select-none overflow-hidden font-mono text-[9px] text-muted-foreground flex-shrink-0 ${
                                             orientation === 'Landscape' ? 'h-[565.65px]' : 'h-[792px]'
                                         }`}
                                     >
@@ -1123,7 +1121,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             const isMajor = cm % 2 === 0;
                                             return (
                                                 <div key={cm} className="absolute right-0 flex items-center transform -translate-y-1/2" style={{ top: `${pct}%` }}>
-                                                    {isMajor && <span className="text-[8px] text-gray-400 mr-1 leading-none">{cm}</span>}
+                                                    {isMajor && <span className="text-[8px] text-muted-foreground mr-1 leading-none">{cm}</span>}
                                                     <div className={`bg-gray-500 ${isMajor ? 'w-2.5 h-[1px]' : 'w-1.5 h-[1px] opacity-50'}`} />
                                                 </div>
                                             );
@@ -1141,7 +1139,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     {/* Canvas Document */}
                                     <div 
                                         ref={canvasRef}
-                                        className={`relative border border-white/10 bg-white text-black shadow-[0_20px_50px_rgba(0,0,0,0.8)] select-none overflow-hidden ${
+                                        className={`relative border border-border bg-white text-black shadow-xl select-none overflow-hidden ${
                                             orientation === 'Landscape' 
                                                 ? 'w-[800px] aspect-[297/210]' 
                                                 : 'w-[560px] aspect-[210/297]'
@@ -1219,16 +1217,16 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                         {isSelected && (
                                                             <>
                                                                 <div 
-                                                                    className="absolute -top-7 left-0 bg-gray-900 border border-gray-700 text-white rounded shadow-lg flex items-center divide-x divide-gray-850 z-50 overflow-hidden h-6 select-none" 
+                                                                    className="absolute -top-7 left-0 bg-card border border-border text-foreground rounded shadow-lg flex items-center divide-x divide-border z-50 overflow-hidden h-6 select-none" 
                                                                     onMouseDown={e => e.stopPropagation()}
                                                                 >
-                                                                    <div className="flex items-center px-1.5 gap-1 text-[8px] font-mono text-gray-400">
+                                                                    <div className="flex items-center px-1.5 gap-1 text-[8px] font-mono text-muted-foreground">
                                                                         <Move className="h-2 w-2"/> Move
                                                                     </div>
                                                                     <button 
                                                                         type="button"
                                                                         onClick={() => handleDuplicateElement(el.id)}
-                                                                        className="px-1.5 py-0.5 text-[8px] hover:bg-gray-800 flex items-center gap-1 transition-colors text-blue-400 hover:text-blue-300 border-l border-gray-800"
+                                                                        className="px-1.5 py-0.5 text-[8px] hover:bg-muted flex items-center gap-1 transition-colors text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 border-l border-border"
                                                                         title="Duplicate Element (Ctrl+D)"
                                                                     >
                                                                         Copy
@@ -1236,7 +1234,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                                     <button 
                                                                         type="button"
                                                                         onClick={() => removeElement(el.id)}
-                                                                        className="px-1.5 py-0.5 text-[8px] hover:bg-red-500/20 text-red-400 hover:text-red-300 flex items-center gap-1 transition-colors border-l border-gray-800"
+                                                                        className="px-1.5 py-0.5 text-[8px] hover:bg-red-500/20 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 flex items-center gap-1 transition-colors border-l border-border"
                                                                         title="Delete Element"
                                                                     >
                                                                         Delete
@@ -1279,16 +1277,16 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                         </div>
                                                         {isSelected && (
                                                             <div 
-                                                                className="absolute -top-7 left-0 bg-gray-900 border border-gray-700 text-white rounded shadow-lg flex items-center divide-x divide-gray-850 z-50 overflow-hidden h-6 select-none" 
+                                                                className="absolute -top-7 left-0 bg-card border border-border text-foreground rounded shadow-lg flex items-center divide-x divide-border z-50 overflow-hidden h-6 select-none" 
                                                                 onMouseDown={e => e.stopPropagation()}
                                                             >
-                                                                <div className="flex items-center px-1.5 gap-1 text-[8px] font-mono text-gray-400">
+                                                                <div className="flex items-center px-1.5 gap-1 text-[8px] font-mono text-muted-foreground">
                                                                     <Move className="h-2 w-2"/> Move
                                                                 </div>
                                                                 <button 
                                                                     type="button"
                                                                     onClick={() => handleDuplicateElement(el.id)}
-                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-gray-800 flex items-center gap-1 transition-colors text-blue-400 hover:text-blue-300 border-l border-gray-800"
+                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-muted flex items-center gap-1 transition-colors text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 border-l border-border"
                                                                     title="Duplicate Element (Ctrl+D)"
                                                                 >
                                                                     Copy
@@ -1296,7 +1294,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                                 <button 
                                                                     type="button"
                                                                     onClick={() => removeElement(el.id)}
-                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-red-500/20 text-red-400 hover:text-red-300 flex items-center gap-1 transition-colors border-l border-gray-800"
+                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-red-500/20 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 flex items-center gap-1 transition-colors border-l border-border"
                                                                     title="Delete Element"
                                                                 >
                                                                     Delete
@@ -1433,17 +1431,17 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     {isSelected && (
                                                         <>
                                                             <div 
-                                                                className="absolute -top-7 left-0 bg-gray-900 border border-gray-700 text-white rounded shadow-lg flex items-center divide-x divide-gray-850 z-50 overflow-hidden h-6 select-none" 
+                                                                className="absolute -top-7 left-0 bg-card border border-border text-foreground rounded shadow-lg flex items-center divide-x divide-border z-50 overflow-hidden h-6 select-none" 
                                                                 onMouseDown={e => e.stopPropagation()}
                                                             >
-                                                                <div className="flex items-center px-1.5 gap-1 text-[8px] font-mono text-gray-400">
+                                                                <div className="flex items-center px-1.5 gap-1 text-[8px] font-mono text-muted-foreground">
                                                                     <Move className="h-2 w-2"/> Move
                                                                 </div>
                                                                 {el.type !== 'image' && el.type !== 'qr_code' && el.type !== 'divider' && (
                                                                     <button 
                                                                         type="button"
                                                                         onClick={() => setIsTextModalOpen(true)}
-                                                                        className="px-1.5 py-0.5 text-[8px] hover:bg-gray-800 flex items-center gap-1 transition-colors text-primary font-semibold border-l border-gray-800"
+                                                                        className="px-1.5 py-0.5 text-[8px] hover:bg-muted flex items-center gap-1 transition-colors text-primary font-semibold border-l border-border"
                                                                         title="Edit Text & Format Bold"
                                                                     >
                                                                         <Edit3 className="h-2.5 w-2.5"/> Edit Text
@@ -1452,7 +1450,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                                 <button 
                                                                     type="button"
                                                                     onClick={() => handleDuplicateElement(el.id)}
-                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-gray-800 flex items-center gap-1 transition-colors text-blue-400 hover:text-blue-300 border-l border-gray-800"
+                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-muted flex items-center gap-1 transition-colors text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 border-l border-border"
                                                                     title="Duplicate Element (Ctrl+D)"
                                                                 >
                                                                     Copy
@@ -1460,7 +1458,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                                 <button 
                                                                     type="button"
                                                                     onClick={() => removeElement(el.id)}
-                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-red-500/20 text-red-400 hover:text-red-300 flex items-center gap-1 transition-colors border-l border-gray-800"
+                                                                    className="px-1.5 py-0.5 text-[8px] hover:bg-red-500/20 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 flex items-center gap-1 transition-colors border-l border-border"
                                                                     title="Delete Element"
                                                                 >
                                                                     Delete
@@ -1485,26 +1483,26 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                     </div>
                 </div>
 
-                <div className="w-80 bg-gray-950 border-l border-gray-850 flex flex-col h-full flex-shrink-0 overflow-y-auto p-4 space-y-4">
+                <div className="w-80 bg-background border-l border-border flex flex-col h-full flex-shrink-0 overflow-y-auto p-4 space-y-4">
                     {selectedElementIds.length > 1 ? (
                         <div className="space-y-4">
                             <h3 className="text-xs uppercase font-bold text-yellow-500 tracking-wider flex items-center gap-1.5">
                                 ⚡ Bulk Inspector
                             </h3>
-                            <Card className="border-gray-800 bg-gray-900/60 text-white">
+                            <Card className="border-border bg-card text-foreground">
                                 <CardContent className="p-3.5 space-y-4">
-                                    <div className="text-xs text-gray-400">
-                                        <span className="font-bold text-white font-mono text-sm mr-1">{selectedElementIds.length}</span> 
+                                    <div className="text-xs text-muted-foreground">
+                                        <span className="font-bold text-foreground font-mono text-sm mr-1">{selectedElementIds.length}</span> 
                                         elements currently selected.
                                     </div>
                                     
                                     <div className="space-y-3">
-                                        <Label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block border-b border-gray-800 pb-1">Horizontal Align</Label>
+                                        <Label className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block border-b border-border pb-1">Horizontal Align</Label>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkAlign('left')}
                                                 title="Align left edges to leftmost item"
                                             >
@@ -1513,7 +1511,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkAlign('center')}
                                                 title="Align centers horizontally"
                                             >
@@ -1522,7 +1520,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkAlign('right')}
                                                 title="Align right edges to rightmost item"
                                             >
@@ -1532,12 +1530,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     </div>
 
                                     <div className="space-y-3">
-                                        <Label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block border-b border-gray-800 pb-1">Vertical Align</Label>
+                                        <Label className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block border-b border-border pb-1">Vertical Align</Label>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkAlign('top')}
                                                 title="Align top edges to uppermost item"
                                             >
@@ -1546,7 +1544,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkAlign('middle')}
                                                 title="Align centers vertically"
                                             >
@@ -1555,7 +1553,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkAlign('bottom')}
                                                 title="Align bottom edges to lowermost item"
                                             >
@@ -1566,7 +1564,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white w-full"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground w-full"
                                                 onClick={() => handleBulkAlign('distribute-v')}
                                                 title="Distribute vertically"
                                             >
@@ -1576,12 +1574,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     </div>
 
                                     <div className="space-y-3">
-                                        <Label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block border-b border-gray-800 pb-1">Align relative to Canvas</Label>
+                                        <Label className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block border-b border-border pb-1">Align relative to Canvas</Label>
                                         <div className="grid grid-cols-2 gap-2">
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground"
                                                 onClick={() => handleBulkAlign('canvas-center-x')}
                                                 title="Center items horizontally on canvas"
                                             >
@@ -1590,7 +1588,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground"
                                                 onClick={() => handleBulkAlign('canvas-center-y')}
                                                 title="Center items vertically on canvas"
                                             >
@@ -1600,12 +1598,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     </div>
 
                                     <div className="space-y-3">
-                                        <Label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block border-b border-gray-800 pb-1">Typography Alignment (Text)</Label>
+                                        <Label className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider block border-b border-border pb-1">Typography Alignment (Text)</Label>
                                         <div className="grid grid-cols-3 gap-1.5">
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkTextAlign('left')}
                                                 title="Set text-align left"
                                             >
@@ -1614,7 +1612,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkTextAlign('center')}
                                                 title="Set text-align center"
                                             >
@@ -1623,7 +1621,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             <Button 
                                                 variant="outline" 
                                                 size="sm" 
-                                                className="h-7 text-[10px] bg-gray-950 border-gray-800 hover:bg-gray-850 text-gray-300 hover:text-white px-1"
+                                                className="h-7 text-[10px] bg-background border-border hover:bg-muted text-foreground hover:text-foreground px-1"
                                                 onClick={() => handleBulkTextAlign('right')}
                                                 title="Set text-align right"
                                             >
@@ -1632,12 +1630,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                         </div>
                                     </div>
                                     
-                                    <div className="space-y-2 border-t border-gray-800 pt-3">
-                                        <Label className="text-[10px] text-gray-400 font-bold uppercase tracking-wider">Uniform Styling</Label>
+                                    <div className="space-y-2 border-t border-border pt-3">
+                                        <Label className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">Uniform Styling</Label>
                                         <Button 
                                             variant="outline" 
                                             size="sm" 
-                                            className="w-full h-8 text-xs bg-gray-950 border-gray-800 hover:bg-gray-800 text-gray-300 hover:text-white"
+                                            className="w-full h-8 text-xs bg-background border-border hover:bg-muted text-foreground hover:text-foreground"
                                             onClick={handleBulkStyleMatch}
                                         >
                                             Copy reference style to all
@@ -1647,7 +1645,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     <Button 
                                         variant="ghost" 
                                         size="sm" 
-                                        className="w-full h-8 text-xs text-gray-400 hover:text-white"
+                                        className="w-full h-8 text-xs text-muted-foreground hover:text-foreground"
                                         onClick={() => setSelectedElementIds([])}
                                     >
                                         Clear Selection
@@ -1657,21 +1655,21 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                         </div>
                     ) : selectedElement ? (
                         <div className="space-y-4 font-sans">
-                            <h3 className="text-xs uppercase font-bold text-gray-400 tracking-wider flex items-center justify-between">
+                            <h3 className="text-xs uppercase font-bold text-muted-foreground tracking-wider flex items-center justify-between">
                                 <span>Properties Inspector</span>
-                                <span className="text-[10px] font-mono text-emerald-400 font-bold">
+                                <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 font-bold">
                                     L: {xToLeftCm(selectedElement.x, docDimensions.width)}cm | T: {yToTopCm(selectedElement.y, docDimensions.height)}cm
                                 </span>
                             </h3>
 
-                            <Card className="border-gray-850 bg-gray-900/60 text-white">
+                            <Card className="border-border bg-card text-foreground">
                                 <CardContent className="p-4 space-y-4">
                                     {selectedElement.type === 'image' ? (
                                         <div className="space-y-3">
-                                            <Label className="text-xs text-gray-400 font-semibold">Signature / Image File Upload</Label>
+                                            <Label className="text-xs text-muted-foreground font-semibold">Signature / Image File Upload</Label>
                                             
                                             {selectedElement.content && (
-                                                <div className="p-2 border border-gray-800 rounded-md bg-gray-950/80 flex items-center justify-center min-h-[60px] relative">
+                                                <div className="p-2 border border-border rounded-md bg-background flex items-center justify-center min-h-[60px] relative">
                                                     <img 
                                                         src={selectedElement.content} 
                                                         alt="Preview" 
@@ -1681,20 +1679,20 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                             )}
 
                                             <div className="space-y-1.5">
-                                                <Label htmlFor="imgUrl" className="text-[11px] text-gray-500">Image Asset URL or Base64</Label>
+                                                <Label htmlFor="imgUrl" className="text-[11px] text-muted-foreground">Image Asset URL or Base64</Label>
                                                 <Input 
                                                     id="imgUrl"
                                                     type="text" 
                                                     value={selectedElement.content} 
                                                     onChange={(e) => updateSelectedElement({ content: e.target.value })}
                                                     placeholder="https://... or data:image/png;base64,..."
-                                                    className="h-8 bg-gray-950 border-gray-800 text-xs text-white font-mono"
+                                                    className="h-8 bg-background border-border text-xs text-foreground font-mono"
                                                 />
                                             </div>
 
                                             <div className="flex flex-col gap-2 pt-1">
                                                 <label className="cursor-pointer block">
-                                                    <div className="h-9 bg-gray-900 border border-gray-800 hover:bg-gray-800 text-white rounded-md text-xs flex items-center justify-center gap-2 font-medium transition-colors">
+                                                    <div className="h-9 bg-card border border-border hover:bg-muted text-foreground rounded-md text-xs flex items-center justify-center gap-2 font-medium transition-colors">
                                                         <ImageIcon className="h-4 w-4 text-primary"/> Choose Signature Image File...
                                                     </div>
                                                     <input 
@@ -1723,7 +1721,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                         updateSelectedElement({ content: sampleSvg });
                                                         toast({ title: 'Sample Signature', description: 'Loaded default signature vector.' });
                                                     }}
-                                                    className="h-7 bg-gray-950 hover:bg-gray-900 text-primary border border-gray-800 rounded text-[11px] font-mono flex items-center justify-center transition-colors"
+                                                    className="h-7 bg-background hover:bg-muted text-primary border border-border rounded text-[11px] font-mono flex items-center justify-center transition-colors"
                                                 >
                                                     Use Sample Signature
                                                 </button>
@@ -1732,12 +1730,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     ) : selectedElement.type !== 'qr_code' && (
                                         <div className="space-y-1.5">
                                             <div className="flex justify-between items-center">
-                                                <Label htmlFor="elContent" className="text-xs text-gray-400">Content Text</Label>
+                                                <Label htmlFor="elContent" className="text-xs text-muted-foreground">Content Text</Label>
                                                 <div className="flex items-center gap-1.5">
                                                     <button 
                                                         type="button" 
                                                         onClick={() => setIsTextModalOpen(true)}
-                                                        className="text-[10px] bg-gray-800 hover:bg-gray-750 text-gray-200 border border-gray-700 px-1.5 py-0.5 rounded flex items-center gap-1 transition-colors"
+                                                        className="text-[10px] bg-muted hover:bg-muted text-foreground border border-border px-1.5 py-0.5 rounded flex items-center gap-1 transition-colors"
                                                         title="Open spacious modal editor"
                                                     >
                                                         <Maximize2 className="h-2.5 w-2.5 text-primary"/> Expand
@@ -1766,7 +1764,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     </button>
                                                     {docType === 'Transcript' && (
                                                         <>
-                                                            <span className="text-[9px] text-gray-600">|</span>
+                                                            <span className="text-[9px] text-muted-foreground">|</span>
                                                             <button 
                                                                 type="button" 
                                                                 onClick={() => updateSelectedElement({ content: '{{MODULE_LIST}}' })}
@@ -1784,7 +1782,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     id="elContent"
                                                     value={selectedElement.content}
                                                     onChange={(e) => updateSelectedElement({ content: e.target.value })}
-                                                    className="w-full text-xs border border-gray-800 rounded p-2 min-h-[160px] bg-gray-950 text-white font-mono focus:outline-none focus:ring-1 focus:ring-primary leading-relaxed"
+                                                    className="w-full text-xs border border-border rounded p-2 min-h-[160px] bg-background text-foreground font-mono focus:outline-none focus:ring-1 focus:ring-primary leading-relaxed"
                                                     placeholder={selectedElement.type === 'grading_scale' ? "Percentage | Grade | Classification\n85–100 | A+ | Distinction\n75–84 | A | Excellent" : "Type content or module list..."}
                                                 />
                                             ) : (
@@ -1792,12 +1790,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     id="elContent"
                                                     value={selectedElement.content}
                                                     onChange={(e) => updateSelectedElement({ content: e.target.value })}
-                                                    className="h-8 bg-gray-950 border-gray-800 text-xs text-white"
+                                                    className="h-8 bg-background border-border text-xs text-foreground"
                                                 />
                                             )}
 
                                             <div className="space-y-1 pt-1">
-                                                <Label className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Insert Dynamic Variable</Label>
+                                                <Label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Insert Dynamic Variable</Label>
                                                 <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
                                                     {[
                                                         { label: 'Transcript Ref ID', code: '{{TRANSCRIPT_REF_ID}}' },
@@ -1819,7 +1817,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                                 const current = selectedElement.content || '';
                                                                 updateSelectedElement({ content: current ? `${current} ${ph.code}` : ph.code });
                                                             }}
-                                                            className="text-[10px] bg-gray-900 hover:bg-gray-800 text-blue-300 border border-gray-800 hover:border-blue-500/50 px-1.5 py-0.5 rounded font-mono transition-colors"
+                                                            className="text-[10px] bg-card hover:bg-muted text-blue-700 dark:text-blue-300 border border-border hover:border-blue-500/50 px-1.5 py-0.5 rounded font-mono transition-colors"
                                                             title={`Click to insert ${ph.code}`}
                                                         >
                                                             +{ph.label}
@@ -1832,7 +1830,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
 
                                     <div className="grid grid-cols-2 gap-3.5">
                                         <div className="space-y-1">
-                                            <Label htmlFor="elSize" className="text-[11px] text-gray-400">
+                                            <Label htmlFor="elSize" className="text-[11px] text-muted-foreground">
                                                 {selectedElement.type === 'qr_code' ? 'QR Size (%)' : 'Font Size (px)'}
                                             </Label>
                                             <Input 
@@ -1840,20 +1838,20 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                 type="number"
                                                 value={selectedElement.fontSize}
                                                 onChange={(e) => updateSelectedElement({ fontSize: Math.max(5, parseInt(e.target.value) || 12) })}
-                                                className="h-8 bg-gray-950 border-gray-800 text-xs font-mono font-semibold"
+                                                className="h-8 bg-background border-border text-xs font-mono font-semibold"
                                             />
                                         </div>
                                         <div className="space-y-1">
-                                            <Label htmlFor="elWeight" className="text-[11px] text-gray-400">Weight</Label>
+                                            <Label htmlFor="elWeight" className="text-[11px] text-muted-foreground">Weight</Label>
                                             <Select 
                                                 value={selectedElement.fontWeight} 
                                                 onValueChange={(val: any) => updateSelectedElement({ fontWeight: val })}
                                                 disabled={selectedElement.type === 'qr_code'}
                                             >
-                                                <SelectTrigger id="elWeight" className="h-8 bg-gray-950 border-gray-800 text-xs text-white">
+                                                <SelectTrigger id="elWeight" className="h-8 bg-background border-border text-xs text-foreground">
                                                     <SelectValue />
                                                 </SelectTrigger>
-                                                <SelectContent className="bg-gray-900 border-gray-800 text-white">
+                                                <SelectContent className="bg-card border-border text-foreground">
                                                     <SelectItem value="normal">Normal</SelectItem>
                                                     <SelectItem value="semibold">Semibold</SelectItem>
                                                     <SelectItem value="bold">Bold</SelectItem>
@@ -1865,17 +1863,17 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
 
                                     {selectedElement.type !== 'qr_code' && (
                                         <div className="space-y-1.5">
-                                            <Label htmlFor="elFontFamily" className="text-xs text-gray-400">Typography Font</Label>
+                                            <Label htmlFor="elFontFamily" className="text-xs text-muted-foreground">Typography Font</Label>
                                             <Select 
                                                 value={selectedElement.fontFamily || 'Inter'} 
                                                 onValueChange={(val: any) => updateSelectedElement({ fontFamily: val })}
                                             >
-                                                <SelectTrigger id="elFontFamily" className="h-8 bg-gray-950 border-gray-800 text-xs text-white font-mono">
+                                                <SelectTrigger id="elFontFamily" className="h-8 bg-background border-border text-xs text-foreground font-mono">
                                                     <SelectValue />
                                                 </SelectTrigger>
-                                                <SelectContent className="bg-gray-900 border-gray-800 text-white text-xs max-h-[320px]">
+                                                <SelectContent className="bg-card border-border text-foreground text-xs max-h-[320px]">
                                                     {FONT_LIST.map((font) => (
-                                                        <SelectItem key={font.value} value={font.value} className="cursor-pointer py-2 hover:bg-gray-800 focus:bg-gray-800">
+                                                        <SelectItem key={font.value} value={font.value} className="cursor-pointer py-2 hover:bg-muted focus:bg-muted">
                                                             <span style={{ fontFamily: font.family, fontSize: '14px' }}>{font.label}</span>
                                                         </SelectItem>
                                                     ))}
@@ -1887,12 +1885,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     {selectedElement.type !== 'qr_code' && (
                                         <div className="grid grid-cols-2 gap-3.5">
                                             <div className="space-y-1.5">
-                                                <Label className="text-[11px] text-gray-400">Align</Label>
-                                                <div className="flex border border-gray-850 rounded overflow-hidden bg-gray-950 h-8">
+                                                <Label className="text-[11px] text-muted-foreground">Align</Label>
+                                                <div className="flex border border-border rounded overflow-hidden bg-background h-8">
                                                     <Button 
                                                         variant={selectedElement.align === 'left' ? "default" : "ghost"}
                                                         size="icon" 
-                                                        className="flex-1 rounded-none border-none h-full text-gray-400"
+                                                        className="flex-1 rounded-none border-none h-full text-muted-foreground"
                                                         onClick={() => updateSelectedElement({ align: 'left' })}
                                                     >
                                                         <AlignLeft className="h-3.5 w-3.5"/>
@@ -1900,7 +1898,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     <Button 
                                                         variant={selectedElement.align === 'center' ? "default" : "ghost"}
                                                         size="icon" 
-                                                        className="flex-1 rounded-none border-none h-full text-gray-400"
+                                                        className="flex-1 rounded-none border-none h-full text-muted-foreground"
                                                         onClick={() => updateSelectedElement({ align: 'center' })}
                                                     >
                                                         <AlignCenter className="h-3.5 w-3.5"/>
@@ -1908,7 +1906,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     <Button 
                                                         variant={selectedElement.align === 'right' ? "default" : "ghost"}
                                                         size="icon" 
-                                                        className="flex-1 rounded-none border-none h-full text-gray-400"
+                                                        className="flex-1 rounded-none border-none h-full text-muted-foreground"
                                                         onClick={() => updateSelectedElement({ align: 'right' })}
                                                     >
                                                         <AlignRight className="h-3.5 w-3.5"/>
@@ -1916,8 +1914,8 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                 </div>
                                             </div>
                                             <div className="space-y-1.5">
-                                                <Label htmlFor="elColor" className="text-[11px] text-gray-400">Hex Color</Label>
-                                                <div className="flex gap-1 bg-gray-950 border border-gray-800 h-8 rounded px-1.5 items-center">
+                                                <Label htmlFor="elColor" className="text-[11px] text-muted-foreground">Hex Color</Label>
+                                                <div className="flex gap-1 bg-background border border-border h-8 rounded px-1.5 items-center">
                                                     <input 
                                                         id="elColor" 
                                                         type="color" 
@@ -1925,7 +1923,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                         onChange={(e) => updateSelectedElement({ color: e.target.value })}
                                                         className="w-4 h-4 p-0 cursor-pointer bg-transparent border-none"
                                                     />
-                                                    <span className="text-[10px] font-mono text-gray-300">{selectedElement.color.toUpperCase()}</span>
+                                                    <span className="text-[10px] font-mono text-foreground">{selectedElement.color.toUpperCase()}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -1933,8 +1931,8 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
 
                                     {/* Width slider */}
                                     {selectedElement.type !== 'qr_code' && (
-                                        <div className="space-y-2 border-t border-gray-800 pt-3">
-                                            <Label htmlFor="elWidth" className="text-xs text-gray-400">
+                                        <div className="space-y-2 border-t border-border pt-3">
+                                            <Label htmlFor="elWidth" className="text-xs text-muted-foreground">
                                                 {selectedElement.type === 'divider' ? 'Line Length / Width (%)' : 'Wrap Width (%)'}
                                             </Label>
                                             <div className="flex items-center gap-3">
@@ -1947,17 +1945,17 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                     onValueChange={([val]) => updateSelectedElement({ width: val })}
                                                     className="flex-1"
                                                 />
-                                                <span className="text-xs font-mono font-semibold text-gray-400 w-8 text-right">{selectedElement.width || 90}%</span>
+                                                <span className="text-xs font-mono font-semibold text-muted-foreground w-8 text-right">{selectedElement.width || 90}%</span>
                                             </div>
                                         </div>
                                     )}
 
                                     {/* Horizontal Line Controls (Stroke Weight & Color) */}
                                     {selectedElement.type === 'divider' && (
-                                        <div className="space-y-3 border-t border-gray-800 pt-3">
+                                        <div className="space-y-3 border-t border-border pt-3">
                                             <div className="space-y-1.5">
                                                 <div className="flex justify-between items-center">
-                                                    <Label htmlFor="strokeWidth" className="text-xs text-gray-400">Line Weight / Thickness (px)</Label>
+                                                    <Label htmlFor="strokeWidth" className="text-xs text-muted-foreground">Line Weight / Thickness (px)</Label>
                                                     <span className="text-xs font-mono font-bold text-primary">{selectedElement.strokeWidth || 1}px</span>
                                                 </div>
                                                 <div className="flex items-center gap-3">
@@ -1976,7 +1974,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                         max="20"
                                                         value={selectedElement.strokeWidth || 1}
                                                         onChange={(e) => updateSelectedElement({ strokeWidth: Math.max(1, parseInt(e.target.value) || 1) })}
-                                                        className="w-14 h-8 bg-gray-950 border-gray-800 text-xs font-mono text-center font-bold"
+                                                        className="w-14 h-8 bg-background border-border text-xs font-mono text-center font-bold"
                                                     />
                                                 </div>
                                             </div>
@@ -1984,11 +1982,11 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     )}
 
                                     {/* Precise Placement in Centimeters (Left & Top) */}
-                                    <div className="grid grid-cols-2 gap-3.5 pt-3 border-t border-gray-800">
+                                    <div className="grid grid-cols-2 gap-3.5 pt-3 border-t border-border">
                                         <div className="space-y-1">
                                             <div className="flex justify-between items-center">
-                                                <Label htmlFor="elLeftCm" className="text-[11px] text-gray-400">Left (cm)</Label>
-                                                <span className="text-[9px] font-mono text-gray-500">{Math.round(selectedElement.x)}%</span>
+                                                <Label htmlFor="elLeftCm" className="text-[11px] text-muted-foreground">Left (cm)</Label>
+                                                <span className="text-[9px] font-mono text-muted-foreground">{Math.round(selectedElement.x)}%</span>
                                             </div>
                                             <div className="relative flex items-center">
                                                 <Input 
@@ -2004,15 +2002,15 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                             updateSelectedElement({ x: leftCmToX(val, docDimensions.width) });
                                                         }
                                                     }}
-                                                    className="h-8 bg-gray-950 border-gray-800 text-xs font-mono font-semibold pr-7"
+                                                    className="h-8 bg-background border-border text-xs font-mono font-semibold pr-7"
                                                 />
-                                                <span className="absolute right-2 text-[10px] text-gray-500 font-mono pointer-events-none">cm</span>
+                                                <span className="absolute right-2 text-[10px] text-muted-foreground font-mono pointer-events-none">cm</span>
                                             </div>
                                         </div>
                                         <div className="space-y-1">
                                             <div className="flex justify-between items-center">
-                                                <Label htmlFor="elTopCm" className="text-[11px] text-gray-400">Top (cm)</Label>
-                                                <span className="text-[9px] font-mono text-gray-500">{Math.round(selectedElement.y)}%</span>
+                                                <Label htmlFor="elTopCm" className="text-[11px] text-muted-foreground">Top (cm)</Label>
+                                                <span className="text-[9px] font-mono text-muted-foreground">{Math.round(selectedElement.y)}%</span>
                                             </div>
                                             <div className="relative flex items-center">
                                                 <Input 
@@ -2028,9 +2026,9 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                             updateSelectedElement({ y: topCmToY(val, docDimensions.height) });
                                                         }
                                                     }}
-                                                    className="h-8 bg-gray-950 border-gray-800 text-xs font-mono font-semibold pr-7"
+                                                    className="h-8 bg-background border-border text-xs font-mono font-semibold pr-7"
                                                 />
-                                                <span className="absolute right-2 text-[10px] text-gray-500 font-mono pointer-events-none">cm</span>
+                                                <span className="absolute right-2 text-[10px] text-muted-foreground font-mono pointer-events-none">cm</span>
                                             </div>
                                         </div>
                                     </div>
@@ -2040,7 +2038,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                             <Button 
                                 variant="outline" 
                                 size="sm" 
-                                className="w-full text-xs border-gray-850 hover:bg-gray-800 hover:text-white"
+                                className="w-full text-xs border-border hover:bg-muted hover:text-foreground"
                                 onClick={() => setSelectedElementId(null)}
                             >
                                 Deselect element
@@ -2049,33 +2047,33 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                     ) : (
                         /* Workspace Overview (Figma/Photoshop Help Panel) */
                         <div className="space-y-4">
-                            <h3 className="text-xs uppercase font-bold text-gray-400 tracking-wider">
+                            <h3 className="text-xs uppercase font-bold text-muted-foreground tracking-wider">
                                 Studio Inspector
                             </h3>
-                            <Card className="border-gray-850 bg-gray-900/40 text-gray-400 text-xs">
+                            <Card className="border-border bg-card text-muted-foreground text-xs">
                                 <CardContent className="p-4 space-y-4">
                                     <div className="text-center py-2">
                                         <div className="text-3xl mb-1.5">🎛️</div>
-                                        <div className="text-xs font-semibold text-white">No active selection</div>
-                                        <div className="text-[10px] text-gray-500 mt-0.5">Select a layer or element to edit vector properties</div>
+                                        <div className="text-xs font-semibold text-foreground">No active selection</div>
+                                        <div className="text-[10px] text-muted-foreground mt-0.5">Select a layer or element to edit vector properties</div>
                                     </div>
                                     
-                                    <div className="space-y-2.5 border-t border-gray-800 pt-3">
-                                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Quick Tips</div>
+                                    <div className="space-y-2.5 border-t border-border pt-3">
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Quick Tips</div>
                                         <ul className="space-y-1.5 text-[11px] list-disc list-inside leading-relaxed pl-1">
                                             <li>Click and hold any element to drag it on the page.</li>
                                             <li>Use the Document Type switcher at top to switch between Certificate & Transcript.</li>
-                                            <li>Hold <span className="font-semibold text-gray-300 font-mono">Shift</span> key to select multiple elements.</li>
+                                            <li>Hold <span className="font-semibold text-foreground font-mono">Shift</span> key to select multiple elements.</li>
                                             <li>Drag the **right border handle** on canvas to resize wrap width.</li>
                                         </ul>
                                     </div>
                                     
-                                    <div className="space-y-2 border-t border-gray-800 pt-3">
-                                        <div className="text-[10px] font-bold uppercase tracking-wider text-gray-500">Shortcut Actions</div>
+                                    <div className="space-y-2 border-t border-border pt-3">
+                                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shortcut Actions</div>
                                         <Button 
                                             variant="outline" 
                                             size="sm" 
-                                            className="w-full h-8 text-[11px] bg-gray-900 border-gray-850 hover:bg-gray-800 text-gray-300"
+                                            className="w-full h-8 text-[11px] bg-card border-border hover:bg-muted text-foreground"
                                             onClick={() => setSelectedElementIds(elements.map(e => e.id))}
                                         >
                                             Select All Layers
@@ -2090,7 +2088,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
             {/* Modal Dialog for Spacious Text Editing */}
             {selectedElement && (
                 <Dialog open={isTextModalOpen} onOpenChange={setIsTextModalOpen}>
-                    <DialogContent className="sm:max-w-[700px] bg-gray-950 border-gray-800 text-white shadow-2xl">
+                    <DialogContent className="sm:max-w-[700px] bg-background border-border text-foreground shadow-2xl">
                         <DialogHeader>
                             <DialogTitle className="text-base font-semibold flex items-center justify-between">
                                 <span className="flex items-center gap-2">
@@ -2100,13 +2098,13 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     Type: {selectedElement.type}
                                 </span>
                             </DialogTitle>
-                            <DialogDescription className="text-xs text-gray-400">
+                            <DialogDescription className="text-xs text-muted-foreground">
                                 Highlight text inside the box below and click <strong>** Bold Selection **</strong> to make specific words bold in real-time.
                             </DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-3 py-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2 bg-gray-900 border border-gray-800 p-2 rounded-md">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-card border border-border p-2 rounded-md">
                                 <div className="flex items-center gap-2">
                                     <Button 
                                         type="button" 
@@ -2149,7 +2147,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                 toast({ title: 'Highlight Text First', description: 'Select the words you want italicized inside the box below.' });
                                             }
                                         }}
-                                        className="h-8 text-xs border-gray-800 hover:bg-gray-800 text-gray-300 italic font-serif flex items-center gap-1.5"
+                                        className="h-8 text-xs border-border hover:bg-muted text-foreground italic font-serif flex items-center gap-1.5"
                                     >
                                         <Italic className="h-3.5 w-3.5"/> * Italic Selection *
                                     </Button>
@@ -2162,7 +2160,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                         onClick={() => updateSelectedElement({ 
                                             content: "Percentage | Grade | Classification\n85–100 | A+ | Distinction\n75–84 | A | Excellent\n65–74 | B | Very Good\n55–64 | C | Good\n50–54 | D | Pass\nBelow 50 | F | Fail" 
                                         })}
-                                        className="h-7 text-[11px] bg-emerald-900/40 hover:bg-emerald-800/60 text-emerald-300 border border-emerald-700/60 font-medium flex items-center gap-1"
+                                        className="h-7 text-[11px] bg-emerald-50 dark:bg-emerald-900/40 hover:bg-emerald-100 dark:hover:bg-emerald-800/60 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60 font-medium flex items-center gap-1"
                                     >
                                         Insert Default Table Rows
                                     </Button>
@@ -2175,13 +2173,13 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                         >
                                             Auto Variable
                                         </button>
-                                        <span className="text-gray-700">|</span>
+                                        <span className="text-muted-foreground">|</span>
                                         <button 
                                             type="button" 
                                             onClick={() => updateSelectedElement({ 
                                                 content: `Module Name:\n• CPP 101 - Introduction to Pharmaceuticals & Pharmacy Practice\n• CPP 102 - Prescription Reading & Pharmaceutical Calculations\n• CPP 103 - Pharmaceutical Dosage Forms & Drug Administration\n• CPP 104 - Pharmaceutical Storage, Quality Assurance & Pharmacy Law\n• CPP 105 - Therapeutics of Common Diseases` 
                                             })}
-                                            className="text-blue-400 hover:underline font-mono"
+                                            className="text-blue-600 dark:text-blue-400 hover:underline font-mono"
                                         >
                                             Editable Sample
                                         </button>
@@ -2195,12 +2193,12 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                     "Percentage | Grade | Classification\n85–100 | A+ | Distinction\n75–84 | A | Excellent\n65–74 | B | Very Good\n55–64 | C | Good\n50–54 | D | Pass\nBelow 50 | F | Fail" : selectedElement.content
                                 }
                                 onChange={(e) => updateSelectedElement({ content: e.target.value })}
-                                className="w-full h-56 p-3 bg-gray-900 border border-gray-800 rounded-md text-sm text-white font-mono focus:ring-1 focus:ring-primary focus:outline-none leading-relaxed"
+                                className="w-full h-56 p-3 bg-card border border-border rounded-md text-sm text-foreground font-mono focus:ring-1 focus:ring-primary focus:outline-none leading-relaxed"
                                 placeholder={selectedElement.type === 'grading_scale' ? "Percentage | Grade | Classification\n85–100 | A+ | Distinction\n75–84 | A | Excellent" : "Enter content or module list lines..."}
                             />
 
                             <div className="space-y-1 pt-1">
-                                <Label className="text-[10px] text-gray-400 font-semibold uppercase tracking-wider">Insert Dynamic Variable</Label>
+                                <Label className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Insert Dynamic Variable</Label>
                                 <div className="flex flex-wrap gap-1.5">
                                     {[
                                         { label: 'Transcript Ref ID', code: '{{TRANSCRIPT_REF_ID}}' },
@@ -2222,7 +2220,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                                                 const current = selectedElement.content || '';
                                                 updateSelectedElement({ content: current ? `${current} ${ph.code}` : ph.code });
                                             }}
-                                            className="text-xs bg-gray-900 hover:bg-gray-800 text-blue-300 border border-gray-800 hover:border-blue-500/50 px-2 py-1 rounded font-mono transition-colors"
+                                            className="text-xs bg-card hover:bg-muted text-blue-700 dark:text-blue-300 border border-border hover:border-blue-500/50 px-2 py-1 rounded font-mono transition-colors"
                                             title={`Click to insert ${ph.code}`}
                                         >
                                             +{ph.label}
@@ -2233,7 +2231,7 @@ export function UnifiedDocumentStudioPage({ initialDocType = 'Certificate' }: { 
                         </div>
 
                         <DialogFooter>
-                            <Button onClick={() => setIsTextModalOpen(false)} className="bg-primary hover:bg-primary-hover text-white h-8 text-xs font-semibold px-4">
+                            <Button onClick={() => setIsTextModalOpen(false)} className="bg-primary hover:bg-primary/90 text-primary-foreground h-8 text-xs font-semibold px-4">
                                 Done & Apply
                             </Button>
                         </DialogFooter>

@@ -9,9 +9,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { staffHeaders } from "@/lib/actions/staff-activity";
 import { Loader2, Edit2, Save, X } from "lucide-react";
 import { LMS_API_URL } from "@/lib/config";
-import { useAuth } from "@/contexts/AuthContext";
 
 export function UserActionDialog({ user, courses, chosenCourse, onSuccess }: { user: any, courses: any[], chosenCourse?: string, onSuccess: () => void }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -24,7 +24,6 @@ export function UserActionDialog({ user, courses, chosenCourse, onSuccess }: { u
   const [activationError, setActivationError] = useState<string | null>(null);
   const { toast } = useToast();
   const { confirm, confirmDialog } = useConfirm();
-  const { user: adminUser } = useAuth();
 
   const fetchEnrollments = async () => {
     if (!user.index_number) return;
@@ -119,8 +118,8 @@ export function UserActionDialog({ user, courses, chosenCourse, onSuccess }: { u
     try {
       const res = await fetch(`${LMS_API_URL}/temp-users/${user.id}/activate`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentBatch: selectedCourse, activatedBy: adminUser?.name || adminUser?.username || 'Admin' }),
+        headers: { "Content-Type": "application/json", ...staffHeaders() },
+        body: JSON.stringify({ studentBatch: selectedCourse }),
       });
       const data = await res.json();
       if (res.ok) {

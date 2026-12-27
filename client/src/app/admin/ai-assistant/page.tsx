@@ -14,7 +14,8 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useAdminAccess } from "@/hooks/use-admin-access";
-import { ADMIN_TOKEN_KEY, AI_PROVIDERS, AiLockedError, askAi, deleteAiChat, getAiChat, getAiChats, getAiSettings, type AiChat, type AiMessage } from "@/lib/actions/ai";
+import { AI_PROVIDERS, AiLockedError, askAi, deleteAiChat, getAiChat, getAiChats, getAiSettings, type AiChat, type AiMessage } from "@/lib/actions/ai";
+import { useStaffToken } from "@/lib/staff-lock";
 import { cn } from "@/lib/utils";
 
 const MAX_MESSAGE = 8000;
@@ -27,16 +28,6 @@ const EXAMPLES = [
 
 /** Fills the space below the top bar. The negative margin takes back the free space that the layout leaves below a page. */
 const FULL_HEIGHT = "-mb-28 h-[calc(100dvh-11rem)] md:-mb-16 md:h-[calc(100dvh-4rem)]";
-
-/** The login gives the token. A login from before the AI Assistant has none, and a token ends after 30 days. */
-function LogInAgain() {
-  const { logout } = useAuth();
-  return (
-    <div className="flex flex-1 items-center justify-center p-4">
-      <EmptyState title="Log in again to use the AI Assistant" description="Your login is too old for this page. You only need to do this once." action={<Button size="sm" onClick={logout}>Log in again</Button>} />
-    </div>
-  );
-}
 
 function greeting(name: string | undefined) {
   const hour = new Date().getHours();
@@ -122,7 +113,7 @@ function Composer({ running, model, onSend, onStop }: { running: boolean; model:
   );
 }
 
-function Assistant({ token, onLocked }: { token: string; onLocked: () => void }) {
+function Assistant({ token }: { token: string }) {
   const queryClient = useQueryClient();
   const { user, staffUser } = useAuth();
   const { access } = useAdminAccess();
@@ -144,11 +135,6 @@ function Assistant({ token, onLocked }: { token: string; onLocked: () => void })
   const isLive = live !== null && live.chatId === chatId;
   const saved = useQuery({ queryKey: ["ai-chat", token, chatId], queryFn: () => getAiChat(token, chatId!), enabled: chatId !== null && !isLive, retry: false });
   const messages = isLive ? live.messages : saved.data?.messages ?? [];
-
-  const locked = chats.error instanceof AiLockedError || saved.error instanceof AiLockedError;
-  useEffect(() => {
-    if (locked) onLocked();
-  }, [locked, onLocked]);
 
   const stop = useCallback(() => abort.current?.abort(), []);
   useEffect(() => stop, [stop]);
@@ -204,7 +190,7 @@ function Assistant({ token, onLocked }: { token: string; onLocked: () => void })
         onStepDone: (step) => change(({ steps }) => ({ steps: [...steps.slice(0, -1), step] })),
       }, controller.signal);
     } catch (error) {
-      if (error instanceof AiLockedError) onLocked();
+      if (error instanceof AiLockedError) change(() => ({ error: "Your login had ended, so the question was not sent. Send it again." }));
       else change(() => ({ error: error instanceof Error ? error.message : "Something went wrong. Try again." }));
     } finally {
       if (abort.current === controller) {
@@ -312,17 +298,14 @@ function useClosedSidebar() {
 
 function AiAssistantPage() {
   useClosedSidebar();
-  const [token, setToken] = useState<string | null>();
-
-  useEffect(() => setToken(localStorage.getItem(ADMIN_TOKEN_KEY)), []);
-  const lock = useCallback(() => {
-    localStorage.removeItem(ADMIN_TOKEN_KEY);
-    setToken(null);
-  }, []);
+  // The admin layout asks for the password when the token does not work. The chat stays on the screen below it.
+  const token = useStaffToken();
+  const [last, setLast] = useState(token);
+  if (token && token !== last) setLast(token);
 
   return (
     <div className={cn("flex min-h-[24rem] overflow-hidden", FULL_HEIGHT)}>
-      {token === undefined ? null : token ? <Assistant key={token} token={token} onLocked={lock} /> : <LogInAgain />}
+      {last && <Assistant token={last} />}
     </div>
   );
 }

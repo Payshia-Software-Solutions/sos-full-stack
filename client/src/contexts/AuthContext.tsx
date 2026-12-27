@@ -10,8 +10,11 @@ import { ImpersonationBanner } from '@/components/admin/ImpersonationBanner';
 import { getStudentEnrollments } from '@/lib/actions/users';
 import { getStudentKycStatus } from '@/lib/actions/kyc';
 import { ADMIN_TOKEN_KEY } from '@/lib/actions/ai';
+import { sendStaffLoginWithChanges } from '@/lib/staff-fetch';
 import { deletePrivateData } from '@/lib/private-data';
 import { useQueryClient } from '@tanstack/react-query';
+
+sendStaffLoginWithChanges();
 
 interface AuthContextType {
   user: UserProfile | null;
