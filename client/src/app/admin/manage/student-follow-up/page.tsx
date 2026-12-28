@@ -15,19 +15,21 @@ import { toast } from "@/hooks/use-toast";
 import { FOLLOW_UP_KEY, removeAssignments } from "@/lib/actions/student-follow-up";
 import { byStaff, CALL_RESULTS, isWaiting, TASK_TONES, TASKS, WAIT_DAYS, type FollowUpRow, type StaffProgress } from "@/lib/student-follow-up";
 import { stageTitle } from "@/lib/student-progress";
+import { studentLink } from "@/lib/student-link";
 import { cn } from "@/lib/utils";
 
 const callPage = (row: FollowUpRow) => `/admin/manage/student-follow-up/${row.assignment.id}`;
 const PROGRESS = "/admin/manage/student-progress";
 const count = (number: number) => Math.round(number).toLocaleString("en-US");
 
-const studentColumns = (showStaff: boolean, canFind: boolean): DataTableColumn<FollowUpRow>[] => [
+/** here: the address of this list, to come back to. */
+const studentColumns = (showStaff: boolean, canFind: boolean, here: string): DataTableColumn<FollowUpRow>[] => [
   { key: "task", header: "To do", sortValue: (row) => Object.keys(TASKS).indexOf(row.task), cell: (row) => <StatusBadge status={TASKS[row.task]} tone={TASK_TONES[row.task]} /> },
   {
     key: "student", header: "Student", sortValue: (row) => row.name,
     cell: (row) => (
       <div className="min-w-0">
-        {canFind ? <Link href={`/admin/find-student?student=${encodeURIComponent(row.number)}`} className="font-medium hover:underline">{row.name}</Link> : <span className="font-medium">{row.name}</span>}
+        {canFind ? <Link href={studentLink(row.number, here)} className="font-medium hover:underline">{row.name}</Link> : <span className="font-medium">{row.name}</span>}
         <p className="text-xs text-muted-foreground" title={row.batch}>{row.number}, {row.code}</p>
       </div>
     ),
@@ -100,6 +102,7 @@ function StudentFollowUp() {
     window.history.replaceState(null, "", next.size ? `?${next}` : window.location.pathname);
   };
   const manages = !!data?.can_assign;
+  const here = `/admin/manage/student-follow-up${params.size ? `?${params}` : ""}#students`;
   const staffName = totals[0]?.name;
 
   return (
@@ -140,7 +143,7 @@ function StudentFollowUp() {
             </section>
           )}
 
-          <section className="space-y-3">
+          <section id="students" className="scroll-mt-20 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-semibold">{view?.title ?? "Students"}{staffId && staffName && ` of ${staffName}`}</h2>
               <span className="text-muted-foreground">{count(listed.length)}</span>
@@ -148,8 +151,9 @@ function StudentFollowUp() {
             </div>
             <DataTable
               key={`${staffId}|${show}`}
+              rememberAs={`student-follow-up|${staffId}|${show}`}
               rows={listed}
-              columns={studentColumns(manages && !staffId, can("/admin/find-student"))}
+              columns={studentColumns(manages && !staffId, can("/admin/find-student"), here)}
               getRowId={(row) => row.assignment.id}
               rowAction={(row) => () => router.push(callPage(row))}
               searchText={(row) => `${row.name} ${row.number} ${row.phone} ${row.batch} ${row.code}`}

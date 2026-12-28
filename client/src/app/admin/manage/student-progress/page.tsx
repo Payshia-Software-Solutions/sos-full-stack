@@ -20,6 +20,7 @@ import { getDoneDays, getStudentProgress } from "@/lib/actions/student-progress"
 import { timeLoad } from "@/lib/load-time";
 import { saveCsv } from "@/lib/staff-report";
 import { byBatch, byStage, completionByMonth, completionByStart, completionRate, criteriaDay, criteriaLeft, IDLE_DAYS, isIdle, metAllCriteria, monthsBetween, progressLines, progressRows, stageTitle, stuckAtCriteria, totalDue, type BatchCompletion, type BatchProgress, type ProgressRow } from "@/lib/student-progress";
+import { studentLink } from "@/lib/student-link";
 import { cn } from "@/lib/utils";
 import { GuideDialog } from "./GuideDialog";
 
@@ -55,13 +56,13 @@ const viewOf = (key: string) => {
 /** The steps that are not certificate criteria. */
 const OTHER_STEPS = ["pack", "documents", "request", "print"];
 
-/** staffOf: who calls the student, by row ID. Null for a user who cannot assign. */
-const studentColumns = (staffOf: Map<string, string> | null): DataTableColumn<ProgressRow>[] => [
+/** staffOf: who calls the student, by row ID. Null for a user who cannot assign. here: the address of this list, to come back to. */
+const studentColumns = (staffOf: Map<string, string> | null, here: string): DataTableColumn<ProgressRow>[] => [
   {
     key: "student", header: "Student", sortValue: (row) => row.name,
     cell: (row) => (
       <div className="min-w-0">
-        <Link href={`/admin/find-student?student=${encodeURIComponent(row.number)}`} className="font-medium hover:underline">{row.name}</Link>
+        <Link href={studentLink(row.number, here)} className="font-medium hover:underline">{row.name}</Link>
         <p className="text-xs text-muted-foreground">{row.number}{!row.active && ", account inactive"}</p>
       </div>
     ),
@@ -70,6 +71,7 @@ const studentColumns = (staffOf: Map<string, string> | null): DataTableColumn<Pr
   { key: "batch", header: "Batch", sortValue: (row) => row.code, cell: (row) => <span title={row.batch} className="whitespace-nowrap">{row.code}</span>, optional: "shown" },
   { key: "stage", header: "Now at", sortValue: (row) => stageTitle(row.stage), cell: (row) => <StatusBadge status={stageTitle(row.stage)} tone={row.stage === "finished" ? "success" : isIdle(row) ? "warning" : "info"} /> },
   { key: "next", header: "Next", cell: (row) => <span className="text-muted-foreground">{row.next}</span>, optional: "shown" },
+  { key: "pending", header: "Also pending", sortValue: (row) => row.pending.length, cell: (row) => <span className="text-muted-foreground">{row.pending.join(", ") || "-"}</span>, optional: "shown" },
   {
     key: "due", header: "Balance due (LKR)", align: "right", sortValue: (row) => Math.max(0, row.due), total: true,
     cell: (row) => (
@@ -127,13 +129,14 @@ function StudentProgress() {
   const [batch, view, months] = [params.get("batch") ?? "", params.get("show") ?? "open", params.get("months") ?? ""];
   const [today] = useState(() => format(new Date(), "yyyy-MM-dd"));
 
-  const report = useQuery({ queryKey: [LOAD_KEY], queryFn: () => timeLoad(LOAD_KEY, getStudentProgress), staleTime: 5 * 60_000, retry: false, refetchOnWindowFocus: false });
+  const report = useQuery({ queryKey: [LOAD_KEY], queryFn: () => timeLoad(LOAD_KEY, getStudentProgress), staleTime: 5 * 60_000, gcTime: 30 * 60_000, retry: false, refetchOnWindowFocus: false });
   const all = useMemo(() => report.data && progressRows(report.data.data, report.data.work, today), [report.data, today]);
 
   const followUp = useQuery({ queryKey: FOLLOW_UP_KEY, queryFn: getFollowUp, enabled: !!access?.can_manage, staleTime: 60_000, retry: 1 });
   const staffOf = useMemo(() => followUp.data?.can_assign
     ? new Map(followUp.data.assignments.filter(({ ended_at }) => !ended_at).map((one) => [`${one.number}|${one.code}`, one.staff_name])) : null, [followUp.data]);
-  const columns = useMemo(() => studentColumns(staffOf), [staffOf]);
+  const here = `/admin/manage/student-progress${params.size ? `?${params}` : ""}#students`;
+  const columns = useMemo(() => studentColumns(staffOf, here), [staffOf, here]);
 
   const change = (values: Record<string, string>) => {
     const next = new URLSearchParams(params.toString());
@@ -279,7 +282,7 @@ function StudentProgress() {
               columns={columns}
               bulkActions={staffOf ? (selected, clear) => <Button size="sm" onClick={() => setAssigning({ rows: selected, clear })}><UserPlus className="mr-2 h-4 w-4" />Assign</Button> : undefined}
               getRowId={(row) => row.id}
-              rowAction={(row) => (can("/admin/find-student") ? () => router.push(`/admin/find-student?student=${encodeURIComponent(row.number)}`) : undefined)}
+              rowAction={(row) => (can("/admin/find-student") ? () => router.push(studentLink(row.number, here)) : undefined)}
               searchText={(row) => `${row.name} ${row.number} ${row.phone} ${row.batch} ${row.code}`}
               searchPlaceholder="Name, student number, phone or batch"
               filters={[
@@ -294,6 +297,7 @@ function StudentProgress() {
                 </Button>
               )}
               saveColumnsAs="student-progress"
+              rememberAs={`student-progress|${batch}|${view}|${months}`}
               compact
               emptyTitle="No student is here"
             />

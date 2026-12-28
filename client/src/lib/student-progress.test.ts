@@ -24,6 +24,12 @@ describe("progressRows", () => {
     expect(rows([{ verified: false }], ["2", "3", "6"])[0].stage).toBe("documents");
   });
 
+  it("lists what else is pending while the student still has to pay", () => {
+    const owes = { verified: false, courses: [{ ...enrolled, due: 9000 }] };
+    expect(rows([owes])[0]).toMatchObject({ stage: "payment", pending: ["Test 02", "Documents"] });
+    expect(rows([{}])[0]).toMatchObject({ stage: "learning", pending: [] });
+  });
+
   it("puts back the first 0 of a phone number", () => {
     expect(["787489786", " 0711111111 ", null, "94711111111"].map((phone) => rows([{ phone }])[0].phone)).toEqual(["0787489786", "0711111111", "", "94711111111"]);
   });

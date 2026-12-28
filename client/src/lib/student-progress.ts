@@ -59,6 +59,8 @@ export type ProgressRow = {
   due: number;
   /** Tests and games that are not finished */
   left: string[];
+  /** What else is not done besides the stage. Students can study while they still have to pay, so a later step can be open too */
+  pending: string[];
   idleDays: number | null;
   /** A slip that came after the last payment and was not checked, so the money may be paid already */
   slip: string | null;
@@ -67,6 +69,9 @@ export type ProgressRow = {
 };
 
 const DUE_PAYMENTS = "6";
+
+/** Names for the pending list. The tests and games are named one by one, and the certificate steps are left out because they always come last. */
+const PENDING_STEPS: Record<string, string> = { pack: "Study pack", documents: "Documents" };
 
 /** The score of one criterion, as CcEvaluation works it out. 8 has no score there either. */
 const score = (id: string, number: string, code: string, work: ProgressWork) => {
@@ -111,6 +116,7 @@ export const progressRows = ({ batches, criteria, pack_courses, students }: Prog
     };
 
     return courses.map((course, index): ProgressRow => {
+      const left = course.criteria_details.filter((one) => one.id !== DUE_PAYMENTS && !one.evaluation.completed).map((one) => one.list_name);
       const { code, due, payments, last_paid, enrolled } = student.courses[index];
       const { steps, current, next, idleDays } = courseJourney(course, {
         records, courses, today, bookings: student.bookings as ConvocationRegistration[], orders: student.orders as unknown as CertificateOrder[],
@@ -119,7 +125,8 @@ export const progressRows = ({ batches, criteria, pack_courses, students }: Prog
       return {
         id: `${number}|${code}`, number, name: student.name?.trim() || number, phone: phoneNumber(student.phone), active: student.active,
         code, batch: course.batch_name, enrolled: enrolled.slice(0, 10), stage: (current?.key ?? "finished") as StageKey, next, due, idleDays,
-        left: course.criteria_details.filter((one) => one.id !== DUE_PAYMENTS && !one.evaluation.completed).map((one) => one.list_name),
+        left,
+        pending: current ? steps.filter(({ key, state }) => key !== current.key && (state === "open" || state === "todo")).flatMap(({ key }) => (key === "learning" ? left : PENDING_STEPS[key] ?? [])) : [],
         slip: due > 0 && student.slip_waiting && student.slip_waiting > (last_paid ?? "") ? student.slip_waiting : null,
         finishedOn: current ? null : steps.find(({ key }) => key === "print")?.date ?? null,
       };
@@ -206,9 +213,9 @@ export const monthsBetween = (from: string, to: string) => {
 };
 
 export const progressLines = (rows: ProgressRow[]): (string | number)[][] => [
-  ["Student number", "Name", "Phone", "Batch code", "Batch", "Enrolled", "Now at", "Next", "Balance due (LKR)", "Tests and games left", "Days since the last activity", "Slip not checked", "Account"],
+  ["Student number", "Name", "Phone", "Batch code", "Batch", "Enrolled", "Now at", "Next", "Balance due (LKR)", "Tests and games left", "Days since the last activity", "Slip not checked", "Account", "Also pending"],
   ...rows.map((row) => [
     row.number, row.name, row.phone, row.code, row.batch, row.enrolled, stageTitle(row.stage), row.next, Number(Math.max(0, row.due).toFixed(2)),
-    row.left.join(", "), row.idleDays ?? "", row.slip ?? "", row.active ? "Active" : "Inactive",
+    row.left.join(", "), row.idleDays ?? "", row.slip ?? "", row.active ? "Active" : "Inactive", row.pending.join(", "),
   ]),
 ];
