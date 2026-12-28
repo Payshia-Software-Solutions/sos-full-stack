@@ -18,6 +18,7 @@ import { FOLLOW_UP_LOAD_KEY, useStudentFollowUp } from "@/hooks/use-student-foll
 import { toast } from "@/hooks/use-toast";
 import { FOLLOW_UP_KEY, saveCall } from "@/lib/actions/student-follow-up";
 import { CALL_RESULTS, nextToCall, TASK_TONES, TASKS, type CallResult, type FollowUpRow } from "@/lib/student-follow-up";
+import { studentLink } from "@/lib/student-link";
 import { stageTitle } from "@/lib/student-progress";
 
 const LIST = "/admin/manage/student-follow-up";
@@ -160,7 +161,7 @@ export default function FollowUpStudentPage() {
         description={row && `${row.number}, ${row.batch} (${row.code})`}
         actions={row && <>
           {row.phone && <Button asChild><a href={`tel:${row.phone}`}><Phone className="mr-2 h-4 w-4" />{row.phone}</a></Button>}
-          {can("/admin/find-student") && <Button asChild variant="outline"><Link href={`/admin/find-student?student=${encodeURIComponent(row.number)}`}><UserRound className="mr-2 h-4 w-4" />Full record</Link></Button>}
+          {can("/admin/find-student") && <Button asChild variant="outline"><Link href={studentLink(row.number, `${LIST}/${id}`)}><UserRound className="mr-2 h-4 w-4" />Full record</Link></Button>}
           {next && <Button asChild variant="outline"><Link href={`${LIST}/${next.assignment.id}`}>Next student<ArrowRight className="ml-2 h-4 w-4" /></Link></Button>}
         </>}
       />

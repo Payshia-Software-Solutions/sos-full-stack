@@ -52,6 +52,9 @@ export type DataTableRemote = {
   updating?: boolean;
 };
 
+/** Search, filters, sort and page by table name. Only in memory, because a search can hold the name of a student. */
+const rememberedQueries = new Map<string, TableQuery>();
+
 const optionOf = (option: string | { value: string; label: string }) =>
   typeof option === "string" ? { value: option, label: option } : option;
 
@@ -72,7 +75,7 @@ const isRowClick = (event: MouseEvent<HTMLElement>) => {
  */
 export function DataTable<T>({
   rows, columns, getRowId, rowAction, remote, loading = false, error, onRetry, searchText, searchPlaceholder = "Search",
-  filters = [], startFilters, groupings = [], bulkActions, toolbar, pageSize = 50, saveColumnsAs, compact = false, emptyTitle = "Nothing here yet", emptyDescription,
+  filters = [], startFilters, groupings = [], bulkActions, toolbar, pageSize = 50, saveColumnsAs, rememberAs, compact = false, emptyTitle = "Nothing here yet", emptyDescription,
 }: {
   rows: T[] | undefined;
   columns: DataTableColumn<T>[];
@@ -98,12 +101,17 @@ export function DataTable<T>({
   pageSize?: number;
   /** A name, unique to this table, to remember on this browser which columns are shown. */
   saveColumnsAs?: string;
+  /** A name, unique to this table, to keep the search, filters, sort and page for when the user comes back. Until the browser tab reloads. Not for a remote table. */
+  rememberAs?: string;
   /** For a table with many columns: less space between them, and long headers use two lines. */
   compact?: boolean;
   emptyTitle?: string;
   emptyDescription?: ReactNode;
 }) {
-  const [localQuery, setLocalQuery] = useState(() => ({ ...newTableQuery(pageSize), filters: startFilters ?? {} }));
+  const [localQuery, setLocalQuery] = useState<TableQuery>(() => (rememberAs && rememberedQueries.get(rememberAs)) || { ...newTableQuery(pageSize), filters: startFilters ?? {} });
+  useEffect(() => {
+    if (rememberAs) rememberedQueries.set(rememberAs, localQuery);
+  }, [rememberAs, localQuery]);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [groupKey, setGroupKey] = useState<string | null>(null);
   /** How many rows each open group shows. */

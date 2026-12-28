@@ -4,7 +4,7 @@ import type { ProgressRow } from "./student-progress";
 
 const TODAY = "2026-12-27";
 const student = (number: string, changes: Partial<ProgressRow> = {}): ProgressRow => ({
-  id: `${number}|C1`, number, name: number, phone: "", active: true, code: "C1", batch: "Batch 1", enrolled: "2026-01-01", stage: "payment", next: "", due: 1000, left: [], idleDays: 5, slip: null, finishedOn: null, ...changes,
+  id: `${number}|C1`, number, name: number, phone: "", active: true, code: "C1", batch: "Batch 1", enrolled: "2026-01-01", stage: "payment", next: "", due: 1000, left: [], pending: [], idleDays: 5, slip: null, finishedOn: null, ...changes,
 });
 const given = (id: string, number: string, changes: Partial<Assignment> = {}): Assignment => ({
   id, number, code: "C1", staff_id: "5", staff_name: "A", assigned_at: "2026-12-26 10:00:00", ended_at: null, stage_start: "payment", due_start: 1000, stage_end: null, due_end: null, calls: [], ...changes,
