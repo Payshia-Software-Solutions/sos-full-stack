@@ -21,6 +21,7 @@ import { ADMIN_PAGES } from "@/lib/admin-pages";
 import { searchStudents, updateUserStatus } from "@/lib/actions/users";
 import { readRecentStudents, saveRecentStudent, type RecentStudent } from "@/lib/recent-students";
 import type { StudentSearchResult } from "@/lib/types";
+import { backToList } from "@/lib/student-link";
 import { cn } from "@/lib/utils";
 
 const MIN_LENGTH = 2;
@@ -285,6 +286,7 @@ function FindStudent() {
   const params = useSearchParams();
   const number = params.get("student") ?? "";
   const urlText = params.get("q") ?? "";
+  const list = backToList(params.get("from"));
   const [text, setText] = useState(urlText);
   const [recent, setRecent] = useState<RecentStudent[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -357,9 +359,13 @@ function FindStudent() {
 
       {number ? (
         <div className="space-y-3">
-          <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground" onClick={() => go(text.trim())}>
-            <ArrowLeft className="mr-2 h-4 w-4" />{searching ? "Back to results" : "Back to search"}
-          </Button>
+          {list ? (
+            <Button asChild variant="ghost" size="sm" className="-ml-3 text-muted-foreground"><Link href={list.href}><ArrowLeft className="mr-2 h-4 w-4" />Back to {list.title}</Link></Button>
+          ) : (
+            <Button variant="ghost" size="sm" className="-ml-3 text-muted-foreground" onClick={() => go(text.trim())}>
+              <ArrowLeft className="mr-2 h-4 w-4" />{searching ? "Back to results" : "Back to search"}
+            </Button>
+          )}
           <StudentView key={number} number={number} match={match} onLoaded={(student) => setRecent(saveRecentStudent(student))} />
         </div>
       ) : searching ? (
