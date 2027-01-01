@@ -1,7 +1,8 @@
 <?php
 // models/CertificationCenter/UserCertificatePrintStatus.php
 
-require_once 'helpers/CertificateHelper.php';
+require_once __DIR__ . '/../helpers/CertificateHelper.php';
+require_once __DIR__ . '/../helpers/CertificateConflictHelper.php';
 
 class UserCertificatePrintStatusNew
 {
@@ -33,17 +34,33 @@ class UserCertificatePrintStatusNew
         return $stmt->fetch(PDO::FETCH_ASSOC);
     }
 
+    // One request at a time: two requests that read the last number together would give two students the same ID.
+    private const ID_LOCK_KEY = 'certificate_id_number';
+
     // models/CertificationCenter/UserCertificatePrintStatus.php
     public function createStatus($data)
+    {
+        if (!certificateAcquireLock($this->pdo, self::ID_LOCK_KEY)) {
+            throw new Exception('Another certificate is being generated. Please try again.');
+        }
+        try {
+            return $this->insertStatus($data);
+        } finally {
+            certificateReleaseLock($this->pdo, self::ID_LOCK_KEY);
+        }
+    }
+
+    // Call only while holding the ID lock
+    private function insertStatus($data)
     {
         // ── Auto‑generate certificate_id if missing ────────────────────────────────
         if (empty($data['certificate_id'])) {
             if ($data['type'] === 'Transcript') {
-                $data['certificate_id'] = $this->generateCertificateId('Transcript', 'CTR');
+                $data['certificate_id'] = $this->generateCertificateId('CTR');
             } elseif ($data['type'] === 'Certificate') {
-                $data['certificate_id'] = $this->generateCertificateId('Certificate', 'CREF');
+                $data['certificate_id'] = $this->generateCertificateId('CREF');
             } else {
-                $data['certificate_id'] = $this->generateCertificateId('Workshop-Certificate', 'WC');
+                $data['certificate_id'] = $this->generateCertificateId('WC');
             }
         }
 
@@ -74,17 +91,22 @@ class UserCertificatePrintStatusNew
     }
 
 
-    // Generates a certificate ID with prefix and incrementing number
-    public function generateCertificateId($type, $prefix)
+    // Generates a certificate ID with prefix and incrementing number.
+    // Goes on from the highest number in use, not from the row count: the count drops when a row is deleted.
+    // Call only while holding the ID lock.
+    private function generateCertificateId($prefix)
     {
-        $stmt = $this->pdo->prepare("SELECT COUNT(id) AS total FROM user_certificate_print_status WHERE `type` = ?");
-        $stmt->execute([$type]);
-        $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        $count = isset($row['total']) ? (int)$row['total'] + 1 : 1;
+        $numberStart = strlen($prefix) + 1;
+        $stmt = $this->pdo->prepare("
+            SELECT MAX(CAST(SUBSTRING(certificate_id, $numberStart) AS UNSIGNED))
+            FROM user_certificate_print_status
+            WHERE certificate_id REGEXP ?
+        ");
+        $stmt->execute(['^' . $prefix . '[0-9]+$']);
+        $next = (int)$stmt->fetchColumn() + 1;
 
         // Example: CREF001, CTR023, WC015
-        return $prefix . str_pad($count, 3, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string)$next, 3, '0', STR_PAD_LEFT);
     }
 
 

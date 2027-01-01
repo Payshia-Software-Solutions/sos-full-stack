@@ -106,9 +106,11 @@ class BookingUpdatesController
             }
         }
 
-        http_response_code(200);
+        // The admin pages show success for every 2xx, so a certificate that was not saved must not return one
+        $errors = array_column($generatedCertificates, 'error');
+        http_response_code($errors ? 500 : 200);
         echo json_encode([
-            'message' => 'Certificate generation process completed.',
+            'message' => $errors ? implode(' ', array_unique($errors)) : 'Certificate generation process completed.',
             'booking_id' => $bookingId,
             'student_number' => $studentNumber,
             'generated_certificates' => $generatedCertificates
