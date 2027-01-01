@@ -69,6 +69,7 @@ const baseNavItems = [
   { href: "/dashboard/bnf", label: "BNF", icon: BookOpen },
   { href: "/dashboard/d-pad", label: "D-Pad", icon: Gamepad2 },
   { href: "/dashboard/ceylon-pharmacy", label: "Ceylon Pharmacy", icon: Gamepad2 },
+  { href: "/dashboard/digital-pharmacy", label: "Digital Pharmacy", icon: Gamepad2 },
   { href: "/dashboard/medimind", label: "Pharma Hunter", icon: PharmaHunterIcon },
   { href: "/dashboard/pharma-reader", label: "Pharma Reader", icon: PharmaReaderIcon },
   { href: "/dashboard/delivery", label: "Delivery Orders", icon: Package },
