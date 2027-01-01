@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getStudentEnrollments } from '@/lib/actions/users';
 import type { StudentEnrollmentInfo, Course } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { ArrowRight, Gamepad2, BookText } from 'lucide-react';
+import { ArrowRight, Gamepad2, BookText, Store } from 'lucide-react';
 import { CeylonPharmacyIcon, DPadIcon, HunterProIcon, LuckyWheelIcon, MediMindIcon, PharmaHunterIcon, PharmaReaderIcon, WinPharmaIcon, WordPalletIcon } from '@/components/icons/module-icons';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRouter } from 'next/navigation';
@@ -39,6 +39,13 @@ const allGames: Game[] = [
         href: "/dashboard/ceylon-pharmacy",
         icon: <CeylonPharmacyIcon className="w-8 h-8 text-white"/>,
         colorClass: "from-cyan-400 to-sky-500",
+    },
+    {
+        title: "Digital Pharmacy",
+        description: "Serve patients in a 3D pharmacy.",
+        href: "/dashboard/digital-pharmacy",
+        icon: <Store className="w-8 h-8 text-white" />,
+        colorClass: "from-teal-500 to-emerald-700",
     },
     {
         title: "D-Pad Challenge",
