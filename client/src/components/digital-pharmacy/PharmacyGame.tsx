@@ -3,19 +3,20 @@
 import { Component, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ClipboardList, Clock, DoorOpen, Eye, Hand, HeartHandshake, Loader2, Star, Volume2, VolumeX, X, XCircle } from "lucide-react";
+import { CheckCircle2, ClipboardList, Clock, DoorOpen, Eye, Hand, HeartHandshake, Loader2, Plus, Settings, Star, Volume2, VolumeX, X, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { EMPTY_DRAFT, addDose, formatClock, getSession, racksOf, sendAnswer, startSession, type Answer, type AnswerResult, type DoseTime, type Draft, type Meal, type Medicine, type Method, type PharmacyCase, type Session, type Step } from "@/lib/digital-pharmacy";
-import { TEXT, inLanguage, medicineName, resultText, type Language } from "@/lib/digital-pharmacy-text";
-import { CardPanel, ChangePanel, CounselPanel, LabelPanel, PayPanel, PickPanel, Prescription, ScanPanel } from "./StepPanels";
+import { TEXT, inLanguage, medicineName, resultText, type Language, type Text } from "@/lib/digital-pharmacy-text";
+import { BillButton, CardPanel, ChangePanel, CounselPanel, LabelPanel, PayPanel, PickPanel, Prescription, Receipt, ScanPanel } from "./StepPanels";
+import { GRAPHICS, useGraphics, type Graphics } from "./graphics";
 import type { View } from "./PharmacyScene";
-import { beep, ringBell, unlockSound, useVoice, type Line } from "./use-voice";
+import { beep, bringVoice, ringBell, unlockSound, useVoice, type Line } from "./use-voice";
 
 const patientSays = (text: string): Line => ({ who: "patient", text });
 const iSay = (text: string): Line => ({ who: "student", text });
 
-const PharmacyScene = dynamic(() => import("./PharmacyScene"), { ssr: false, loading: () => <SceneNote><Loader2 className="h-6 w-6 animate-spin" /></SceneNote> });
+const PharmacyScene = dynamic(() => import("./PharmacyScene"), { ssr: false });
 
 const STEPS: { step: Step; view: View }[] = [
   { step: "pick", view: "shelf" },
@@ -31,6 +32,8 @@ const STAGES = STEPS.length - 1;
 /** Milliseconds until the scanner has read a cover, and how long the eyes stay on a thing that is done */
 const SCAN_TIME = 480;
 const STAYS: Partial<Record<Step, number>> = { label: 1600, bill: 1100, card: 1500 };
+/** The patient looks at the watch when two minutes are left */
+const timeFor = (seconds: number) => (seconds <= 0 ? "over" as const : seconds <= 120 ? "little" as const : "enough" as const);
 /** The till and the card machine take no longer numbers */
 const typed = (now: string, key: string) => (key === "C" ? "" : key === "<" ? now.slice(0, -1) : (now + key).replace(/^0+/, "").slice(0, 6));
 
@@ -42,6 +45,38 @@ const SceneNote = ({ children }: { children: ReactNode }) => (
 export const LanguageButton = ({ language, onLanguage, className }: { language: Language; onLanguage: () => void; className?: string }) => (
   <Button variant="ghost" lang={language === "si" ? "en" : "si"} className={cn("h-11 px-2 text-sm", className)} onClick={onLanguage}>{language === "si" ? "English" : "සිංහල"}</Button>
 );
+
+/** The time that is left. It has its own state, so that only these few letters are drawn again each second. */
+function Countdown({ deadline, active, left, className }: { deadline: number; active: boolean; /** Shown when the visit is over */ left: number; className: string }) {
+  const [seconds, setSeconds] = useState(left);
+  useEffect(() => {
+    const show = () => setSeconds(Math.ceil((deadline - Date.now()) / 1000));
+    if (!active) return;
+    show();
+    const timer = window.setInterval(show, 500);
+    return () => window.clearInterval(timer);
+  }, [active, deadline]);
+  const shown = active ? seconds : left;
+  return <span role="timer" className={cn(className, "flex h-11 items-center gap-1 px-3 text-sm font-semibold tabular-nums", active && shown < 60 && "bg-red-600")}><Clock className="h-4 w-4" />{formatClock(shown)}</span>;
+}
+
+/** Over the game until everything is loaded. The bar is moved from outside, without drawing the game again. */
+function Splash({ t, bar, gone, onLeave }: { t: Text; bar: React.RefObject<HTMLDivElement>; gone: boolean; onLeave: () => void }) {
+  return (
+    <div className={cn("absolute inset-0 z-30 flex flex-col items-center justify-center gap-8 bg-gradient-to-b from-[#17594f] to-[#0c1715] p-8 text-center text-white transition-opacity duration-500 motion-reduce:transition-none", gone && "pointer-events-none opacity-0")} aria-hidden={gone}>
+      {!gone && <Button variant="ghost" size="icon" className="absolute right-3 top-3 h-11 w-11 rounded-full hover:bg-white/15 hover:text-white" aria-label={t.leave} onClick={onLeave}><X className="h-5 w-5" /></Button>}
+      <div className="flex flex-col items-center gap-5">
+        <span className="flex h-20 w-20 items-center justify-center rounded-2xl bg-white text-[#17594f] shadow-2xl" aria-hidden><Plus className="h-14 w-14" strokeWidth={4.5} /></span>
+        <h1 className="text-3xl font-bold">{t.title}</h1>
+      </div>
+      <div ref={bar} role="progressbar" aria-label={t.loading} aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className="w-full max-w-sm space-y-3">
+        <div className="flex justify-between text-sm"><span>{t.loading}</span><span data-percent className="font-semibold tabular-nums">0%</span></div>
+        <div className="h-3 overflow-hidden rounded-full bg-white/20"><div data-fill className="h-full origin-left rounded-full bg-emerald-400 transition-transform duration-300" style={{ transform: "scaleX(0)" }} /></div>
+        <p className="text-xs text-white/75">{t.loadingHelp}</p>
+      </div>
+    </div>
+  );
+}
 
 /** A device without 3D can still play: everything is also in the panel */
 class SceneGuard extends Component<{ note: string; onFail: () => void; children: ReactNode }, { failed: boolean }> {
@@ -60,7 +95,7 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
   const greeting = inLanguage(language, patient.greeting, patient.greeting_si);
   const [session, setSession] = useState<Session | null>(null);
   const [deadline, setDeadline] = useState(0);
-  const [seconds, setSeconds] = useState(0);
+  const [time, setTime] = useState<"enough" | "little" | "over">("enough");
   const [atCounter, setAtCounter] = useState(false);
   const [greeted, setGreeted] = useState(false);
   const [held, setHeld] = useState<Medicine | null>(null);
@@ -73,10 +108,24 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
   // The time of the visit starts with the call, so the pharmacy has to be there first
   const [loaded, setLoaded] = useState(false);
   const onReady = useCallback(() => setLoaded(true), []);
+  const bar = useRef<HTMLDivElement>(null);
+  const reached = useRef(0);
+  const onProgress = useCallback((part: number) => {
+    const percent = Math.round(part * 100);
+    // It never goes back
+    if (!bar.current || percent <= reached.current) return;
+    reached.current = percent;
+    bar.current.setAttribute("aria-valuenow", String(percent));
+    bar.current.querySelector("[data-percent]")!.textContent = `${percent}%`;
+    bar.current.querySelector<HTMLElement>("[data-fill]")!.style.transform = `scaleX(${part})`;
+  }, []);
+  /** The loading screen fades out before it is taken away */
+  const [splash, setSplash] = useState(true);
   const [still] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const panel = useRef<HTMLDivElement>(null);
-  /** The prescription over the scene */
-  const [paperOpen, setPaperOpen] = useState(false);
+  /** The paper over the scene */
+  const [paper, setPaper] = useState<"prescription" | "bill" | null>(null);
+  const show = (next: "prescription" | "bill") => setPaper((now) => (now === next ? null : next));
   /** How much of the screen the controls at the bottom cover, so the scene can look past them */
   const [covered, setCovered] = useState(0);
   const takeButton = useRef<HTMLButtonElement>(null);
@@ -93,12 +142,27 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
   const [giving, setGiving] = useState(false);
   const [thanked, setThanked] = useState(false);
   const [fromPatient, setFromPatient] = useState(false);
+  const [graphics, setGraphics] = useGraphics();
+  const [settings, setSettings] = useState(false);
+  /** The frames of the last second are written straight into the settings */
+  const frames = useRef<HTMLSpanElement>(null);
+  const onFrames = useCallback((perSecond: number) => { if (frames.current) frames.current.textContent = `${perSecond} fps`; }, []);
+  const open = loaded || no3d;
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => setSplash(false), 600);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+  useEffect(() => {
+    bringVoice(patient.gender, [greeting, t.payBy.cash, t.payBy.card, t.change_right]);
+    bringVoice("student", [t.sayTake(patient.gender), t.sayReady, t.sayAsk, t.sayThanks, t.sayGoodbye]);
+  }, [patient.gender, greeting, t]);
   const { say, line } = useVoice(patient.gender, language, muted);
 
   const take = useCallback((next: Session) => {
     setSession(next);
     setDeadline(Date.now() + next.seconds_left * 1000);
-    setSeconds(next.seconds_left);
+    setTime(timeFor(next.seconds_left));
     if (next.status !== "active") void queryClient.invalidateQueries({ queryKey: ["digitalPharmacyCases"] });
   }, [queryClient]);
 
@@ -164,12 +228,12 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
 
   useEffect(() => {
     if (!active) return;
-    const timer = window.setInterval(() => setSeconds((deadline - Date.now()) / 1000), 500);
+    const timer = window.setInterval(() => setTime(timeFor((deadline - Date.now()) / 1000)), 500);
     return () => window.clearInterval(timer);
   }, [active, deadline]);
 
   // The server says when the patient is gone. While it still says active, this asks again.
-  const timeOver = active && seconds <= 0;
+  const timeOver = active && time === "over";
   useEffect(() => {
     if (!timeOver || !token) return;
     const ask = () => getSession(token).then(take).catch(() => undefined);
@@ -179,7 +243,7 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
   }, [timeOver, token, take]);
 
   // The patient looks at the watch when two minutes are left, and again before going away
-  const hurries = active && atCounter && seconds > 0 && seconds <= 120;
+  const hurries = active && atCounter && time === "little";
   const lost = status === "lost" && atCounter;
   useEffect(() => { if (hurries) void say(patientSays(t.willItTakeLong)); }, [hurries, say, t]);
   useEffect(() => { if (lost) void say(patientSays(t.tooLong)); }, [lost, say, t]);
@@ -194,7 +258,7 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
     return () => watch.disconnect();
   }, []);
   const step = session?.step;
-  useEffect(() => { setPaperOpen(false); }, [step]);
+  useEffect(() => { setPaper(null); }, [step]);
 
   const arrive = useCallback(() => {
     setAtCounter(true);
@@ -296,7 +360,8 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
           : session.step === "pay" && asked === "yes" && session.bill ? t.payBy[session.bill.method] : null;
   const props = session ? { session, t, language, busy: answer.isPending, onAnswer: (data: Answer) => answer.mutate(data) } : null;
 
-  const showsPaper = session && ready && paperOpen;
+  const showsPaper = ready && paper === "prescription";
+  const showsBill = ready && paper === "bill" && !!session?.bill;
   const chip = "rounded-full bg-[#0c1715]/85 text-white shadow-lg";
   return (
     <div role="dialog" aria-modal="true" aria-label={t.title} lang={language} className="dark fixed inset-0 z-[70] overflow-hidden bg-[#0c1715] text-foreground">
@@ -304,13 +369,13 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
       <div className={cn("absolute inset-0", no3d && "hidden")}>
         <SceneGuard note={t.no3d} onFail={() => { setNo3d(true); setAtCounter(true); }}>
           <PharmacyScene
-            view={view} fromPatient={fromPatient && atCounter && (!!active || leaves)} replying={line?.who === "student"} gender={patient.gender} inside={!!active || leaves} offers={offers} hasPaper={greeted} gives={giving} takes={takes} lost={lost} hurries={hurries} mood={mood} talking={talking} still={still}
+            view={view} fromPatient={fromPatient && atCounter && (!!active || leaves)} replying={line?.who === "student"} gender={patient.gender} look={patient.look} inside={!!active || leaves} offers={offers} hasPaper={greeted} gives={giving} takes={takes} lost={lost} hurries={hurries} mood={mood} talking={talking} still={still}
             shelf={session?.shelf ?? []} items={giving ? [] : session?.items ?? []}
-            held={held} onPick={hold} rack={rack} onRack={walkTo} session={session} language={language} onArrive={arrive} onReady={onReady}
+            held={held} onPick={hold} rack={rack} onRack={walkTo} session={session} language={language} onArrive={arrive} onProgress={onProgress} onReady={onReady}
             focus={focus} draft={draft} wrong={result?.wrong ?? []} onGuide={(tap) => ("time" in tap ? onDose(tap.time, 1) : onMeal(tap.meal))}
             till={{ scanning, quantity, choosing: asked === "yes", received, amount }} onScan={scan} onMethod={pay} onMachineKey={onMachineKey}
             onTake={takeOffer} takeButton={takeButton} covered={covered}
-            visit={token ?? ""}
+            visit={token ?? ""} graphics={graphics} onFrames={onFrames}
           />
         </SceneGuard>
       </div>
@@ -321,7 +386,9 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
         </button>
       )}
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col gap-2 p-2 sm:p-3">
+      {splash && <Splash t={t} bar={bar} gone={open} onLeave={onLeave} />}
+
+      <div className={cn("pointer-events-none absolute inset-0 flex flex-col gap-2 p-2 sm:p-3", !open && "invisible")}>
         <header className="flex items-start gap-2 max-sm:flex-col-reverse max-sm:gap-1">
           <div className={cn(chip, "min-w-0 max-w-full px-4 py-1.5 max-sm:flex max-sm:gap-2 max-sm:py-1")}>
             <p className="truncate text-sm font-semibold">{name}</p>
@@ -331,23 +398,33 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
             {session && (
               <>
                 <span className={cn(chip, "flex h-11 items-center px-3 text-sm tabular-nums")}><span className="max-sm:sr-only">{t.score}&nbsp;</span><Star className="mr-1 h-4 w-4 text-amber-400 sm:hidden" aria-hidden />{session.score}</span>
-                <span role="timer" className={cn(chip, "flex h-11 items-center gap-1 px-3 text-sm font-semibold tabular-nums", active && seconds < 60 && "bg-red-600")}><Clock className="h-4 w-4" />{formatClock(seconds)}</span>
+                <Countdown deadline={deadline} active={active} left={session.seconds_left} className={chip} />
               </>
             )}
-            {ready && <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-white/25 hover:text-white", showsPaper && "bg-emerald-700")} aria-label={t.prescription} aria-pressed={!!showsPaper} onClick={() => setPaperOpen(!showsPaper)}><ClipboardList className="h-5 w-5" /></Button>}
-            {(active || leaves) && atCounter && !no3d && <Button variant="ghost" className={cn(chip, "h-11 gap-1.5 px-3 text-sm hover:bg-white/25 hover:text-white", fromPatient && "bg-emerald-700")} aria-label={t.patientView} aria-pressed={fromPatient} onClick={() => setFromPatient(!fromPatient)}><Eye className="h-5 w-5" /><span className="max-sm:hidden">{t.patientView}</span></Button>}
-            <LanguageButton language={language} onLanguage={onLanguage} className={cn(chip, "px-3 hover:bg-white/25 hover:text-white")} />
-            <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-white/25 hover:text-white")} aria-label={muted ? t.soundOn : t.soundOff} onClick={() => setMuted(!muted)}>{muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}</Button>
-            <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-white/25 hover:text-white")} aria-label={t.leave} onClick={onLeave}><X className="h-5 w-5" /></Button>
+            {ready && <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-[#17594f] hover:text-white", showsPaper && "bg-emerald-700")} aria-label={t.prescription} aria-pressed={showsPaper} onClick={() => show("prescription")}><ClipboardList className="h-5 w-5" /></Button>}
+            {(active || leaves) && atCounter && !no3d && <Button variant="ghost" className={cn(chip, "h-11 gap-1.5 px-3 text-sm hover:bg-[#17594f] hover:text-white", fromPatient && "bg-emerald-700")} aria-label={t.patientView} aria-pressed={fromPatient} onClick={() => setFromPatient(!fromPatient)}><Eye className="h-5 w-5" /><span className="max-sm:hidden">{t.patientView}</span></Button>}
+            <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-[#17594f] hover:text-white", settings && "bg-emerald-700")} aria-label={t.settings} aria-expanded={settings} onClick={() => setSettings(!settings)}><Settings className="h-5 w-5" /></Button>
+            <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-[#17594f] hover:text-white")} aria-label={muted ? t.soundOn : t.soundOff} onClick={() => setMuted(!muted)}>{muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}</Button>
+            <Button variant="ghost" size="icon" className={cn(chip, "h-11 w-11 hover:bg-[#17594f] hover:text-white")} aria-label={t.leave} onClick={onLeave}><X className="h-5 w-5" /></Button>
           </div>
         </header>
+        {settings && (
+          <section aria-label={t.settings} className="pointer-events-auto w-full max-w-sm shrink-0 space-y-3 self-end rounded-2xl bg-[#0c1715]/95 p-4 text-sm text-white shadow-2xl">
+            <div className="flex items-center justify-between"><h2 className="font-semibold">{t.graphics}</h2><span ref={frames} className="text-xs tabular-nums text-white/75" /></div>
+            <div role="group" aria-label={t.graphics} className="grid grid-cols-4 gap-1.5">
+              {GRAPHICS.map((name: Graphics) => <Button key={name} variant={graphics === name ? "default" : "outline"} aria-pressed={graphics === name} className="h-11 px-1 text-xs" onClick={() => setGraphics(name)}>{t.graphicsNames[name]}</Button>)}
+            </div>
+            <p className="text-xs text-white/80">{t.graphicsHelp[graphics]}</p>
+            <div className="flex items-center justify-between border-t border-white/15 pt-3"><h2 className="font-semibold">{t.language}</h2><LanguageButton language={language} onLanguage={onLanguage} className="border border-white/25 px-4" /></div>
+          </section>
+        )}
 
         <div className="flex flex-col items-center text-sm">
           {mine
             ? <p className="max-w-md rounded-2xl bg-[#17594f] px-4 py-2.5 text-white shadow-lg"><span className="font-semibold">{t.you}: </span>{mine}</p>
             : speech && <p className="max-w-md rounded-2xl bg-white px-4 py-2.5 text-slate-900 shadow-lg">{speech}</p>}
         </div>
-        {showsPaper && <div className="pointer-events-auto w-full max-w-[22rem] shrink-0 max-sm:self-center"><Prescription session={session} t={t} /></div>}
+        {session && (showsPaper || showsBill) && <div className="pointer-events-auto min-h-0 w-full max-w-[22rem] overflow-y-auto max-sm:self-center">{showsBill ? <Receipt session={session} t={t} /> : <Prescription session={session} t={t} />}</div>}
 
         <div className="mt-auto flex min-h-0 flex-col items-center gap-2">
           <div aria-live="polite" className="w-full max-w-md shrink-0">
@@ -363,7 +440,7 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
               <div className="space-y-3 text-center">
                 <h1 className="text-lg font-semibold">{t.open}</h1>
                 <p className="text-sm text-white/80">{no3d ? t.no3d : t.rules(name, patient.minutes)}</p>
-                <Button className="h-12 w-full" disabled={start.isPending || !(loaded || no3d)} onClick={() => { unlockSound(); start.mutate(); }}>{start.isPending || !(loaded || no3d) ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <DoorOpen className="mr-2 h-4 w-4" />}{t.call}</Button>
+                <Button className="h-12 w-full" disabled={start.isPending} onClick={() => { unlockSound(); start.mutate(); }}>{start.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <DoorOpen className="mr-2 h-4 w-4" />}{t.call}</Button>
               </div>
             )}
             {active && !atCounter && <p className="text-center text-sm">{t.comingIn(name)}</p>}
@@ -382,6 +459,7 @@ export function PharmacyGame({ patient, student, language, onLanguage, onLeave }
             {leaves && !stay && <Button className="h-12 w-full text-base" disabled={giving} onClick={() => void thank()}><HeartHandshake className="mr-2 h-5 w-5" />{t.thankPatient}</Button>}
             {ready && session && props && !offers && asked !== "asking" && (
               <div key={part}>
+                {(session.step === "card" || session.step === "change") && <BillButton t={t} open={showsBill} onToggle={() => show("bill")} />}
                 {session.step === "pick" && <PickPanel {...props} held={held} onHold={hold} rack={rack} onRack={walkTo} listOpen={no3d} />}
                 {session.step === "label" && <LabelPanel {...props} wrong={result?.wrong ?? []} draft={draft} onDose={onDose} onMeal={onMeal} />}
                 {session.step === "counsel" && <CounselPanel {...props} />}

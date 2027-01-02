@@ -1,14 +1,13 @@
-import { useEffect, useMemo } from "react";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import type { Medicine } from "@/lib/digital-pharmacy";
 import { fitText, useDrawing } from "./drawing";
 
 export const PACK = { width: 0.42, height: 0.28, depth: 0.14 };
+/** The same box for every pack, made once */
+const BOX = new RoundedBoxGeometry(PACK.width, PACK.height, PACK.depth, 3, 0.012);
 
 /** A pack of medicine. Scale it to the size it needs. */
 export function Pack({ medicine, flat }: { medicine: Medicine; /** Without a shadow: for the many packs on the racks */ flat?: boolean }) {
-  const box = useMemo(() => new RoundedBoxGeometry(PACK.width, PACK.height, PACK.depth, 3, 0.012), []);
-  useEffect(() => () => box.dispose(), [box]);
   const front = useDrawing(512, 342, String(medicine.id), (c) => {
     c.fillStyle = "#fdfcf8";
     c.fillRect(0, 0, 512, 342);
@@ -30,10 +29,10 @@ export function Pack({ medicine, flat }: { medicine: Medicine; /** Without a sha
     fitText(c, medicine.form, 26, 278, 250, 42, 400);
     c.fillStyle = "#1e293b";
     for (let i = 0; i < 26; i++) c.fillRect(380 + i * 4, 246, (i * 7) % 3 + 1, 48);
-  });
+  }, flat ? 0.7 : 1);
   return (
     <>
-      <mesh geometry={box} castShadow={!flat} receiveShadow>
+      <mesh geometry={BOX} dispose={null} castShadow={!flat} receiveShadow>
         <meshPhysicalMaterial color={medicine.color} roughness={0.5} clearcoat={0.35} clearcoatRoughness={0.25} />
       </mesh>
       <mesh position={[0, 0, PACK.depth / 2 + 0.001]}>

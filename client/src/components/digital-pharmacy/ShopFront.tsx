@@ -12,13 +12,17 @@ type Three = [number, number, number];
 const file = (name: string) => `/digital-pharmacy/${name}.glb`;
 
 /** Who waits in the shop. The first ones matter most, as a slow device shows fewer. */
-const GUESTS: { name: string; at: Three; turn: number; phone?: boolean }[] = [
-  { name: "guest-1", at: [1.1, 0, -4.33], turn: 0.06 },
-  { name: "guest-2", at: [2.46, 0, -4.31], turn: -0.1 },
-  { name: "guest-3", at: [-1.05, 0, -4.45], turn: 0.25, phone: true },
-  { name: "guest-4", at: [-2.75, 0, -2.75], turn: -1.35 },
+const GUESTS: { name: string; /** The model of a patient with the same look */ like: string; at: Three; turn: number; phone?: boolean }[] = [
+  { name: "guest-1", like: "patient-4", at: [1.1, 0, -4.33], turn: 0.06 },
+  { name: "guest-2", like: "patient-3", at: [2.46, 0, -4.31], turn: -0.1 },
+  { name: "guest-3", like: "patient-6", at: [-1.05, 0, -4.45], turn: 0.25, phone: true },
+  { name: "guest-4", like: "patient-2", at: [-2.75, 0, -2.75], turn: -1.35 },
 ];
 const COUNT: Record<Quality, number> = { 0: 2, 1: 3, 2: 4 };
+const waiting = (quality: Quality, patient: string) => GUESTS.slice(0, COUNT[quality]).filter((guest) => guest.like !== patient);
+const hasPasserBy = (quality: Quality, patient: string) => quality === 2 && patient !== "patient-5";
+/** The models of everybody but the patient */
+export const guestFiles = (quality: Quality, patient: string) => [...waiting(quality, patient).map(({ name }) => name), ...(hasPasserBy(quality, patient) ? ["passer-by"] : [])].map((name) => `${name}.glb`);
 
 /** The people and the extras are not needed to play. If they do not load, the shop goes on without them. */
 export class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -28,7 +32,7 @@ export class Optional extends Component<{ children: ReactNode }, { failed: boole
 }
 
 /** A person who does one thing again and again, and blinks */
-function usePerson(name: string, still: boolean) {
+function usePerson(name: string, still: boolean, every = 1) {
   const { scene, animations } = useLoader(GLTFLoader, file(name));
   const { mixer, faces } = useMemo(() => {
     const faces: THREE.Mesh[] = [];
@@ -48,17 +52,23 @@ function usePerson(name: string, still: boolean) {
     mixer.setTime(offset % animations[0].duration);
     return () => { mixer.stopAllAction(); };
   }, [mixer, animations, offset]);
+  const due = useRef({ frames: 0, time: 0 });
   useFrame(({ clock }, delta) => {
-    if (still) return;
-    mixer.update(Math.min(delta, 1));
+    // Nobody moves while the student looks at the racks
+    if (still || !scene.parent?.visible) return;
+    due.current.time += Math.min(delta, 1);
+    due.current.frames += 1;
+    if (due.current.frames < every) return;
+    mixer.update(due.current.time);
+    due.current = { frames: 0, time: 0 };
     const blink = (clock.elapsedTime + offset) % 4.3 < 0.14 ? 1 : 0;
     for (const face of faces) face.morphTargetInfluences![0] = blink;
   });
   return scene;
 }
 
-function Guest({ name, at, turn, phone, still }: (typeof GUESTS)[number] & { still: boolean }) {
-  const scene = usePerson(name, still);
+function Guest({ name, at, turn, phone, still, every }: (typeof GUESTS)[number] & { still: boolean; /** Moves once in so many frames */ every: number }) {
+  const scene = usePerson(name, still, every);
   const device = useRef<THREE.Group>(null);
   const [hand, finger, head] = useMemo(() => ["Bip01_R_Hand", "Bip01_R_Finger2", "Bip01_Head"].map((bone) => scene.getObjectByName(bone)!), [scene]);
   useFrame(() => {
@@ -97,15 +107,15 @@ function PasserBy() {
   return <primitive object={scene} />;
 }
 
-/** Everybody but the patient. Not drawn while the student looks at the racks. */
-export function Guests({ quality, still }: { quality: Quality; still: boolean }) {
+/** Everybody but the patient, and nobody who looks the same. Not drawn while the student looks at the racks. */
+export function Guests({ quality, still, patient }: { quality: Quality; still: boolean; /** The 3D model of the patient */ patient: string }) {
   const group = useRef<THREE.Group>(null);
   const ahead = useRef(new THREE.Vector3());
   useFrame(({ camera }) => { if (group.current) group.current.visible = camera.getWorldDirection(ahead.current).z < 0.6; });
   return (
     <group ref={group}>
-      {GUESTS.slice(0, COUNT[quality]).map((guest) => <Optional key={guest.name}><Guest {...guest} still={still} /></Optional>)}
-      {quality === 2 && !still && <Optional><PasserBy /></Optional>}
+      {waiting(quality, patient).map((guest) => <Optional key={guest.name}><Guest {...guest} still={still} every={quality ? 1 : 3} /></Optional>)}
+      {hasPasserBy(quality, patient) && !still && <Optional><PasserBy /></Optional>}
     </group>
   );
 }

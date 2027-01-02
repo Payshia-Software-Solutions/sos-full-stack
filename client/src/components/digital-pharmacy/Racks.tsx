@@ -79,7 +79,7 @@ interface RacksProps {
   onPick: (medicine: Medicine) => void;
 }
 
-function Rack({ place, name, current, active, held, onRack, onPick }: Omit<RacksProps, "places" | "names" | "textures"> & { place: RackPlace; name: string }) {
+function Rack({ place, name, shown, current, active, held, onRack, onPick }: Omit<RacksProps, "places" | "names" | "textures"> & { place: RackPlace; name: string; /** How many packs are there already */ shown: number }) {
   const [over, setOver] = useState(false);
   const color = COLORS[place.name] ?? COLORS.other;
   const callsOut = active && over && current !== place.name;
@@ -111,7 +111,7 @@ function Rack({ place, name, current, active, held, onRack, onPick }: Omit<Racks
           <meshStandardMaterial map={sign} emissiveMap={sign} emissive="#ffffff" emissiveIntensity={callsOut ? 0.75 : 0.3} roughness={0.4} />
         </mesh>
       </group>
-      {place.spots.map(({ medicine, at }) => (
+      {place.spots.slice(0, shown).map(({ medicine, at }) => (
         <RackPack key={medicine.id} medicine={medicine} at={at} active={active && current === place.name} held={held === medicine.id} onPick={onPick} />
       ))}
     </group>
@@ -183,9 +183,20 @@ function Furniture({ textures, places }: { textures: RoomTextures; places: RackP
 }
 
 /** The racks of the dispensary, one for each kind of medicine */
-export const Racks = ({ places, names, textures, ...props }: RacksProps) => (
-  <>
-    {places.length > 0 && <Furniture textures={textures} places={places} />}
-    {places.map((place) => <Rack key={place.name} place={place} name={names[place.name]} {...props} />)}
-  </>
-);
+/** The racks come with the patient's visit. Their packs are made a few at a time, so that the picture does not stop. */
+export function Racks({ places, names, textures, ...props }: RacksProps) {
+  const [made, setMade] = useState(0);
+  const count = places.reduce((sum, place) => sum + place.spots.length, 0);
+  useFrame(() => { if (made < count) setMade(made + 2); });
+  let before = 0;
+  return (
+    <>
+      {places.length > 0 && <Furniture textures={textures} places={places} />}
+      {places.map((place) => {
+        const shown = Math.max(0, made - before);
+        before += place.spots.length;
+        return <Rack key={place.name} place={place} name={names[place.name]} shown={shown} {...props} />;
+      })}
+    </>
+  );
+}

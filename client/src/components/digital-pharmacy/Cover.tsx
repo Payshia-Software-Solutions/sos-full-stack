@@ -28,7 +28,7 @@ const tapped = (uv: THREE.Vector2): GuideTap | null => {
   const x = uv.x * W, y = (1 - uv.y) * H;
   const row = Math.floor((y - ROWS.top) / ROWS.height);
   if (row >= 0 && row < TIMES.length) return { time: TIMES[row] };
-  return y > MEAL.top && y < MEAL.top + MEAL.height ? { meal: MEALS[Math.min(2, Math.floor((x / W) * 3))] } : null;
+  return y > MEAL.top && y < MEAL.top + MEAL.height ? { meal: MEALS[Math.min(MEALS.length - 1, Math.floor((x / W) * MEALS.length))] } : null;
 };
 
 interface CoverProps {
@@ -60,7 +60,7 @@ export function CoverItem({ item, medicine, language, phase, draft, wrong, spot,
   // A cover that is closed when the page loads does not close again
   const sealed = useRef(phase === "closed" ? SEALING : 0);
   const shown = useRef(phase === "waits" ? 0 : 1);
-  const guide: Draft = item.label ? { doses: item.label, meal: item.label.meal === "any" ? null : item.label.meal } : draft;
+  const guide: Draft = item.label ? { doses: item.label, meal: item.label.meal } : draft;
   const key = `${medicine.id}|${language}|${TIMES.map((time) => guide.doses[time])}|${guide.meal}|${wrong}|${item.labelled}`;
   const front = useDrawing(W, H, key, (c) => {
     c.fillStyle = "#fbf7ea";
@@ -109,11 +109,13 @@ export function CoverItem({ item, medicine, language, phase, draft, wrong, spot,
       }
     });
     MEALS.forEach((meal, i) => {
-      const x = 24 + i * 200, on = guide.meal === meal;
+      const x = 24 + i * 149, on = guide.meal === meal;
       c.fillStyle = on ? "#17594f" : wrong.includes("meal") ? "#fee2e2" : "#efe8d2";
-      c.fillRect(x, MEAL.top, 192, MEAL.height);
+      c.fillRect(x, MEAL.top, 145, MEAL.height);
       c.fillStyle = on ? "#ffffff" : "#475569";
-      fitText(c, t[meal], x + 14, MEAL.top + 56, 166, 32);
+      const words = t[meal].split(" "), half = Math.ceil(words.length / 2);
+      fitText(c, words.slice(0, half).join(" "), x + 10, MEAL.top + 39, 125, 28);
+      fitText(c, words.slice(half).join(" "), x + 10, MEAL.top + 73, 125, 28);
     });
     c.fillStyle = "#1e293b";
     for (let i = 0; i < 44; i++) c.fillRect(200 + i * 5.4, 764, ((i * 7 + medicine.id) % 3) + 1.4, 46);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Banknote, Check, CreditCard, Delete, MessageCircle, Minus, Moon, Plus, RotateCcw, ScanBarcode, Sun, Sunrise, Sunset, type LucideIcon } from "lucide-react";
+import { Banknote, Check, CreditCard, Delete, MessageCircle, Minus, Moon, Plus, ReceiptText, RotateCcw, ScanBarcode, Sun, Sunrise, Sunset, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -37,6 +37,29 @@ export function Prescription({ session, t }: { session: Session; t: Text }) {
       <p className="text-right font-serif text-sm italic">{session.patient.doctor}</p>
     </div>
   );
+}
+
+/** The bill as the POS has printed it, so the total can be read again at the card machine */
+export function Receipt({ session, t }: { session: Session; t: Text }) {
+  return (
+    <section aria-label={t.bill} className="rounded-md border border-stone-300 bg-white p-3 font-mono text-sm text-stone-900 shadow-sm">
+      <div className="flex justify-between gap-3 border-b border-dashed border-stone-400 pb-1.5 text-xs"><b>{t.title}</b><span>{session.date}</span></div>
+      <ul className="space-y-1 py-2">
+        {session.items.map(({ id, medicine }) => medicine && (
+          <li key={id} className="flex items-end justify-between gap-3">
+            <span className="min-w-0">{medicineName(medicine)}<span className="block text-xs text-stone-600">{medicine.quantity} × {medicine.unit_price}</span></span>
+            <span className="tabular-nums">{medicine.quantity * medicine.unit_price}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="flex justify-between border-t border-dashed border-stone-400 pt-1.5 text-lg font-bold tabular-nums"><span>{t.pos.total}</span><span>LKR {session.bill?.total}</span></p>
+    </section>
+  );
+}
+
+/** Opens and closes the bill over the scene */
+export function BillButton({ t, open, onToggle }: { t: Text; open: boolean; onToggle: () => void }) {
+  return <Button type="button" variant="outline" aria-expanded={open} className="mb-2 h-11 w-full" onClick={onToggle}><ReceiptText className="mr-2 h-5 w-5" />{open ? t.hideBill : t.showBill}</Button>;
 }
 
 export function PickPanel({ session, t, busy, onAnswer, held, onHold, rack, onRack, listOpen }: PanelProps & { rack: string | null; onRack: (rack: string | null) => void; held: Medicine | null; onHold: (medicine: Medicine | null) => void; listOpen: boolean }) {
@@ -121,7 +144,7 @@ export function LabelPanel({ session, t, busy, onAnswer, wrong, draft, onDose, o
           );
         })}
       </div>
-      <div role="group" aria-label={t.meal} className="grid grid-cols-3 gap-1.5 sm:gap-2">
+      <div role="group" aria-label={t.meal} className="grid grid-cols-4 gap-1.5 sm:gap-2">
         {MEALS.map((meal) => (
           <Button key={meal} type="button" variant={draft.meal === meal ? "default" : "outline"} aria-pressed={draft.meal === meal} className={cn("h-auto min-h-11 whitespace-normal px-1 text-xs", wrong.includes("meal") && draft.meal === meal && "ring-2 ring-red-500")} onClick={() => onMeal(meal)}>{t[meal]}</Button>
         ))}
