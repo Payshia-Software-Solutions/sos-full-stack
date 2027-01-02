@@ -1,12 +1,14 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { fitDistance, racksOf, type Draft, type Medicine, type Method, type Session, type SessionItem, type ShelfMedicine } from "@/lib/digital-pharmacy";
 import { TEXT, type Language } from "@/lib/digital-pharmacy-text";
+import type { Graphics } from "./graphics";
 import { Hands } from "./Hands";
-import { FloorReflection, Pace, Picture, PlainLight, RoomLight, useQuality, type Quality } from "./Look";
+import { useFiles } from "./loading";
+import { FloorReflection, Pace, Picture, PlainLight, PlainSurfaces, RoomLight, WarmUp, useQuality, type Quality } from "./Look";
 import { COUNTER_PACK, CoverItem, type GuideTap } from "./Cover";
 import { PACK } from "./Pack";
 import { Pharmacist } from "./Pharmacist";
@@ -24,6 +26,8 @@ export interface PharmacySceneProps {
   visit: string;
   view: View;
   gender: "male" | "female";
+  /** The 3D model. Empty: the usual one for the gender. */
+  look: string;
   inside: boolean;
   /** What the patient holds out */
   offers: Offer;
@@ -69,7 +73,12 @@ export interface PharmacySceneProps {
   takeButton: React.RefObject<HTMLButtonElement>;
   /** Pixels at the bottom of the picture that lie under the controls */
   covered: number;
-  /** The room and the patient are loaded */
+  graphics: Graphics;
+  /** Gets the frames of every second */
+  onFrames: (perSecond: number) => void;
+  /** How much of the loading is done, from 0 to 1 */
+  onProgress: (part: number) => void;
+  /** Everything is loaded and was drawn once */
   onReady: () => void;
 }
 
@@ -164,10 +173,9 @@ function Eyes({ view, fromPatient, still, places, rack, covered }: { covered: nu
   return null;
 }
 
-function Shop({ visit, view, fromPatient, replying, gender, inside, offers, hasPaper, gives, takes, lost, hurries, mood, talking, still, items, session, language, rack, onRack, held, onPick, focus, draft, wrong, onGuide, till, onScan, onMethod, onMachineKey, onArrive, onTake, takeButton, onReady, quality, places, covered }: PharmacySceneProps & { quality: Quality; places: RackPlace[] }) {
+function Shop({ visit, view, fromPatient, replying, gender, look, inside, offers, hasPaper, gives, takes, lost, hurries, mood, talking, still, items, session, language, rack, onRack, held, onPick, focus, draft, wrong, onGuide, till, onScan, onMethod, onMachineKey, onArrive, onTake, takeButton, quality, places, covered }: PharmacySceneProps & { quality: Quality; places: RackPlace[] }) {
   const textures = useRoomTextures();
   const door = useRef(0);
-  useEffect(() => { onReady(); }, [onReady]);
   const packs = items.filter((item) => item.medicine);
   const spots = counterSpots(packs, session?.step, focus);
   const scans = view === "till" && session?.step === "bill" && till.scanning === null;
@@ -176,7 +184,7 @@ function Shop({ visit, view, fromPatient, replying, gender, inside, offers, hasP
       <Room textures={textures} door={door} />
       <Street picture={textures.street} quality={quality} still={still} />
       <ShopFront still={still} />
-      <Guests quality={quality} still={still} />
+      <Guests quality={quality} still={still} patient={look} />
       <Racks textures={textures} places={places} names={TEXT[language].racks} current={view === "shelf" ? rack : null} active={view === "shelf"} held={held?.id ?? null} onRack={onRack} onPick={onPick} />
       {packs.map((item) => (
         <CoverItem
@@ -195,31 +203,47 @@ function Shop({ visit, view, fromPatient, replying, gender, inside, offers, hasP
       {fromPatient && <Optional><Pharmacist rackX={view === "shelf" && rack ? places.find((place) => place.name === rack)?.x ?? null : null} atTill={view === "till" || view === "screen" || view === "card"} talking={replying} still={still} /></Optional>}
       {/* At a rack the floor is out of sight */}
       {quality === 2 && !(view === "shelf" && rack) && <FloorReflection />}
-      <Patient key={visit} gender={gender} inside={inside} offers={offers} cash={session?.bill?.cash ?? 500} seesSelf={fromPatient} lost={lost} hurries={hurries} mood={mood} talking={talking} still={still} door={door} onArrive={onArrive} onTake={onTake} takeButton={takeButton} />
+      <Patient key={visit} gender={gender} look={look} inside={inside} offers={offers} cash={session?.bill?.cash ?? 500} seesSelf={fromPatient} lost={lost} hurries={hurries} mood={mood} talking={talking} still={still} door={door} onArrive={onArrive} onTake={onTake} takeButton={takeButton} />
     </>
   );
 }
 
+/** The files are most of the wait. The rest is for the first picture. */
+const FILES_PART = 0.9;
+
 export default function PharmacyScene(props: PharmacySceneProps) {
-  const [quality, onSlow] = useQuality();
+  const { onProgress, onReady } = props;
+  const [settled, setSettled] = useState(false);
+  const onFiles = useCallback((part: number) => onProgress(part * FILES_PART), [onProgress]);
+  const onWarm = useCallback((part: number) => onProgress(FILES_PART + part * (1 - FILES_PART)), [onProgress]);
+  const onDone = useCallback(() => { setSettled(true); onReady(); }, [onReady]);
+  const { quality, sharpness, onPace } = useQuality(props.graphics);
+  // This cannot change later. Without effects the edges are smoothed by the graphics card itself.
+  const [smooth] = useState(quality === 0);
   const places = useMemo(() => rackPlaces(racksOf(props.shelf)), [props.shelf]);
+  const here = useFiles(quality, props.look || props.gender, onFiles);
+  if (!here) return null;
   return (
-    <Canvas shadows dpr={[[1, 1], [1, 1.75], [1, 1.5]][quality] as [number, number]} gl={{ antialias: false, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.85 }} camera={{ fov: 50, near: 0.05, far: 40, position: [0, 1.62, 1.8] }} aria-hidden>
+    <Canvas shadows dpr={sharpness} gl={{ antialias: smooth, powerPreference: "high-performance", toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.85 }} camera={{ fov: 50, near: 0.05, far: 40, position: [0, 1.62, 1.8] }} aria-hidden>
       <color attach="background" args={["#dfeae4"]} />
       <PlainLight />
       {/* The lamps in the ceiling. One of them makes the shadows; the captured room adds the soft light. */}
       <directionalLight
         position={[1.3, 4.2, 1.9]} target-position={[0, 0.6, -1]} intensity={1.5} color="#fff1dc" castShadow={quality > 0}
-        shadow-mapSize={[2048, 2048]} shadow-bias={-0.0003} shadow-normalBias={0.02} shadow-radius={5}
+        key={quality} shadow-mapSize={quality === 2 ? [2048, 2048] : [1024, 1024]} shadow-bias={-0.0003} shadow-normalBias={0.02} shadow-radius={5}
         shadow-camera-left={-4.5} shadow-camera-right={4.5} shadow-camera-top={5} shadow-camera-bottom={-5} shadow-camera-near={0.1} shadow-camera-far={12}
       />
-      {/* Daylight from the street: a cool edge on hair and shoulders */}
-      <directionalLight position={[-3, 2.6, -8]} intensity={1.1} color="#cfe3ff" />
-      {/* The light that the wall behind the student throws back on the patient's face */}
-      <directionalLight position={[-0.9, 1.9, 4]} intensity={0.75} color="#fff6ea" />
+      {quality > 0 ? (
+        <>
+          {/* Daylight from the street: a cool edge on hair and shoulders */}
+          <directionalLight position={[-3, 2.6, -8]} intensity={1.1} color="#cfe3ff" />
+          {/* The light that the wall behind the student throws back on the patient's face */}
+          <directionalLight position={[-0.9, 1.9, 4]} intensity={0.75} color="#fff6ea" />
+        </>
+      ) : <hemisphereLight args={["#fff6ea", "#b9b2a4", 0.5]} />}
       {/* For the shelf, which faces away from the lamps above */}
       <pointLight position={[0, 2.5, 2]} intensity={4} distance={6} color="#fff1dc" />
-      <Suspense fallback={null}><Shop {...props} places={places} quality={quality} />{quality > 0 && <Pace key={quality} onSlow={onSlow} />}</Suspense>
+      <Suspense fallback={null}><Shop {...props} places={places} quality={quality} /><Pace key={quality} onPace={onPace} onFrames={props.onFrames} />{quality === 0 && <PlainSurfaces settled={settled} />}{!settled && <WarmUp onProgress={onWarm} onDone={onDone} />}</Suspense>
       <Eyes view={props.view} still={props.still} places={places} rack={props.rack} fromPatient={props.fromPatient} covered={props.covered} />
       {quality > 0 && <Picture rich={quality === 2} />}
     </Canvas>

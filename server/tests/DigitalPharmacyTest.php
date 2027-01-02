@@ -7,7 +7,7 @@ function digital_pharmacy_db()
     $pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     foreach ([
         'dp_medicines (id INTEGER PRIMARY KEY, name TEXT, strength TEXT, form TEXT, unit_price INT, color TEXT, rack TEXT, is_active INT DEFAULT 1)',
-        'dp_cases (id INTEGER PRIMARY KEY, patient_name TEXT, patient_name_si TEXT, age INT, gender TEXT, greeting TEXT, greeting_si TEXT, doctor_name TEXT, time_limit_sec INT, is_active INT DEFAULT 1)',
+        'dp_cases (id INTEGER PRIMARY KEY, patient_name TEXT, patient_name_si TEXT, age INT, gender TEXT, look TEXT DEFAULT "", greeting TEXT, greeting_si TEXT, doctor_name TEXT, time_limit_sec INT, is_active INT DEFAULT 1)',
         'dp_case_items (id INTEGER PRIMARY KEY, case_id INT, medicine_id INT, rx_line TEXT, quantity INT, morning REAL, afternoon REAL, evening REAL, night REAL, meal TEXT)',
         'dp_questions (id INTEGER PRIMARY KEY, case_id INT, question TEXT, question_si TEXT)',
         'dp_question_options (id INTEGER PRIMARY KEY, question_id INT, answer TEXT, answer_si TEXT, is_correct INT, reply TEXT, reply_si TEXT)',
@@ -16,8 +16,10 @@ function digital_pharmacy_db()
     ] as $table) {
         $pdo->exec("CREATE TABLE $table");
     }
-    preg_match_all('/^INSERT INTO .*?;$/ms', file_get_contents(__DIR__ . '/../migrations/2027_01_01_create_digital_pharmacy.sql'), $inserts);
-    foreach ($inserts[0] as $insert) $pdo->exec($insert);
+    foreach (['2027_01_01_create_digital_pharmacy', '2027_01_02_add_digital_pharmacy_patients'] as $file) {
+        preg_match_all('/^INSERT INTO .*?;$/ms', file_get_contents(__DIR__ . "/../migrations/$file.sql"), $inserts);
+        foreach ($inserts[0] as $insert) $pdo->exec($insert);
+    }
     return $pdo;
 }
 
@@ -74,8 +76,8 @@ function test_digital_pharmacy_serves_a_patient_from_start_to_end()
     assert_same('change', $state['step']);
     $state = $play(['step' => 'change', 'amount' => 128])['session'];
     assert_same(['done', 'completed', 5, 75], [$state['step'], $state['status'], $state['mistakes'], $state['score']]);
-    assert_same([75], array_column($game->cases('PA1'), 'best_score'));
-    assert_same([null], array_column($game->cases('PA2'), 'best_score'), 'another student has no score');
+    assert_same(75, $game->cases('PA1')[0]['best_score']);
+    assert_same(null, $game->cases('PA2')[0]['best_score'], 'another student has no score');
 }
 
 function test_digital_pharmacy_takes_a_card_on_the_second_visit()
@@ -131,4 +133,50 @@ function test_digital_pharmacy_loses_the_patient_when_the_time_is_over()
 function test_digital_pharmacy_cash_is_always_more_than_the_total()
 {
     assert_same([100, 500, 500, 1000, 5000, 10000], array_map(['DigitalPharmacy', 'cash'], [99, 100, 372, 500, 4999, 5000]));
+}
+
+/** Plays every patient with the answers of the database, so a new patient cannot get stuck */
+function test_digital_pharmacy_every_patient_can_be_served_without_a_mistake()
+{
+    $pdo = digital_pharmacy_db();
+    $game = new DigitalPharmacy($pdo);
+    $right = $pdo->query('SELECT question_id, id FROM dp_question_options WHERE is_correct = 1')->fetchAll(PDO::FETCH_KEY_PAIR);
+    $cases = $game->cases('PA1');
+    assert_same(6, count($cases));
+    foreach ($cases as $case) {
+        $name = $case['patient_name'];
+        if ($case['look']) assert_same(true, is_file(__DIR__ . "/../../client/public/digital-pharmacy/{$case['look']}.glb"), "$name has a 3D model");
+        $token = $game->start('PA1', $case['id'])['token'];
+        $items = $pdo->query("SELECT * FROM dp_case_items WHERE case_id = {$case['id']} ORDER BY id")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($items as $item) $state = $game->answer($token, ['step' => 'pick', 'medicine_id' => $item['medicine_id'], 'quantity' => $item['quantity']])['session'];
+        foreach ($items as $item) $state = $game->answer($token, ['step' => 'label', 'item_id' => $item['id']] + $item)['session'];
+        while ($state['step'] === 'counsel') {
+            $id = $state['question']['id'];
+            assert_same(3, count($state['question']['options']), "$name: three answers to question $id");
+            $texts = array_merge([$case['patient_name_si'], $case['greeting_si'], $state['question']['text_si']], array_column($state['question']['options'], 'text_si'));
+            $result = $game->answer($token, ['step' => 'counsel', 'question_id' => $id, 'option_id' => $right[$id]]);
+            assert_same(false, in_array('', array_merge($texts, [$result['reply_si']]), true), "$name: every text is also in Sinhala");
+            $state = $result['session'];
+        }
+        foreach ($items as $item) $state = $game->answer($token, ['step' => 'bill', 'item_id' => $item['id'], 'quantity' => $item['quantity']])['session'];
+        $game->answer($token, ['step' => 'pay', 'method' => 'cash']);
+        $state = $game->answer($token, ['step' => 'change', 'amount' => $state['bill']['cash'] - $state['bill']['total']])['session'];
+        assert_same(['completed', 0], [$state['status'], $state['mistakes']], $name);
+    }
+}
+
+function test_digital_pharmacy_takes_the_evening_for_the_last_dose()
+{
+    $pdo = digital_pharmacy_db();
+    $game = new DigitalPharmacy($pdo);
+    $token = $game->start('PA1', 3)['token'];
+    $pdo->exec("UPDATE dp_sessions SET step = 'label'");
+    $label = fn($id, $m, $e, $n, $meal) => $game->answer($token, ['step' => 'label', 'item_id' => $id, 'morning' => $m, 'afternoon' => 0, 'evening' => $e, 'night' => $n, 'meal' => $meal]);
+
+    assert_same(['evening'], $label(6, 1, 1, 1, 'after')['wrong'], 'not in the evening and at night');
+    $result = $label(6, 1, 1, 0, 'after');
+    assert_same([1.0, 0.0, 1.0, 0.0, 'after'], array_values($result['session']['items'][0]['label']), 'the cover keeps what the student has written');
+    assert_same(['evening', 'night'], $label(8, 0, 1, 0, 'any')['wrong'], 'nocte is only at night');
+    assert_same(true, $label(8, 0, 0, 1, 'with')['correct'], 'without a word about meals every choice is right');
+    assert_same(true, digital_pharmacy_refuses(fn() => $label(7, 1, 0, 0, 'sometimes')));
 }

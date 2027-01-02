@@ -2,10 +2,11 @@ import { LMS_API_URL } from "@/lib/config";
 
 export type Step = "pick" | "label" | "counsel" | "bill" | "pay" | "change" | "card" | "done";
 export type DoseTime = "morning" | "afternoon" | "evening" | "night";
-export type Meal = "before" | "with" | "after";
+/** any: the medicine can be taken with or without food */
+export type Meal = "before" | "with" | "after" | "any";
 export type Method = "cash" | "card";
 export const TIMES: DoseTime[] = ["morning", "afternoon", "evening", "night"];
-export const MEALS: Meal[] = ["before", "with", "after"];
+export const MEALS: Meal[] = ["before", "with", "after", "any"];
 
 /** What the student has written on a cover so far */
 export interface Draft { doses: Record<DoseTime, number>; meal: Meal | null }
@@ -27,6 +28,8 @@ export interface PharmacyCase {
   patient_name_si: string;
   age: number;
   gender: "male" | "female";
+  /** The 3D model. Empty: the usual one for the gender. */
+  look: string;
   greeting: string;
   greeting_si: string;
   minutes: number;
@@ -53,7 +56,7 @@ export interface SessionItem {
   /** Scanned at the till */
   scanned: boolean;
   /** What is written on the cover. Only after the student has written it. */
-  label: (Record<DoseTime, number> & { meal: Meal | "any" }) | null;
+  label: (Record<DoseTime, number> & { meal: Meal }) | null;
   /** Only after the student has found it */
   medicine: (Medicine & { quantity: number; unit_price: number }) | null;
 }
