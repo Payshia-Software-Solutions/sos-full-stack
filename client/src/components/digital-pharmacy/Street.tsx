@@ -39,6 +39,7 @@ const TRAFFIC: { kind: Kind; blue?: boolean; lane: 0 | 1; at: number }[] = [
   { kind: "tuk", lane: 1, at: 46 },
 ];
 const COUNT: Record<Quality, number> = { 0: 2, 1: 5, 2: 8 };
+export const trafficFiles = (quality: Quality) => TRAFFIC.slice(0, COUNT[quality]).map(({ kind }) => `${kind}.glb`);
 
 function Vehicle({ kind, blue, lane, at, still, light, shade }: (typeof TRAFFIC)[number] & { still: boolean; light: THREE.Texture; shade: THREE.Texture }) {
   const { scene } = useLoader(GLTFLoader, `${FOLDER}${kind}.glb`);
