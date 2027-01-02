@@ -16,14 +16,27 @@ export function unlockSound() {
   }
 }
 
+/** Recordings that came before the first tap, when there was no sound yet to read them */
+const early = new Map<string, Promise<ArrayBuffer>>();
+/** Brings the recordings of these lines, so that the first words do not come late */
+export const bringVoice = (speaker: "male" | "female" | "student", lines: string[]) => lines.flatMap((text) => recordings(speaker, [text]) ?? []).forEach((file) => {
+  if (early.has(file) || loaded.has(file)) return;
+  const data = fetch(file).then((response) => { if (!response.ok) throw new Error(`${file}: ${response.status}`); return response.arrayBuffer(); });
+  data.catch(() => early.delete(file));
+  early.set(file, data);
+});
+
 const loaded = new Map<string, Promise<AudioBuffer>>();
 const load = (audio: AudioContext, file: string) => {
   let buffer = loaded.get(file);
   if (!buffer) {
-    buffer = fetch(file).then((response) => {
+    const before = early.get(file);
+    // Reading the data uses it up
+    early.delete(file);
+    buffer = (before ?? fetch(file).then((response) => {
       if (!response.ok) throw new Error(`${file}: ${response.status}`);
       return response.arrayBuffer();
-    }).then((data) => audio.decodeAudioData(data));
+    })).then((data) => audio.decodeAudioData(data));
     // A failed download is tried again the next time
     buffer.catch(() => loaded.delete(file));
     loaded.set(file, buffer);

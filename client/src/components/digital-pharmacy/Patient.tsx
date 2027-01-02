@@ -16,7 +16,6 @@ export type Offer = "prescription" | "cash" | "card" | null;
 const WAY = [new THREE.Vector3(-4, 0, -5.9), new THREE.Vector3(-2.3, 0, -5.9), new THREE.Vector3(-2.3, 0, -4.3), new THREE.Vector3(0, 0, -0.85)];
 /** The walks were recorded at these speeds, so the feet do not slide */
 const SPEED = { male: 1.01, female: 1.22 };
-const MODELS = { male: "/digital-pharmacy/male.glb", female: "/digital-pharmacy/female.glb" };
 /** Seconds at the counter after the visit is over */
 const STAYS = 1.7;
 /** The same when the time was over: turns up the wrist, reads the watch, says so, and then goes */
@@ -26,6 +25,8 @@ const WATCH = { from: 1.2, to: 3.6 };
 
 interface PatientProps {
   gender: "male" | "female";
+  /** The name of the 3D model. Empty: the usual one for the gender. */
+  look: string;
   /** At the counter, or on the way out */
   inside: boolean;
   offers: Offer;
@@ -59,8 +60,8 @@ const turnInWorld = (() => {
 })();
 
 /** The patient: walks in from the street, stands at the counter, talks, and walks out again. */
-export function Patient({ gender, inside: wanted, offers, cash, seesSelf, lost, hurries, mood, talking, still, door, onArrive, onTake, takeButton }: PatientProps) {
-  const { scene, animations } = useLoader(GLTFLoader, MODELS[gender]);
+export function Patient({ gender, look, inside: wanted, offers, cash, seesSelf, lost, hurries, mood, talking, still, door, onArrive, onTake, takeButton }: PatientProps) {
+  const { scene, animations } = useLoader(GLTFLoader, `/digital-pharmacy/${look || gender}.glb`);
   const body = useRef<THREE.Group>(null);
   const sheet = useRef<THREE.Group>(null);
   const watch = useRef<THREE.Group>(null);

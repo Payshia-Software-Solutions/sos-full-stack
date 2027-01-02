@@ -11,6 +11,7 @@ class DigitalPharmacy
 {
     const POINTS_PER_MISTAKE = 5;
     const TIMES = ['morning', 'afternoon', 'evening', 'night'];
+    const MEALS = ['before', 'with', 'after', 'any'];
 
     private $pdo;
 
@@ -35,7 +36,7 @@ class DigitalPharmacy
 
     public function cases($student)
     {
-        $cases = $this->rows('SELECT id, patient_name, patient_name_si, age, gender, greeting, greeting_si, time_limit_sec FROM dp_cases WHERE is_active = 1 ORDER BY id');
+        $cases = $this->rows('SELECT id, patient_name, patient_name_si, age, gender, look, greeting, greeting_si, time_limit_sec FROM dp_cases WHERE is_active = 1 ORDER BY id');
         $best = [];
         $sql = "SELECT case_id, MIN(mistakes) AS mistakes FROM dp_sessions WHERE student_number = ? AND status = 'completed' GROUP BY case_id";
         foreach ($this->rows($sql, [$student]) as $row) {
@@ -47,6 +48,7 @@ class DigitalPharmacy
             'patient_name_si' => $case['patient_name_si'],
             'age' => (int)$case['age'],
             'gender' => $case['gender'],
+            'look' => $case['look'],
             'greeting' => $case['greeting'],
             'greeting_si' => $case['greeting_si'],
             'minutes' => (int)ceil($case['time_limit_sec'] / 60),
@@ -79,7 +81,7 @@ class DigitalPharmacy
         $case = $this->row('SELECT * FROM dp_cases WHERE id = ?', [$session['case_id']]);
         $items = $this->items($session['case_id']);
         $picked = $this->solved($session['id'], 'pick');
-        $labelled = $this->solved($session['id'], 'label');
+        $labels = $this->labels($session['id']);
         $answered = $this->solved($session['id'], 'counsel');
         $scanned = $this->solved($session['id'], 'bill');
         $step = $session['step'];
@@ -99,16 +101,16 @@ class DigitalPharmacy
                 'doctor' => $case['doctor_name'],
             ],
             'date' => substr($session['started_at'], 0, 10),
-            'items' => array_map(function ($item) use ($picked, $labelled, $scanned) {
+            'items' => array_map(function ($item) use ($picked, $labels, $scanned) {
                 $isPicked = in_array((int)$item['id'], $picked, true);
-                $isLabelled = in_array((int)$item['id'], $labelled, true);
+                $label = $labels[(int)$item['id']] ?? null;
                 return [
                     'id' => (int)$item['id'],
                     'rx_line' => $item['rx_line'],
                     'picked' => $isPicked,
-                    'labelled' => $isLabelled,
+                    'labelled' => $label !== null,
                     'scanned' => in_array((int)$item['id'], $scanned, true),
-                    'label' => $isLabelled ? array_map(fn($time) => (float)$item[$time], array_combine(self::TIMES, self::TIMES)) + ['meal' => $item['meal']] : null,
+                    'label' => $label,
                     'medicine' => $isPicked ? self::medicine($item, $item['medicine_id']) + [
                         'quantity' => (int)$item['quantity'],
                         'unit_price' => (int)$item['unit_price'],
@@ -204,12 +206,20 @@ class DigitalPharmacy
                 if (in_array((int)$item['id'], $this->solved($session['id'], 'label'), true)) {
                     throw new InvalidArgumentException('This label is already on the pack.');
                 }
-                $wrong = [];
+                if (!in_array($data['meal'] ?? null, self::MEALS, true)) throw new InvalidArgumentException('Unknown meal.');
                 foreach (self::TIMES as $time) {
                     if (!is_numeric($data[$time] ?? null)) throw new InvalidArgumentException("$time must be a number.");
+                }
+                // Two or three times a day: the last dose may also be written in the evening
+                if ($item['morning'] > 0 && $item['evening'] == 0 && $data['night'] == 0) {
+                    $item['evening'] = $item['night'];
+                    $item['night'] = 0;
+                }
+                $wrong = [];
+                foreach (self::TIMES as $time) {
                     if ((float)$data[$time] !== (float)$item[$time]) $wrong[] = $time;
                 }
-                if ($item['meal'] !== 'any' && ($data['meal'] ?? null) !== $item['meal']) $wrong[] = 'meal';
+                if ($item['meal'] !== 'any' && $data['meal'] !== $item['meal']) $wrong[] = 'meal';
                 return $this->record($session, $item['id'], !$wrong, $data, $wrong ? 'label_wrong' : 'label_right', count($items), 'counsel') + ['wrong' => $wrong];
 
             case 'counsel':
@@ -296,6 +306,17 @@ class DigitalPharmacy
     {
         $rows = $this->rows('SELECT DISTINCT ref_id FROM dp_session_events WHERE session_id = ? AND step = ? AND is_correct = 1', [$sessionId, $step]);
         return array_map('intval', array_column($rows, 'ref_id'));
+    }
+
+    /** What the student has written on the covers, by item */
+    private function labels($sessionId)
+    {
+        $labels = [];
+        foreach ($this->rows("SELECT ref_id, answer FROM dp_session_events WHERE session_id = ? AND step = 'label' AND is_correct = 1", [$sessionId]) as $row) {
+            $answer = json_decode($row['answer'], true);
+            $labels[(int)$row['ref_id']] = array_map(fn($time) => (float)$answer[$time], array_combine(self::TIMES, self::TIMES)) + ['meal' => $answer['meal']];
+        }
+        return $labels;
     }
 
     private static function total($items)
